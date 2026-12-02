@@ -1,0 +1,69 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { grocerCatalog, type Ingredient } from './grocerCatalog'
+
+export type CartItem = Pick<Ingredient, 'id' | 'name' | 'price' | 'icon'>
+type Result = { ok: true } | { ok: false; message: string }
+export const SHELF_CAPACITY = 2
+const initialStock = () => Object.fromEntries(grocerCatalog.map(item => [item.id, SHELF_CAPACITY]))
+
+type GrocerStore = {
+  coins: number
+  cart: CartItem[]
+  pantry: Record<string, number>
+  stock: Record<string, number>
+  addToCart: (item: CartItem) => Result
+  removeFromCart: (index: number) => void
+  checkout: () => Result
+  restockShelves: () => void
+}
+
+export const useGrocerStore = create<GrocerStore>()(persist((set, get) => ({
+  coins: 500,
+  cart: [],
+  pantry: {},
+  stock: initialStock(),
+  addToCart: (item) => {
+    const { cart, coins, stock } = get()
+    if (cart.length >= 13) return { ok: false, message: 'Your cart is full.' }
+    if (!Object.hasOwn(stock, item.id) || stock[item.id] <= 0) return { ok: false, message: `${item.name} is sold out.` }
+    if (cart.reduce((sum, entry) => sum + entry.price, 0) + item.price > coins) {
+      return { ok: false, message: 'Not enough coins for your cart.' }
+    }
+    set({ cart: [...cart, item], stock: { ...stock, [item.id]: stock[item.id] - 1 } })
+    return { ok: true }
+  },
+  removeFromCart: (index) => set((state) => {
+    const item = state.cart[index]
+    if (!item) return state
+    return {
+      cart: state.cart.filter((_, i) => i !== index),
+      stock: { ...state.stock, [item.id]: Math.min(SHELF_CAPACITY, (state.stock[item.id] ?? 0) + 1) },
+    }
+  }),
+  checkout: () => {
+    const { cart, coins, pantry } = get()
+    if (!cart.length) return { ok: false, message: 'Your cart is empty.' }
+    const total = cart.reduce((sum, item) => sum + item.price, 0)
+    if (total > coins) return { ok: false, message: 'Not enough coins to check out.' }
+    const nextPantry = { ...pantry }
+    for (const item of cart) nextPantry[item.id] = (nextPantry[item.id] ?? 0) + 1
+    set({ coins: coins - total, cart: [], pantry: nextPantry })
+    return { ok: true }
+  },
+  restockShelves: () => set({ stock: initialStock() }),
+}), {
+  name: 'cozymatch-grocer',
+  partialize: ({ coins, cart, pantry, stock }) => ({ coins, cart, pantry, stock }),
+  merge: (persisted, current) => {
+    const saved = persisted as Partial<GrocerStore> | undefined
+    if (!saved) return current
+    const stock = saved.stock ?? initialStock()
+    if (!saved.stock) {
+      for (const item of saved.cart ?? []) {
+        if (Object.hasOwn(stock, item.id)) stock[item.id] = Math.max(0, stock[item.id] - 1)
+      }
+    }
+    return { ...current, ...saved, stock }
+  },
+}))
