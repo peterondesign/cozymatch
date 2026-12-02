@@ -1,8 +1,8 @@
 # Grocery asset generation prompts
 
-These are prompts and suggested destination paths for **manually generated assets**. The app loads 12 supplied ingredient models; decorative jars behind the till and sugar use procedural geometry. A new sugar GLB requires setting its `glbPath` in `src/grocerCatalog.ts`. The rack, cart, clerk, backdrop and icons still require integration if supplied.
+These prompts are the reference catalog for the automated FAL pipeline in `scripts/generate-grocer-assets.mjs`. The 13 ingredients, sugar, wooden racks, shopping cart, and clerk are already generated and committed. `npm run assets:generate` creates 1024px isolated FLUX.1 Schnell references, converts them with Tripo 2.5, and limits each GLB to 5,000 faces. Run `npm run assets:optimize` afterward to produce WebP-textured Meshopt GLBs for the web.
 
-Use the supplied cozy grocery reference image as a visual guide where the provider allows it. Keep credentials private; do not paste `.env` values into prompts or client-side code.
+Use the supplied cozy grocery reference image as a visual guide. `FAL_AI_KEY` is read from the ignored `.env`; never paste its value into prompts or client-side code.
 
 ## FAL: 3D models
 

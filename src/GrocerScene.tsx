@@ -11,6 +11,7 @@ export type ReturnedItem = { ingredient: Ingredient; index: number; sequence: nu
 const CART_SCALE = 0.75
 const CART_Y = -0.86
 const CART_Z = -2.7
+const sceneAsset = (name: string) => `/assets/grocer/${name}.glb`
 
 type Props = {
   onAdd: (item: Ingredient) => boolean
@@ -178,6 +179,7 @@ function ShelfProduct({ item, upper }: { item: Ingredient; upper: boolean }) {
 function IngredientBin({ item, selected, onSelect, onAdd, fly }: { item: Ingredient; selected: boolean; onSelect: () => void; onAdd: () => boolean; fly: (point: Vector3, item: Ingredient) => void }) {
   const [hovered, setHovered] = useState(false)
   const group = useRef<Group>(null)
+  const lastClick = useRef(0)
   const stock = useGrocerStore(state => state.stock[item.id] ?? 0)
   const supportHeight = Math.max(0, item.shelfPosition[1] - 0.77)
   useFrame((_, delta) => {
@@ -185,6 +187,9 @@ function IngredientBin({ item, selected, onSelect, onAdd, fly }: { item: Ingredi
   })
   const click = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation()
+    const now = performance.now()
+    if (now - lastClick.current < 250) return
+    lastClick.current = now
     onSelect()
     if (onAdd()) fly(event.point.clone(), item)
   }
@@ -243,7 +248,7 @@ function ShelfJar({ row, index }: { row: number; index: number }) {
   </>
 }
 
-function Clerk() {
+function ClerkFallback() {
   const head = useRef<Group>(null)
   const arm = useRef<Group>(null)
   useFrame(({ clock }, delta) => {
@@ -278,6 +283,38 @@ function Clerk() {
   </group>
 }
 
+function Clerk() {
+  const figure = useRef<Group>(null)
+  const arm = useRef<Group>(null)
+  useFrame(({ clock }, delta) => {
+    const time = clock.elapsedTime
+    if (figure.current) {
+      figure.current.position.y = 0.98 + Math.sin(time * 1.6) * 0.025
+      figure.current.rotation.z = Math.sin(time * 0.8) * 0.025
+    }
+    if (arm.current) {
+      const waving = time % 6 < 1.8
+      const target = waving ? 2.35 + Math.sin(time * 8) * 0.3 : 0.45
+      arm.current.rotation.z = MathUtils.damp(arm.current.rotation.z, target, 8, delta)
+    }
+  })
+  return <group ref={figure} position={[0, 0.98, -6.75]}>
+    <GroceryModel path={sceneAsset('clerk')} size={[1.25, 2.05, 0.8]} fallback={<ClerkFallback />} />
+    <group ref={arm} position={[0.48, 1.12, 0.38]}>
+      <mesh position={[0, -0.2, 0]}><capsuleGeometry args={[0.1, 0.28, 4, 8]} /><meshStandardMaterial color="#f4ead4" /></mesh>
+      <mesh position={[0, -0.43, 0]}><sphereGeometry args={[0.11, 10, 8]} /><meshStandardMaterial color="#f0bd95" /></mesh>
+    </group>
+  </group>
+}
+
+function RackFallback() {
+  return <>
+    <Box position={[0, 0.25, 0]} size={[2.05, 0.5, 8.4]} color="#a76836" />
+    {[-4.15, 4.15].map(z => <Box key={z} position={[0, 0.62, z]} size={[2.1, 0.65, 0.18]} color="#b77940" />)}
+    {[-1, 1].map(side => <Box key={side} position={[side * RACK_SIDE_OFFSET, 0.7, 0]} size={[RACK_SIDE_THICKNESS, 0.9, 8.4]} color="#c08449" />)}
+  </>
+}
+
 function StoreRoom() {
   return <>
     <color attach="background" args={['#fae1be']} />
@@ -307,11 +344,13 @@ function StoreRoom() {
       </group>)}
       <Box position={[x * 0.96, 4.55, 2.5]} size={[0.55, 0.42, 24]} color="#78923c" />
     </group>)}
-    {[-RACK_CENTER, RACK_CENTER].map(x => <group key={x}>
-      <Box position={[x, 0.25, 0]} size={[2.05, 0.5, 8.4]} color="#a76836" />
-      {[-4.15, 4.15].map(z => <Box key={z} position={[x, 0.62, z]} size={[2.1, 0.65, 0.18]} color="#b77940" />)}
-      {[-1, 1].map(side => <Box key={side} position={[x + side * RACK_SIDE_OFFSET, 0.7, 0]} size={[RACK_SIDE_THICKNESS, 0.9, 8.4]} color="#c08449" />)}
-    </group>)}
+    {[-RACK_CENTER, RACK_CENTER].map(x => <group key={x} position={[x, 0, 0]}><RackFallback /></group>)}
+    <group position={[-4.4, 0, -7.4]} rotation={[0, Math.PI / 2, 0]}>
+      <GroceryModel path={sceneAsset('wooden-rack')} size={[1.45, 1.65, 1.15]} fallback={null} />
+    </group>
+    <group position={[4.4, 0, -7.4]} rotation={[0, -Math.PI / 2, 0]}>
+      <GroceryModel path={sceneAsset('wooden-rack')} size={[1.45, 1.65, 1.15]} fallback={null} />
+    </group>
     {[-WALL_RACK_CENTER, WALL_RACK_CENTER].map(x => <Box key={x} position={[x, 0.25, 0]} size={[2.2, 0.5, 9.5]} color="#a86e3c" />)}
     <Box position={[0, 3.2, 14.5]} size={[20, 6.5, 0.35]} color="#d5aa70" />
     <Box position={[0, 2.05, 14.27]} size={[3, 4.1, 0.2]} color="#946439" />
@@ -339,6 +378,22 @@ function StoreRoom() {
       <pointLight intensity={14} color="#ffbc5f" distance={7} />
     </group>)}
     </group>
+  </>
+}
+
+function CartFrameFallback() {
+  return <>
+    <Box position={[0, -0.33, 0]} size={[1.5, 0.06, 1.15]} color="#aab4ae" castShadow={false} />
+    {[-0.75, 0.75].map(x => <group key={x}>
+      {[-0.5, 0, 0.5].map(z => <Box key={z} position={[x, 0, z]} size={[0.045, 0.68, 0.045]} color="#abb7b5" castShadow={false} />)}
+      {[-0.2, 0.08, 0.33].map(y => <Box key={y} position={[x, y, 0]} size={[0.045, 0.045, 1.05]} color="#abb7b5" castShadow={false} />)}
+    </group>)}
+    {[-0.5, 0.5].map(z => <group key={z}>
+      {[-0.5, -0.25, 0, 0.25, 0.5].map(x => <Box key={x} position={[x, 0, z]} size={[0.035, 0.67, 0.035]} color="#abb7b5" castShadow={false} />)}
+      {[-0.2, 0.08, 0.33].map(y => <Box key={y} position={[0, y, z]} size={[1.55, 0.045, 0.045]} color="#abb7b5" castShadow={false} />)}
+    </group>)}
+    {[-0.5, 0.5].map(z => <mesh key={z} position={[0, 0.36, z]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.055, 0.055, 1.6, 10]} /><meshStandardMaterial color="#d5ddda" metalness={0.55} roughness={0.3} /></mesh>)}
+    {[-0.75, 0.75].map(x => <mesh key={x} position={[x, 0.36, 0]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.055, 0.055, 1.05, 10]} /><meshStandardMaterial color="#d5ddda" metalness={0.55} roughness={0.3} /></mesh>)}
   </>
 }
 
@@ -423,17 +478,9 @@ function CameraRig({ checkoutAnimation, movement, onReachCounter, onNearExit, on
   })
   return <group ref={rig}>
     <group rotation={[0.65, 0, 0]} scale={CART_SCALE}>
-      <Box position={[0, -0.33, 0]} size={[1.5, 0.06, 1.15]} color="#aab4ae" castShadow={false} />
-      {[-0.75, 0.75].map(x => <group key={x}>
-        {[-0.5, 0, 0.5].map(z => <Box key={z} position={[x, 0, z]} size={[0.045, 0.68, 0.045]} color="#abb7b5" castShadow={false} />)}
-        {[-0.2, 0.08, 0.33].map(y => <Box key={y} position={[x, y, 0]} size={[0.045, 0.045, 1.05]} color="#abb7b5" castShadow={false} />)}
-      </group>)}
-      {[-0.5, 0.5].map(z => <group key={z}>
-        {[-0.5, -0.25, 0, 0.25, 0.5].map(x => <Box key={x} position={[x, 0, z]} size={[0.035, 0.67, 0.035]} color="#abb7b5" castShadow={false} />)}
-        {[-0.2, 0.08, 0.33].map(y => <Box key={y} position={[0, y, z]} size={[1.55, 0.045, 0.045]} color="#abb7b5" castShadow={false} />)}
-      </group>)}
-      {[-0.5, 0.5].map(z => <mesh key={z} position={[0, 0.36, z]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.055, 0.055, 1.6, 10]} /><meshStandardMaterial color="#d5ddda" metalness={0.55} roughness={0.3} /></mesh>)}
-      {[-0.75, 0.75].map(x => <mesh key={x} position={[x, 0.36, 0]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.055, 0.055, 1.05, 10]} /><meshStandardMaterial color="#d5ddda" metalness={0.55} roughness={0.3} /></mesh>)}
+      <group position={[0, -0.36, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <GroceryModel path={sceneAsset('shopping-cart')} size={[1.8, 1.05, 1.25]} fallback={<CartFrameFallback />} shadow={false} />
+      </group>
       <mesh position={[0, 0.42, 0.58]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.07, 0.07, CART_WIDTH, 12]} /><meshStandardMaterial color="#ac723f" roughness={0.7} /></mesh>
       {[-0.64, 0.64].flatMap(x => [-0.38, 0.38].map(z => <mesh key={`${x}-${z}`} position={[x, -0.43, z]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.1, 0.1, 0.08, 12]} /><meshStandardMaterial color="#5e625c" roughness={0.8} /></mesh>))}
       {[-0.63, 0.63].map(x => <group key={x} position={[x, 0.44, 0.61]}>

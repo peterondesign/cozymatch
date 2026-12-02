@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "assets:generate": "node scripts/generate-grocer-assets.mjs --publish",
+    "assets:optimize": "node scripts/optimize-grocer-assets.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.0.0",
@@ -17,6 +19,7 @@
     "zustand": "^5.0.0"
   },
   "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.175.0",
