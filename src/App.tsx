@@ -128,7 +128,12 @@ export function App() {
         <button className="cart-button" onClick={() => setDrawer(!drawer)} aria-expanded={drawer}>🛒 &nbsp; Cart ({cart.length} / 13) <span>{drawer ? '⌄' : '⌃'}</span></button>
       </div>
       <div className="controls">
-        <button onClick={() => selectedItem ? add(selectedItem) : setMessage('Choose an ingredient first.')}><span>◉</span> Add to Cart</button>
+        <button className="add-cart-button" onClick={() => selectedItem ? add(selectedItem) : setMessage('Choose an ingredient first.')} aria-label="Add selected ingredient to cart">
+          <img className="desktop-add-icon" src="/assets/ui/add-to-cart.svg" alt="" />
+          <img className="mobile-tap-icon" src="/assets/ui/tap-to-cart.svg" alt="" />
+          <span className="desktop-add-label">Add to Cart</span>
+          <span className="mobile-add-label">Tap to Add</span>
+        </button>
         <button onClick={doCheckout}><kbd>E</kbd> Checkout</button>
       </div>
     </div>
