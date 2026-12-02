@@ -118,7 +118,7 @@ export function App() {
       <a className={`leave-button${nearExit ? ' leave-button-near' : ''}`} href="/park">← Leave shop</a>
       <div className="coin-pill"><span>✦</span> {displayCoins}{checkoutAnimation > 0 && <b key={checkoutAnimation} className="coin-spent">−{spent}</b>}</div>
     </div>
-    <div className="notice" role="status">{message}</div>
+    {message !== 'Choose something lovely for your pantry.' && <div className="notice" role="status">{message}</div>}
     <div className="bottom-bar">
       <div className="cart-area">
         {drawer && <div className="cart-drawer">

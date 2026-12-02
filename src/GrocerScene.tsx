@@ -2,7 +2,7 @@ import { Environment, Html, Lightformer, MeshReflectorMaterial, RoundedBox, useG
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { Bloom, EffectComposer, N8AO, Vignette } from '@react-three/postprocessing'
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type RefObject } from 'react'
-import { ACESFilmicToneMapping, Box3, Group, InstancedMesh, Material, Matrix4, MathUtils, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PCFSoftShadowMap, SRGBColorSpace, Vector3 } from 'three'
+import { ACESFilmicToneMapping, Box3, CanvasTexture, Group, InstancedMesh, Material, Matrix4, MathUtils, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PCFSoftShadowMap, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three'
 import { CART_WIDTH, RACK_CENTER, RACK_SIDE_OFFSET, RACK_SIDE_THICKNESS, WALL_RACK_CENTER, cartItemPosition, grocerCatalog, type Ingredient } from './grocerCatalog'
 import { canPlaceCart, nearCheckout, nearExit } from './grocerNavigation'
 import { useGrocerStore } from './store'
@@ -26,9 +26,37 @@ type Props = {
   onReturn: (index: number) => void
 }
 
-function Box({ position, size, color, castShadow = true, ...props }: { position: [number, number, number]; size: [number, number, number]; color: string; rotation?: [number, number, number]; castShadow?: boolean }) {
+let woodTexture: CanvasTexture | null = null
+function getWoodTexture() {
+  if (woodTexture) return woodTexture
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 128
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Unable to create wood texture canvas')
+  context.fillStyle = '#eadbc0'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  for (let i = 0; i < 34; i += 1) {
+    const y = (i / 34) * canvas.height
+    context.strokeStyle = `rgba(128, 83, 43, ${0.06 + (i % 4) * 0.025})`
+    context.lineWidth = 1 + (i % 3)
+    context.beginPath()
+    context.moveTo(0, y)
+    for (let x = 0; x <= canvas.width; x += 24) {
+      context.lineTo(x, y + Math.sin(x * 0.06 + i) * (2 + (i % 3)))
+    }
+    context.stroke()
+  }
+  woodTexture = new CanvasTexture(canvas)
+  woodTexture.wrapS = woodTexture.wrapT = RepeatWrapping
+  woodTexture.repeat.set(2, 1)
+  woodTexture.colorSpace = SRGBColorSpace
+  return woodTexture
+}
+
+function Box({ position, size, color, castShadow = true, wooden = false, ...props }: { position: [number, number, number]; size: [number, number, number]; color: string; rotation?: [number, number, number]; castShadow?: boolean; wooden?: boolean }) {
   return <mesh position={position} castShadow={castShadow} receiveShadow {...props}>
-    <boxGeometry args={size} /><meshStandardMaterial color={color} roughness={0.85} />
+    <boxGeometry args={size} /><meshStandardMaterial color={color} map={wooden ? getWoodTexture() : undefined} roughness={wooden ? 0.72 : 0.85} />
   </mesh>
 }
 
@@ -219,13 +247,13 @@ function IngredientBin({ item, selected, onSelect, onAdd, fly }: { item: Ingredi
     if (onAdd()) fly(event.point.clone(), item)
   }
   return <group position={item.shelfPosition}>
-    {supportHeight > 0 && <Box position={[0, -0.27 - supportHeight / 2, 0]} size={[1.65, supportHeight, 1.1]} color="#a96c39" />}
+    {supportHeight > 0 && <Box position={[0, -0.27 - supportHeight / 2, 0]} size={[1.65, supportHeight, 1.1]} color="#a96c39" wooden />}
     <group ref={group} onPointerOver={(event) => { event.stopPropagation(); setHovered(true); document.body.style.cursor = 'pointer' }} onPointerOut={() => { setHovered(false); document.body.style.cursor = '' }} onClick={click}>
-    <Box position={[0, -0.15, 0]} size={[1.8, 0.24, 1.25]} color={hovered ? '#d69a58' : '#b6753a'} />
+    <Box position={[0, -0.15, 0]} size={[1.8, 0.24, 1.25]} color={hovered ? '#d69a58' : '#b6753a'} wooden />
     {stock >= 1 && <ShelfProduct item={item} upper={false} />}
     {stock >= 2 && <group position={[0, 0.8, -0.15]}>
-      {[-0.63, 0.63].map(x => <Box key={x} position={[x, -0.41, 0]} size={[0.08, 0.72, 0.08]} color="#a96c39" />)}
-      <Box position={[0, -0.05, 0]} size={[1.45, 0.1, 1.05]} color="#bd8046" />
+      {[-0.63, 0.63].map(x => <Box key={x} position={[x, -0.41, 0]} size={[0.08, 0.72, 0.08]} color="#a96c39" wooden />)}
+      <Box position={[0, -0.05, 0]} size={[1.45, 0.1, 1.05]} color="#bd8046" wooden />
       <ShelfProduct item={item} upper />
     </group>}
     <RoundedBox position={[0, 0.04, 0.72]} args={[1.62, 0.42, 0.08]} radius={0.08} smoothness={3} castShadow={false}>
@@ -253,15 +281,25 @@ function Plant({ position, scale = 1 }: { position: [number, number, number]; sc
   return <group position={position} scale={scale}>
     <mesh position={[0, 0.32, 0]} castShadow receiveShadow><cylinderGeometry args={[0.38, 0.27, 0.64, 16]} /><meshStandardMaterial color="#ba7d47" roughness={0.9} /></mesh>
     <mesh position={[0, 0.65, 0]}><cylinderGeometry args={[0.4, 0.38, 0.08, 16]} /><meshStandardMaterial color="#d39a61" roughness={0.85} /></mesh>
-    {Array.from({ length: 7 }, (_, i) => <mesh key={i} position={[Math.cos(i * Math.PI * 2 / 7) * 0.28, 1.05 + (i % 2) * 0.15, Math.sin(i * Math.PI * 2 / 7) * 0.28]} rotation={[Math.sin(i * Math.PI * 2 / 7) * 0.55, 0, -Math.cos(i * Math.PI * 2 / 7) * 0.55]} scale={[0.22, 0.5, 0.12]} castShadow><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color={i % 2 ? '#74943a' : '#8baa42'} roughness={0.9} /></mesh>)}
+    {Array.from({ length: 6 }, (_, stem) => {
+      const angle = stem * Math.PI / 3
+      const height = 0.72 + (stem % 3) * 0.16
+      return <group key={stem} rotation={[0, angle, 0]}>
+        <mesh position={[0.08, 0.72, 0]} rotation={[0, 0, -0.25]} castShadow><cylinderGeometry args={[0.025, 0.035, height, 7]} /><meshStandardMaterial color="#5f7f32" roughness={0.95} /></mesh>
+        {[-1, 1].map((side, index) => <group key={side} position={[side * 0.2, 0.96 + index * 0.22, 0]} rotation={[side * 0.16, 0, side * -0.55]}>
+          <mesh scale={[0.12, 0.38, 0.08]} castShadow><sphereGeometry args={[1, 10, 7]} /><meshStandardMaterial color={(stem + index) % 2 ? '#73933c' : '#8caf4a'} roughness={0.88} /></mesh>
+          <mesh position={[0, 0.35, 0]} scale={[0.07, 0.12, 0.06]}><coneGeometry args={[1, 1, 7]} /><meshStandardMaterial color="#88a947" roughness={0.9} /></mesh>
+        </group>)}
+      </group>
+    })}
   </group>
 }
 
 function BackShelf({ x }: { x: number }) {
   return <group position={[x, 0, -7.02]}>
-    <Box position={[0, 2.1, 0]} size={[1.8, 4.2, 0.25]} color="#8c5c37" />
-    {[0.7, 1.8, 2.9, 4].map(y => <Box key={y} position={[0, y, 0.42]} size={[1.85, 0.13, 0.85]} color="#b9814b" />)}
-    {[-0.88, 0.88].map(side => <Box key={side} position={[side, 2.1, 0.42]} size={[0.12, 4.25, 0.85]} color="#9b653b" />)}
+    <Box position={[0, 2.1, 0]} size={[1.8, 4.2, 0.25]} color="#8c5c37" wooden />
+    {[0.7, 1.8, 2.9, 4].map(y => <Box key={y} position={[0, y, 0.42]} size={[1.85, 0.13, 0.85]} color="#b9814b" wooden />)}
+    {[-0.88, 0.88].map(side => <Box key={side} position={[side, 2.1, 0.42]} size={[0.12, 4.25, 0.85]} color="#9b653b" wooden />)}
     {[3.02, 1.92, 0.82].flatMap((y, row) => [-0.5, 0, 0.5].map((x, i) => <group key={`${row}-${i}`} position={[x, y, 0.47]}>
       <ShelfJar row={row} index={i} />
     </group>))}
@@ -303,43 +341,23 @@ function ClerkFallback() {
     </group>
     <Box position={[0, 0, 0]} size={[0.8, 0.55, 0.4]} color="#78994a" />
     <Box position={[0, 0.05, 0.21]} size={[0.55, 0.38, 0.04]} color="#66883c" castShadow={false} />
-    <mesh position={[-0.48, 0.04, 0.12]} rotation={[0, 0, -0.55]}><capsuleGeometry args={[0.11, 0.42, 4, 8]} /><meshStandardMaterial color="#f4ead4" /></mesh>
+    <mesh position={[-0.48, 0.04, 0.12]} rotation={[0, 0, -0.55]}><capsuleGeometry args={[0.11, 0.42, 4, 8]} /><meshStandardMaterial color="#78994a" /></mesh>
     <group ref={arm} position={[0.39, 0.22, 0.12]}>
-      <mesh position={[0, -0.23, 0]}><capsuleGeometry args={[0.11, 0.3, 4, 8]} /><meshStandardMaterial color="#f4ead4" /></mesh>
+      <mesh position={[0, -0.23, 0]}><capsuleGeometry args={[0.11, 0.3, 4, 8]} /><meshStandardMaterial color="#78994a" /></mesh>
       <mesh position={[0, -0.46, 0]}><sphereGeometry args={[0.12, 10, 8]} /><meshStandardMaterial color="#f0bd95" /></mesh>
     </group>
   </group>
 }
 
 function Clerk() {
-  const figure = useRef<Group>(null)
-  const arm = useRef<Group>(null)
-  useFrame(({ clock }, delta) => {
-    const time = clock.elapsedTime
-    if (figure.current) {
-      figure.current.position.y = 0.98 + Math.sin(time * 1.6) * 0.025
-      figure.current.rotation.z = Math.sin(time * 0.8) * 0.025
-    }
-    if (arm.current) {
-      const waving = time % 6 < 1.8
-      const target = waving ? 2.35 + Math.sin(time * 8) * 0.3 : 0.45
-      arm.current.rotation.z = MathUtils.damp(arm.current.rotation.z, target, 8, delta)
-    }
-  })
-  return <group ref={figure} position={[0, 0.98, -6.75]}>
-    <GroceryModel path={sceneAsset('clerk')} size={[1.25, 2.05, 0.8]} fallback={<ClerkFallback />} />
-    <group ref={arm} position={[0.48, 1.12, 0.38]}>
-      <mesh position={[0, -0.2, 0]}><capsuleGeometry args={[0.1, 0.28, 4, 8]} /><meshStandardMaterial color="#f4ead4" /></mesh>
-      <mesh position={[0, -0.43, 0]}><sphereGeometry args={[0.11, 10, 8]} /><meshStandardMaterial color="#f0bd95" /></mesh>
-    </group>
-  </group>
+  return <ClerkFallback />
 }
 
 function RackFallback() {
   return <>
-    <Box position={[0, 0.25, 0]} size={[2.05, 0.5, 8.4]} color="#a76836" />
-    {[-4.15, 4.15].map(z => <Box key={z} position={[0, 0.62, z]} size={[2.1, 0.65, 0.18]} color="#b77940" />)}
-    {[-1, 1].map(side => <Box key={side} position={[side * RACK_SIDE_OFFSET, 0.7, 0]} size={[RACK_SIDE_THICKNESS, 0.9, 8.4]} color="#c08449" />)}
+    <Box position={[0, 0.25, 0]} size={[2.05, 0.5, 8.4]} color="#a76836" wooden />
+    {[-4.15, 4.15].map(z => <Box key={z} position={[0, 0.62, z]} size={[2.1, 0.65, 0.18]} color="#b77940" wooden />)}
+    {[-1, 1].map(side => <Box key={side} position={[side * RACK_SIDE_OFFSET, 0.7, 0]} size={[RACK_SIDE_THICKNESS, 0.9, 8.4]} color="#c08449" wooden />)}
   </>
 }
 
@@ -386,7 +404,7 @@ function StoreRoom() {
     <group position={[4.4, 0, -7.4]} rotation={[0, -Math.PI / 2, 0]}>
       <GroceryModel path={sceneAsset('wooden-rack')} size={[1.45, 1.65, 1.15]} fallback={null} />
     </group>
-    {[-WALL_RACK_CENTER, WALL_RACK_CENTER].map(x => <Box key={x} position={[x, 0.25, 0]} size={[2.2, 0.5, 9.5]} color="#a86e3c" />)}
+    {[-WALL_RACK_CENTER, WALL_RACK_CENTER].map(x => <Box key={x} position={[x, 0.25, 0]} size={[2.2, 0.5, 9.5]} color="#a86e3c" wooden />)}
     <Box position={[0, 3.2, 14.5]} size={[20, 6.5, 0.35]} color="#d5aa70" />
     <Box position={[0, 2.05, 14.27]} size={[3, 4.1, 0.2]} color="#946439" />
     <Box position={[0, 2, 14.13]} size={[2.55, 3.8, 0.15]} color="#a8bd7c" />
@@ -395,10 +413,14 @@ function StoreRoom() {
     <mesh position={[0.93, 1.5, 13.92]}><sphereGeometry args={[0.1, 10, 8]} /><meshStandardMaterial color="#e9b65b" metalness={0.4} roughness={0.3} /></mesh>
     <Plant position={[-8.8, 0, 9]} /><Plant position={[8.8, 0, 9]} />
     <group position={[0, 0, -2]}>
-    <Box position={[0, 0.7, -6.1]} size={[6, 1.4, 1.3]} color="#b87639" />
-    <Box position={[0, 1.47, -6.1]} size={[6.3, 0.16, 1.5]} color="#e5b977" />
+    <Box position={[0, 0.7, -6.1]} size={[6, 1.4, 1.3]} color="#b87639" wooden />
+    <Box position={[0, 1.47, -6.1]} size={[6.3, 0.16, 1.5]} color="#e5b977" wooden />
     <Box position={[0, 4.7, -7]} size={[4.5, 1.5, 0.15]} color="#819642" />
-    <Html position={[0, 4.7, -6.85]} center distanceFactor={10}><div className="banner" aria-label="Cozy Matcha grocer emblem"><svg viewBox="0 0 100 70" aria-hidden="true"><path d="M24 56h47M30 51l5-25h35l-7 25H30Zm12 0-2-6m20 6 1-6M39 26c2-10 9-15 21-15-1 10-7 17-21 15Z" /><circle cx="41" cy="62" r="3" /><circle cx="62" cy="62" r="3" /></svg></div></Html>
+    <group position={[0, 4.7, -6.82]} rotation={[0, 0, -0.12]}>
+      <mesh position={[0.12, 0.08, 0]} scale={[0.28, 0.48, 0.08]} rotation={[0, 0, -0.55]}><sphereGeometry args={[1, 20, 12]} /><meshStandardMaterial color="#f5edb0" roughness={0.78} /></mesh>
+      <mesh position={[-0.12, -0.06, 0]} scale={[0.22, 0.4, 0.08]} rotation={[0, 0, 0.6]}><sphereGeometry args={[1, 20, 12]} /><meshStandardMaterial color="#f5edb0" roughness={0.78} /></mesh>
+      <mesh position={[0, -0.05, 0.03]} rotation={[0, 0, -0.55]}><cylinderGeometry args={[0.025, 0.025, 0.8, 8]} /><meshStandardMaterial color="#f5edb0" roughness={0.8} /></mesh>
+    </group>
     <BackShelf x={-3.5} /><BackShelf x={3.5} />
     <Plant position={[-5.3, 0, -6]} scale={0.75} /><Plant position={[5.3, 0, -6]} scale={0.75} />
     <Clerk />
@@ -547,23 +569,22 @@ function CameraRig({ checkoutAnimation, movement, onReachCounter, onNearExit, on
 }
 
 function CartProduct({ item }: { item: Ingredient }) {
-  if (!item.glbPath) return <group scale={1.35}><CartPlaceholder item={item} /></group>
-  const fallback = <group position={[0, 0.18, 0]} scale={1.35}><CartPlaceholder item={item} /></group>
-  return <group position={[0, -0.18, 0]}>
-    {modelsWithGround.has(item.glbPath) && <Box position={[0, -0.035, 0]} size={[0.34, 0.07, 0.32]} color="#bd8046" castShadow={false} />}
-    <GroceryModel path={item.glbPath} size={[0.32, 0.36, 0.31]} fallback={fallback} shadow={false} />
-  </group>
+  return <group position={[0, 0.02, 0]} scale={1.45}><CartPlaceholder item={item} /></group>
 }
 
 function CartPlaceholder({ item }: { item: Ingredient }) {
   const packaged = item.shape === 'bottle' || item.shape === 'jar'
-  return <group>
-    <mesh>
-      {packaged ? <cylinderGeometry args={[0.09, 0.1, 0.27, 8]} /> : item.shape === 'cubes' ? <boxGeometry args={[0.2, 0.2, 0.2]} /> : <sphereGeometry args={[0.13, 10, 8]} />}
-      <meshStandardMaterial color={item.color} roughness={0.75} />
-    </mesh>
-    {packaged && <mesh position={[0, 0.15, 0]}><cylinderGeometry args={[0.06, 0.06, 0.05, 8]} /><meshStandardMaterial color={item.id === 'water' ? '#649bc0' : '#f8ead2'} /></mesh>}
-  </group>
+  const count = item.id === 'strawberry' || item.id === 'blueberry' ? 3 : packaged ? 2 : 1
+  return <group>{Array.from({ length: count }, (_, index) => <group key={index} position={[(index - (count - 1) / 2) * 0.14, 0, (index % 2) * -0.08]}>
+    {packaged ? <>
+      <mesh><cylinderGeometry args={[0.075, 0.085, 0.25, 10]} /><meshPhysicalMaterial color={item.color} roughness={0.22} transmission={item.id === 'water' || item.id === 'honey' ? 0.25 : 0} /></mesh>
+      <mesh position={[0, 0.145, 0]}><cylinderGeometry args={[0.05, 0.05, 0.045, 10]} /><meshStandardMaterial color={item.id === 'water' ? '#649bc0' : '#f8ead2'} /></mesh>
+    </> : item.shape === 'cubes' ? <mesh><boxGeometry args={[0.18, 0.18, 0.18]} /><meshPhysicalMaterial color={item.color} roughness={0.3} transmission={0.15} /></mesh> : <>
+      <mesh scale={item.shape === 'banana' ? [0.09, 0.18, 0.07] : [0.105, 0.115, 0.105]} castShadow><sphereGeometry args={[1, 12, 8]} /><meshPhysicalMaterial color={item.color} roughness={0.72} sheen={0.45} sheenRoughness={0.75} /></mesh>
+      {(item.id === 'strawberry' || item.id === 'peach' || item.id === 'mango') && <mesh position={[0, 0.12, 0]}><coneGeometry args={[0.045, 0.08, 6]} /><meshStandardMaterial color="#5f8a35" /></mesh>}
+      {item.id === 'tea' && <mesh position={[0, 0.05, 0]} rotation={[0.3, 0, 0.4]} scale={[0.15, 0.08, 0.05]}><sphereGeometry args={[1, 10, 6]} /><meshStandardMaterial color="#628a35" roughness={0.9} /></mesh>}
+    </>}
+  </group>)}</group>
 }
 
 type Flight = { point: Vector3; item: Ingredient; id: number; returning: boolean; cartIndex?: number }
