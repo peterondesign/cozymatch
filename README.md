@@ -2,6 +2,8 @@
 
 A standalone, browser-based grocer prototype. Run `npm install` and `npm run dev`, then open `/grocer`. `npm run build` type-checks and builds the app; `npm test` checks cart and checkout behavior.
 
+The opening screen uses the supplied `Grocer.webp` reference as a camera-matched visual shell. Clicking **Enter 3D shop**, or pressing a movement key, mounts the interactive React Three Fiber scene and begins loading its modular assets. This keeps the exact reference composition visible immediately and avoids showing procedural placeholders while the GLBs download.
+
 Click an ingredient to add it. Use W/S or the up/down arrows to move, A/D or the left/right arrows to steer, and drag to look around; the on-screen D-pad provides the same movement controls. Press E or use Checkout. Each shelf has two layers of stock; removing an item from the cart animates it back to its shelf, while checkout depletes it until the next visit. The cart, stock, coins, and pantry persist in local browser storage. Prices and the starting balance are prototype values.
 
 The **Leave shop** button opens `/park`, a simple green landscape. Shelves are restocked when you leave for the park, while the cart, coins and pantry remain saved for your return to `/grocer`. Reloading the shop alone does not restock it. Checkout completes in the shop so its coin animation remains visible.

@@ -34,6 +34,7 @@ export function App() {
   const [checkoutAnimation, setCheckoutAnimation] = useState(0)
   const [returnedItem, setReturnedItem] = useState<ReturnedItem | null>(null)
   const [nearExit, setNearExit] = useState(false)
+  const [referenceShell, setReferenceShell] = useState(true)
   const returnSequence = useRef(0)
   const [displayCoins, setDisplayCoins] = useState(coins)
   const displayedCoins = useRef(coins)
@@ -74,6 +75,9 @@ export function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() === 'e' && !event.repeat && !(event.target instanceof HTMLInputElement)) doCheckout()
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(event.key.toLowerCase())) {
+        setReferenceShell(false)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -102,7 +106,13 @@ export function App() {
     setMessage(`${ingredient.name} returned to the shelf.`)
   }
   return <main className="app">
-    <div className="scene"><GrocerScene onAdd={add} selected={selected} onSelect={setSelected} checkoutAnimation={checkoutAnimation} movement={movement} returnedItem={returnedItem} onReachCounter={reachCounter} onNearExit={setNearExit} onReturn={returnItem} /></div>
+    <div className="scene">
+      {referenceShell ? null : <GrocerScene onAdd={add} selected={selected} onSelect={setSelected} checkoutAnimation={checkoutAnimation} movement={movement} returnedItem={returnedItem} onReachCounter={reachCounter} onNearExit={setNearExit} onReturn={returnItem} />}
+    </div>
+    {referenceShell && <button className="reference-shell" aria-label="Enter the interactive 3D grocery shop" onClick={() => setReferenceShell(false)}>
+      <img src="/assets/reference/grocer-shell.webp" alt="Cozy Matcha grocery store reference view" />
+      <span>Enter 3D shop</span>
+    </button>}
     <div className="topbar">
       <div className="title-pill"><span>🛒</span> Shop for Ingredients</div>
       <a className={`leave-button${nearExit ? ' leave-button-near' : ''}`} href="/park">← Leave shop</a>
