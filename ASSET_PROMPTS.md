@@ -1,6 +1,6 @@
 # Grocery asset generation prompts
 
-These prompts are the reference catalog for the automated FAL pipeline in `scripts/generate-grocer-assets.mjs`. The 13 ingredients, sugar, wooden racks, shopping cart, and clerk are already generated and committed. `npm run assets:generate` creates 1024px isolated FLUX.1 Schnell references, converts them with Tripo 2.5, and limits each GLB to 5,000 faces. Run `npm run assets:optimize` afterward to produce WebP-textured Meshopt GLBs for the web.
+These prompts are the reference catalog for the automated FAL pipeline in `scripts/generate-grocer-assets.mjs`. Generated clerk and decorative-rack assets are integrated, while the scene uses the original supplied ingredient models. `npm run assets:generate` creates 1024px isolated FLUX.1 Schnell references, converts them with Tripo 2.5, and limits each GLB to 5,000 faces. Run `npm run assets:optimize` afterward to produce WebP-textured Meshopt GLBs for the web.
 
 Use the supplied cozy grocery reference image as a visual guide. `FAL_AI_KEY` is read from the ignored `.env`; never paste its value into prompts or client-side code.
 

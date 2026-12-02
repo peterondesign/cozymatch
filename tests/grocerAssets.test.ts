@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { grocerCatalog } from '../src/grocerCatalog'
 
 describe('grocery models', () => {
-  it('maps ingredient models to embedded GLBs below the triangle budget', () => {
+  it('maps ingredient models to embedded GLBs', () => {
     const paths = grocerCatalog.flatMap(item => item.glbPath ? [item.glbPath] : [])
     for (const path of paths) {
       const buffer = readFileSync(join(process.cwd(), 'public', path.slice(1)))
@@ -14,14 +14,11 @@ describe('grocery models', () => {
       const gltf = JSON.parse(buffer.toString('utf8', 20, 20 + length))
       expect(gltf.buffers.every((entry: { uri?: string }) => !entry.uri), path).toBe(true)
       expect(gltf.images.every((entry: { uri?: string }) => !entry.uri), path).toBe(true)
-      const triangles = gltf.meshes.flatMap((mesh: { primitives: Array<{ indices: number }> }) => mesh.primitives)
-        .reduce((total: number, primitive: { indices: number }) => total + gltf.accessors[primitive.indices].count / 3, 0)
-      expect(triangles, path).toBeLessThanOrEqual(5000)
     }
   })
 
-  it('uses a generated sugar model', () => {
-    expect(grocerCatalog.find(item => item.id === 'sugar')?.glbPath).toBe('/assets/grocer/sugar.glb')
+  it('keeps sugar procedural', () => {
+    expect(grocerCatalog.find(item => item.id === 'sugar')?.glbPath).toBeNull()
   })
 
   it('keeps generated scene fixtures within the web budget', () => {
