@@ -1,4 +1,4 @@
-import { Environment, Html, Lightformer, MeshReflectorMaterial, RoundedBox, useGLTF } from '@react-three/drei'
+import { Environment, Html, RoundedBox, useGLTF } from '@react-three/drei'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { Bloom, EffectComposer, N8AO, Vignette } from '@react-three/postprocessing'
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type RefObject } from 'react'
@@ -9,9 +9,9 @@ import { useGrocerStore } from './store'
 
 export type Movement = { up: boolean; down: boolean; left: boolean; right: boolean }
 export type ReturnedItem = { ingredient: Ingredient; index: number; sequence: number }
-const CART_SCALE = 0.75
-const CART_Y = -0.86
-const CART_Z = -2.7
+const CART_SCALE = 0.48
+const CART_Y = -0.55
+const CART_Z = -1.15
 const sceneAsset = (name: string) => `/assets/grocer/${name}.glb`
 
 type Props = {
@@ -27,6 +27,7 @@ type Props = {
 }
 
 let woodTexture: CanvasTexture | null = null
+let gridTexture: CanvasTexture | null = null
 function getWoodTexture() {
   if (woodTexture) return woodTexture
   const canvas = document.createElement('canvas')
@@ -55,9 +56,35 @@ function getWoodTexture() {
 }
 
 function Box({ position, size, color, castShadow = true, wooden = false, ...props }: { position: [number, number, number]; size: [number, number, number]; color: string; rotation?: [number, number, number]; castShadow?: boolean; wooden?: boolean }) {
-  return <mesh position={position} castShadow={castShadow} receiveShadow {...props}>
-    <boxGeometry args={size} /><meshStandardMaterial color={color} map={wooden ? getWoodTexture() : undefined} roughness={wooden ? 0.72 : 0.85} />
-  </mesh>
+  return <RoundedBox position={position} args={size} radius={0.04} smoothness={4} castShadow={castShadow} receiveShadow {...props}>
+    {wooden
+      ? <meshPhysicalMaterial color="#b87a44" map={getWoodTexture()} roughness={0.42} metalness={0} clearcoat={0.25} clearcoatRoughness={0.4} />
+      : <meshStandardMaterial color={color} roughness={0.85} />}
+  </RoundedBox>
+}
+
+function getGridTexture() {
+  if (gridTexture) return gridTexture
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 128
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Unable to create cart grid texture canvas')
+  context.fillStyle = '#68706a'
+  context.fillRect(0, 0, 128, 128)
+  context.strokeStyle = '#a8b1a9'
+  context.lineWidth = 4
+  for (let value = 0; value <= 128; value += 32) {
+    context.beginPath()
+    context.moveTo(value, 0)
+    context.lineTo(value, 128)
+    context.moveTo(0, value)
+    context.lineTo(128, value)
+    context.stroke()
+  }
+  gridTexture = new CanvasTexture(canvas)
+  gridTexture.wrapS = gridTexture.wrapT = RepeatWrapping
+  gridTexture.colorSpace = SRGBColorSpace
+  return gridTexture
 }
 
 class ModelErrorBoundary extends Component<{ path: string; fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -87,9 +114,30 @@ function surfaceKind(path: string): SurfaceKind {
 
 function softenedMaterials(material: Material | Material[], copies: Material[], kind: SurfaceKind = 'diffuse') {
   const adjusted = (Array.isArray(material) ? material : [material]).map(original => {
-    const copy = kind === 'food' || kind === 'glass'
-      ? new MeshPhysicalMaterial().copy(original)
-      : original.clone()
+    let copy: Material
+    if ((kind === 'food' || kind === 'glass') && original instanceof MeshStandardMaterial) {
+      copy = new MeshPhysicalMaterial({
+        name: original.name,
+        color: original.color,
+        map: original.map,
+        normalMap: original.normalMap,
+        roughnessMap: original.roughnessMap,
+        metalnessMap: original.metalnessMap,
+        alphaMap: original.alphaMap,
+        aoMap: original.aoMap,
+        emissive: original.emissive,
+        emissiveMap: original.emissiveMap,
+        emissiveIntensity: original.emissiveIntensity,
+        transparent: original.transparent,
+        opacity: original.opacity,
+        side: original.side,
+        depthWrite: original.depthWrite,
+        normalScale: original.normalScale,
+        vertexColors: original.vertexColors,
+      })
+    } else {
+      copy = original.clone()
+    }
     copies.push(copy)
     if (copy instanceof MeshStandardMaterial) {
       copy.metalness = kind === 'metal' ? 0.5 : 0
@@ -103,7 +151,11 @@ function softenedMaterials(material: Material | Material[], copies: Material[], 
         copy.thickness = 0.35
       }
       if (kind === 'glass') {
-        copy.transmission = 0.38
+        copy.transmission = 0
+        copy.transparent = true
+        copy.opacity = 0.82
+        copy.clearcoat = 0.7
+        copy.clearcoatRoughness = 0.2
         copy.thickness = 0.4
         copy.ior = /water/.test(original.name.toLowerCase()) ? 1.33 : 1.5
       }
@@ -200,7 +252,7 @@ function Produce({ item }: { item: Ingredient }) {
     return <group>
       <mesh position={[0, 0.12, 0]} castShadow><cylinderGeometry args={[0.65, 0.48, 0.25, 16]} /><meshStandardMaterial color="#c28b49" /></mesh>
       {item.shape === 'bowl' ? <mesh position={[0, 0.3, 0]} castShadow><coneGeometry args={[0.56, 0.38, 12]} /><meshStandardMaterial color={item.color} /></mesh> :
-        Array.from({ length: 6 }, (_, i) => <mesh key={i} position={[(i % 3 - 1) * 0.3, 0.31 + (i % 2) * 0.08, (Math.floor(i / 3) - 0.5) * 0.3]} rotation={[0.1 * i, 0.3 * i, 0]} castShadow={item.id !== 'ice'}><boxGeometry args={[0.25, 0.25, 0.25]} /><meshStandardMaterial color={item.color} roughness={item.id === 'ice' ? 0.3 : 0.85} transparent={item.id === 'ice'} opacity={item.id === 'ice' ? 0.8 : 1} /></mesh>)}
+        Array.from({ length: 6 }, (_, i) => <RoundedBox key={i} position={[(i % 3 - 1) * 0.3, 0.31 + (i % 2) * 0.08, (Math.floor(i / 3) - 0.5) * 0.3]} args={[0.25, 0.25, 0.25]} radius={0.035} smoothness={4} rotation={[0.1 * i, 0.3 * i, 0]} castShadow={item.id !== 'ice'}><meshStandardMaterial color={item.color} roughness={item.id === 'ice' ? 0.3 : 0.85} transparent={item.id === 'ice'} opacity={item.id === 'ice' ? 0.8 : 1} /></RoundedBox>)}
     </group>
   }
   return <group>
@@ -240,6 +292,7 @@ function IngredientBin({ item, selected, onSelect, onAdd, fly }: { item: Ingredi
   })
   const click = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation()
+    if (event.delta > 4) return
     const now = performance.now()
     if (now - lastClick.current < 250) return
     lastClick.current = now
@@ -364,21 +417,18 @@ function RackFallback() {
 function StoreRoom() {
   return <>
     <color attach="background" args={['#fae1be']} />
-    <fog attach="fog" args={['#fae1be', 20, 42]} />
-    <ambientLight intensity={0.38} color="#fff1d4" />
-    <Environment resolution={64} frames={1}>
-      <Lightformer intensity={2.2} color="#ffe0a8" position={[-7, 5, 0]} rotation={[0, Math.PI / 2, 0]} scale={[6, 4, 1]} />
-      <Lightformer intensity={2.2} color="#fff4d8" position={[7, 5, 0]} rotation={[0, -Math.PI / 2, 0]} scale={[6, 4, 1]} />
-      <Lightformer intensity={1.4} color="#ffd09a" position={[0, 7, 4]} rotation={[Math.PI / 2, 0, 0]} scale={[8, 5, 1]} />
-    </Environment>
-    <directionalLight position={[15, 6, 5]} intensity={2.8} color="#ffddb0" castShadow shadow-mapSize={[512, 512]} shadow-bias={-0.0001} shadow-normalBias={0.02} shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14} />
-    <directionalLight position={[-5, 5, -2]} intensity={0.32} color="#d8e5ff" />
+    <fogExp2 attach="fog" args={['#f7dfc1', 0.035]} />
+    <hemisphereLight args={['#fff5e4', '#c9935b', 1.1]} />
+    <ambientLight intensity={0.18} color="#fff1d4" />
+    <Environment preset="apartment" environmentIntensity={0.5} />
+    <directionalLight position={[15, 6, 5]} intensity={1.4} color="#ffeed6" castShadow shadow-mapSize={[512, 512]} shadow-radius={6} shadow-bias={-0.0001} shadow-normalBias={0.02} shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14} />
+    <directionalLight position={[-5, 5, -2]} intensity={0.22} color="#d8e5ff" />
     <rectAreaLight position={[-8.8, 3, 1]} rotation={[0, Math.PI / 2, 0]} color="#ffe6b3" intensity={3.5} width={5} height={4} />
     <rectAreaLight position={[8.8, 3, 1]} rotation={[0, -Math.PI / 2, 0]} color="#ffe6b3" intensity={3.5} width={5} height={4} />
     <Box position={[0, -0.25, 2.5]} size={[20.5, 0.5, 24.5]} color="#eac498" />
     <mesh position={[0, 0.008, 2.5]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
       <planeGeometry args={[20.4, 24.4]} />
-      <MeshReflectorMaterial color="#f0cfaa" roughness={0.45} metalness={0.06} resolution={256} blur={[160, 40]} mixBlur={1} mixStrength={0.3} mirror={0.18} depthScale={0.5} minDepthThreshold={0.6} maxDepthThreshold={1.4} />
+      <meshPhysicalMaterial color="#f0cfaa" roughness={0.32} metalness={0.06} clearcoat={0.18} clearcoatRoughness={0.65} />
     </mesh>
     <Box position={[0, 3.2, -9.3]} size={[20, 6.5, 0.35]} color="#d5aa70" />
     <Box position={[0, 6.45, 2.5]} size={[20, 0.3, 24]} color="#bd8c57" castShadow={false} />
@@ -440,7 +490,9 @@ function StoreRoom() {
 
 function CartFrame() {
   return <>
-    <Box position={[0, -0.33, 0]} size={[1.5, 0.06, 1.15]} color="#aab4ae" castShadow={false} />
+    <RoundedBox position={[0, -0.33, 0]} args={[1.58, 0.12, 1.18]} radius={0.08} smoothness={4} castShadow={false} receiveShadow>
+      <meshPhysicalMaterial color="#69716b" map={getGridTexture()} roughness={0.55} metalness={0.15} clearcoat={0.18} />
+    </RoundedBox>
     {[-0.75, 0.75].map(x => <group key={x}>
       {[-0.5, 0, 0.5].map(z => <Box key={z} position={[x, 0, z]} size={[0.045, 0.68, 0.045]} color="#abb7b5" castShadow={false} />)}
       {[-0.2, 0.08, 0.33].map(y => <Box key={y} position={[x, y, 0]} size={[0.045, 0.045, 1.05]} color="#abb7b5" castShadow={false} />)}
@@ -464,16 +516,14 @@ function CartFrame() {
 }
 
 function CameraRig({ checkoutAnimation, movement, onReachCounter, onNearExit, onReturn }: Pick<Props, 'checkoutAnimation' | 'movement' | 'onReachCounter' | 'onNearExit' | 'onReturn'>) {
-  const { camera, gl } = useThree()
+  const { camera, gl, scene } = useThree()
   const cart = useGrocerStore(state => state.cart)
   const keys = useRef(new Set<string>())
   const offset = useRef(0)
-  const depth = useRef(9)
+  const depth = useRef(3.6)
   const yaw = useRef(0)
-  const pitch = useRef(-0.25)
   const checkoutStart = useRef(0)
   const rig = useRef<Group>(null)
-  const rigPosition = useMemo(() => new Vector3(), [])
   const wasNearCounter = useRef(false)
   const wasNearExit = useRef(false)
   useEffect(() => {
@@ -493,7 +543,6 @@ function CameraRig({ checkoutAnimation, movement, onReachCounter, onNearExit, on
       if (!last) return
       const nextYaw = yaw.current + (event.clientX - last.x) * 0.004
       if (canPlaceCart(offset.current, depth.current, nextYaw)) yaw.current = nextYaw
-      pitch.current = MathUtils.clamp(pitch.current - (event.clientY - last.y) * 0.004, -0.85, 0.65)
       last = { x: event.clientX, y: event.clientY }
     }
     const up = () => { last = null }
@@ -509,6 +558,16 @@ function CameraRig({ checkoutAnimation, movement, onReachCounter, onNearExit, on
     }
   }, [gl])
   useEffect(() => { if (checkoutAnimation) checkoutStart.current = performance.now() }, [checkoutAnimation])
+  useEffect(() => {
+    const node = rig.current
+    if (!node) return
+    scene.add(camera)
+    camera.add(node)
+    return () => {
+      camera.remove(node)
+      scene.remove(camera)
+    }
+  }, [camera, scene])
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
     const turn = Number(keys.current.has('d') || keys.current.has('arrowright') || movement.current.right) - Number(keys.current.has('a') || keys.current.has('arrowleft') || movement.current.left)
@@ -534,37 +593,34 @@ function CameraRig({ checkoutAnimation, movement, onReachCounter, onNearExit, on
     const desiredSlide = checkoutStart.current && elapsed < 1.4 ? Math.sin(Math.PI * elapsed / 1.4) * 0.4 : 0
     const slide = canPlaceCart(offset.current + Math.sin(yaw.current) * desiredSlide, depth.current - Math.cos(yaw.current) * desiredSlide, yaw.current) ? desiredSlide : 0
     camera.position.set(offset.current + Math.sin(yaw.current) * slide, 3.4, depth.current - Math.cos(yaw.current) * slide)
-    const cosPitch = Math.cos(pitch.current)
-    camera.lookAt(camera.position.x + Math.sin(yaw.current) * cosPitch, camera.position.y + Math.sin(pitch.current), camera.position.z - Math.cos(yaw.current) * cosPitch)
+    camera.rotation.order = 'YXZ'
+    camera.rotation.set(-0.48, -yaw.current, 0)
     camera.updateMatrixWorld()
-    if (rig.current) {
-      rig.current.position.copy(camera.localToWorld(rigPosition.set(0, CART_Y, CART_Z)))
-      rig.current.rotation.set(0, -yaw.current, 0)
-    }
   })
-  return <group ref={rig}>
-    <group rotation={[0.65, 0, 0]} scale={CART_SCALE}>
-      <CartFrame />
-      <mesh position={[0, 0.42, 0.58]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.07, 0.07, CART_WIDTH, 12]} /><meshStandardMaterial color="#ac723f" roughness={0.7} /></mesh>
-      {[-0.64, 0.64].flatMap(x => [-0.38, 0.38].map(z => <mesh key={`${x}-${z}`} position={[x, -0.43, z]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.1, 0.1, 0.08, 12]} /><meshStandardMaterial color="#5e625c" roughness={0.8} /></mesh>))}
-      {[-0.63, 0.63].map(x => <group key={x} position={[x, 0.44, 0.61]}>
-        <mesh position={[x < 0 ? -0.28 : 0.28, -0.35, 0.18]} rotation={[0.3, 0, x < 0 ? -0.58 : 0.58]}><capsuleGeometry args={[0.12, 0.62, 4, 10]} /><meshStandardMaterial color="#f7ebd8" roughness={0.95} /></mesh>
-        <mesh scale={[0.13, 0.095, 0.12]}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#f6d2aa" roughness={0.75} /></mesh>
-        <mesh position={[x < 0 ? 0.11 : -0.11, 0.015, -0.025]} scale={[0.055, 0.055, 0.08]}><sphereGeometry args={[1, 10, 8]} /><meshStandardMaterial color="#f3c9a1" roughness={0.75} /></mesh>
-        {[-0.07, 0, 0.07].map(offset => <mesh key={offset} position={[offset, 0.045, -0.065]} scale={[0.042, 0.05, 0.06]}><sphereGeometry args={[1, 8, 6]} /><meshStandardMaterial color="#f7d8b5" roughness={0.75} /></mesh>)}
-        <mesh position={[0, -0.045, 0.16]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.11, 0.13, 0.16, 10]} /><meshStandardMaterial color="#f7ebd8" roughness={0.95} /></mesh>
-      </group>)}
-      {cart.map((entry, index) => {
-        const item = grocerCatalog.find(ingredient => ingredient.id === entry.id)
-        return item && <group
-          key={`${entry.id}-${index}`}
-          position={cartItemPosition(index)}
-          onClick={(event) => { event.stopPropagation(); onReturn(index) }}
-          onPointerOver={(event) => { event.stopPropagation(); document.body.style.cursor = 'pointer' }}
-          onPointerOut={() => { document.body.style.cursor = '' }}
-        ><CartProduct item={item} /></group>
-      })}
-    </group>
+  return <group ref={rig} position={[0, CART_Y, CART_Z]}>
+      <group rotation={[0.65, 0, 0]} scale={CART_SCALE}>
+        <CartFrame />
+        <mesh position={[0, 0.42, 0.58]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.07, 0.07, CART_WIDTH, 12]} /><meshStandardMaterial color="#ac723f" roughness={0.7} /></mesh>
+        {[-0.64, 0.64].flatMap(x => [-0.38, 0.38].map(z => <mesh key={`${x}-${z}`} position={[x, -0.43, z]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.1, 0.1, 0.08, 12]} /><meshStandardMaterial color="#5e625c" roughness={0.8} /></mesh>))}
+        {[-0.63, 0.63].map(x => <group key={x} position={[x, 0.44, 0.61]}>
+          <mesh position={[x < 0 ? -0.2 : 0.2, -0.72, 0.14]} rotation={[0.18, 0, x < 0 ? -0.3 : 0.3]}><cylinderGeometry args={[0.11, 0.19, 1.55, 12]} /><meshPhysicalMaterial color="#4c7c34" roughness={0.85} /></mesh>
+          <mesh position={[0, -0.08, 0]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.13, 0.13, 0.19, 14]} /><meshStandardMaterial color="#f3e8d2" roughness={0.9} /></mesh>
+          <mesh scale={[0.13, 0.095, 0.12]}><sphereGeometry args={[1, 12, 10]} /><meshPhysicalMaterial color="#f5c29b" roughness={0.72} sheen={0.5} sheenRoughness={0.8} /></mesh>
+          <mesh position={[x < 0 ? 0.11 : -0.11, 0.015, -0.025]} scale={[0.055, 0.055, 0.08]}><sphereGeometry args={[1, 10, 8]} /><meshPhysicalMaterial color="#f5c29b" roughness={0.72} sheen={0.5} sheenRoughness={0.8} /></mesh>
+          {[-0.07, 0, 0.07].map(offset => <mesh key={offset} position={[offset, 0.045, -0.065]} scale={[0.042, 0.05, 0.06]}><sphereGeometry args={[1, 8, 6]} /><meshPhysicalMaterial color="#f7c9a8" roughness={0.72} sheen={0.5} sheenRoughness={0.8} /></mesh>)}
+          <mesh position={[0, -0.045, 0.16]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.11, 0.13, 0.16, 10]} /><meshStandardMaterial color="#f3e8d2" roughness={0.95} /></mesh>
+        </group>)}
+        {cart.map((entry, index) => {
+          const item = grocerCatalog.find(ingredient => ingredient.id === entry.id)
+          return item && <group
+            key={`${entry.id}-${index}`}
+            position={cartItemPosition(index)}
+            onClick={(event) => { event.stopPropagation(); onReturn(index) }}
+            onPointerOver={(event) => { event.stopPropagation(); document.body.style.cursor = 'pointer' }}
+            onPointerOut={() => { document.body.style.cursor = '' }}
+          ><CartProduct item={item} /></group>
+        })}
+      </group>
   </group>
 }
 
@@ -631,11 +687,11 @@ function Scene(props: Props) {
 }
 
 export function GrocerScene(props: Props) {
-  return <Canvas shadows camera={{ position: [0, 3.4, 9], fov: 55, near: 0.1, far: 60 }} dpr={[0.8, 1.15]} gl={{ antialias: false, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.toneMapping = ACESFilmicToneMapping; gl.toneMappingExposure = 1.1; gl.outputColorSpace = SRGBColorSpace; gl.shadowMap.type = PCFSoftShadowMap }}>
+  return <Canvas shadows camera={{ position: [0, 3.4, 3.6], fov: 55, near: 0.1, far: 38 }} dpr={0.8} gl={{ antialias: false, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.toneMapping = ACESFilmicToneMapping; gl.toneMappingExposure = 1.1; gl.outputColorSpace = SRGBColorSpace; gl.shadowMap.type = PCFSoftShadowMap }}>
     <Scene {...props} />
-    <EffectComposer multisampling={0} enableNormalPass>
-      <N8AO halfRes quality="performance" aoRadius={0.45} distanceFalloff={0.8} intensity={1.35} color="#3d2410" />
-      <Bloom mipmapBlur luminanceThreshold={1.3} luminanceSmoothing={0.35} intensity={0.25} />
+    <EffectComposer multisampling={0} resolutionScale={0.7}>
+      <N8AO halfRes quality="performance" aoRadius={0.4} distanceFalloff={0.8} intensity={1.2} color="#4a2c11" />
+      <Bloom mipmapBlur luminanceThreshold={1.1} luminanceSmoothing={0.35} intensity={0.4} />
       <Vignette offset={0.2} darkness={0.18} />
     </EffectComposer>
   </Canvas>

@@ -1,9 +1,11 @@
 import { RACK_CENTER, RACK_SIDE_OFFSET, RACK_SIDE_THICKNESS, WALL_RACK_CENTER } from './grocerCatalog'
 
-export const COUNTER_STOP_Z = -3.7
-export const COUNTER_APPROACH_Z = -3.5
-export const ENTRANCE_STOP_Z = 11.2
-export const EXIT_APPROACH_Z = 10.5
+export const COUNTER_STOP_Z = -1.5
+export const COUNTER_APPROACH_Z = -1.2
+export const ENTRANCE_STOP_Z = 3.8
+export const EXIT_APPROACH_Z = 3.45
+export const PLAYER_MIN_X = -2.4
+export const PLAYER_MAX_X = 2.4
 
 const obstacles = [
   ...[-RACK_CENTER, RACK_CENTER].map(x => ({
@@ -27,11 +29,12 @@ const obstacles = [
 ]
 
 export function canPlaceCart(x: number, z: number, yaw: number): boolean {
+  if (x < PLAYER_MIN_X || x > PLAYER_MAX_X) return false
   if (z < COUNTER_STOP_Z || z > ENTRANCE_STOP_Z) return false
   for (const distance of [0, 0.65, 1.3, 1.95, 2.6]) {
     const cx = x + Math.sin(yaw) * distance
     const cz = z - Math.cos(yaw) * distance
-    if (Math.abs(cx) > 8.6 || cz > 13.7) return false
+    if (cx < PLAYER_MIN_X || cx > PLAYER_MAX_X) return false
     for (const obstacle of obstacles) {
       const nearestX = Math.max(obstacle.minX, Math.min(cx, obstacle.maxX))
       const nearestZ = Math.max(obstacle.minZ, Math.min(cz, obstacle.maxZ))

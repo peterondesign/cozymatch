@@ -140,6 +140,6 @@ export function App() {
     <div className="dpad" aria-label="Movement controls">
       {(['up', 'left', 'down', 'right'] as const).map(direction => <button key={direction} className={`dpad-${direction}`} aria-label={`${direction === 'left' || direction === 'right' ? 'Turn' : 'Move'} ${direction}`} onPointerDown={moveStart(direction)} onPointerUp={moveEnd(direction)} onPointerCancel={moveEnd(direction)} onLostPointerCapture={moveEnd(direction)}>{direction === 'up' ? '▲' : direction === 'down' ? '▼' : direction === 'left' ? '◀' : '▶'}</button>)}
     </div>
-    <div className="movement-hint"><kbd>W</kbd> <kbd>S</kbd> move · <kbd>A</kbd> <kbd>D</kbd> turn · drag to look</div>
+    <div className="movement-hint"><kbd>W</kbd> <kbd>S</kbd> move · <kbd>A</kbd> <kbd>D</kbd> turn · drag sideways to turn</div>
   </main>
 }

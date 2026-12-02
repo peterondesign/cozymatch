@@ -24,7 +24,7 @@ export function cartItemPosition(index: number): [number, number, number] {
 export const grocerCatalog: Ingredient[] = [
   { id: 'matcha', name: 'Matcha Powder', price: 35, icon: '🍵', glbPath: '/assets/grocer/matcha.glb', shelfPosition: [-WALL_RACK_CENTER, 1.65, -2.8], color: '#91a832', shape: 'bowl' },
   { id: 'tea', name: 'Green Tea Leaves', price: 20, icon: '🍃', glbPath: '/assets/grocer/tea-leaves.glb', shelfPosition: [-WALL_RACK_CENTER, 1.05, 0], color: '#668d32', shape: 'bowl' },
-  { id: 'sugar', name: 'Sugar Cubes', price: 10, icon: '🍬', glbPath: null, shelfPosition: [-WALL_RACK_CENTER, 0.9, 2.7], color: '#fff5e0', shape: 'cubes' },
+  { id: 'sugar', name: 'Sugar Cubes', price: 10, icon: '🍬', glbPath: '/assets/grocer/sugar.glb', shelfPosition: [-WALL_RACK_CENTER, 0.9, 2.7], color: '#fff5e0', shape: 'cubes' },
   { id: 'strawberry', name: 'Strawberries', price: 25, icon: '🍓', glbPath: '/assets/grocer/berries.glb', shelfPosition: [-RACK_CENTER, 0.9, -3.2], color: '#d93f35', shape: 'fruit' },
   { id: 'blueberry', name: 'Blueberries', price: 25, icon: '🫐', glbPath: '/assets/grocer/blueberries.glb', shelfPosition: [-RACK_CENTER, 0.9, -1.6], color: '#405b96', shape: 'fruit' },
   { id: 'banana', name: 'Bananas', price: 18, icon: '🍌', glbPath: '/assets/grocer/banana.glb', shelfPosition: [-RACK_CENTER, 0.9, 0], color: '#f5cb3a', shape: 'banana' },

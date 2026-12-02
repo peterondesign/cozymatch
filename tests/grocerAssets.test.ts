@@ -17,8 +17,8 @@ describe('grocery models', () => {
     }
   })
 
-  it('keeps sugar procedural', () => {
-    expect(grocerCatalog.find(item => item.id === 'sugar')?.glbPath).toBeNull()
+  it('uses the available sugar model', () => {
+    expect(grocerCatalog.find(item => item.id === 'sugar')?.glbPath).toBe('/assets/grocer/sugar.glb')
   })
 
   it('keeps generated scene fixtures within the web budget', () => {
