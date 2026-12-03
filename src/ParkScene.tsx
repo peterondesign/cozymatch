@@ -9,6 +9,7 @@ import { Chibi, CHAR_SCALE } from './ParkCharacter'
 import { ParkProps, nightRef } from './ParkProps'
 import { VIEW_FOV, VIEW_POSITION, VIEW_TARGET, PATH_HALF_WIDTH, REF_W, pathCenterlines, portals, toWorld, type Px } from './parkLayout'
 import { ParkSim, type Context } from './parkSim'
+import { markSceneReady } from './sceneLifecycle'
 
 export type ParkControls = { interact: () => void; wave: () => void }
 
@@ -376,6 +377,7 @@ function World({ movement, night, controls, onContext, onPortal }: Props) {
 export function ParkScene(props: Props) {
   return <Canvas shadows={{ type: PCFSoftShadowMap }} camera={{ position: VIEW_POSITION, fov: VIEW_FOV, near: 1, far: 220 }} dpr={[1, 1.75]} gl={{ antialias: false, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.outputColorSpace = SRGBColorSpace }}>
     <World {...props} />
+    <SceneReady />
     <EffectComposer multisampling={4}>
       <N8AO aoRadius={0.7} distanceFalloff={1.2} intensity={2.2} quality="medium" color="#3d2a14" />
       <Bloom mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.3} intensity={0.35} />
@@ -383,4 +385,10 @@ export function ParkScene(props: Props) {
       <Vignette offset={0.25} darkness={0.35} />
     </EffectComposer>
   </Canvas>
+}
+
+function SceneReady() {
+  const frames = useRef(0)
+  useFrame(() => { if (++frames.current === 2) markSceneReady() })
+  return null
 }

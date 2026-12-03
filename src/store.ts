@@ -16,6 +16,8 @@ type GrocerStore = {
   removeFromCart: (index: number) => void
   checkout: () => Result
   restockShelves: () => void
+  addCoins: (amount: number) => void
+  consumePantry: (ingredientId: string) => boolean
 }
 
 export const useGrocerStore = create<GrocerStore>()(persist((set, get) => ({
@@ -52,6 +54,13 @@ export const useGrocerStore = create<GrocerStore>()(persist((set, get) => ({
     return { ok: true }
   },
   restockShelves: () => set({ stock: initialStock() }),
+  addCoins: (amount) => set((state) => ({ coins: Math.max(0, state.coins + Math.round(amount)) })),
+  consumePantry: (ingredientId) => {
+    const count = get().pantry[ingredientId] ?? 0
+    if (count <= 0) return false
+    set((state) => ({ pantry: { ...state.pantry, [ingredientId]: Math.max(0, (state.pantry[ingredientId] ?? 0) - 1) } }))
+    return true
+  },
 }), {
   name: 'cozymatch-grocer',
   partialize: ({ coins, cart, pantry, stock }) => ({ coins, cart, pantry, stock }),

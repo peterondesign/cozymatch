@@ -66,12 +66,12 @@ type HudProps = {
   movement: RefObject<Movement>
   horizontalVerb?: 'Turn' | 'Move'
   diagonals?: boolean
-  hint: ReactNode
+  hint?: ReactNode
   children?: ReactNode
 }
 
 /** Shared top bar, notice, D-pad and hint used by every scene. Scene-specific controls go in `children`. */
-export function Hud({ title, titleIcon, coins, spendKey = 0, spent = 0, leave, notice, movement, horizontalVerb, diagonals, hint, children }: HudProps) {
+export function Hud({ title, titleIcon, coins, spendKey = 0, spent = 0, leave, notice, movement, horizontalVerb, diagonals, children }: HudProps) {
   const displayCoins = useAnimatedNumber(coins)
   return <>
     <div className="topbar">
@@ -82,6 +82,5 @@ export function Hud({ title, titleIcon, coins, spendKey = 0, spent = 0, leave, n
     {notice && <div className="notice" role="status">{notice}</div>}
     {children}
     <DPad movement={movement} horizontalVerb={horizontalVerb} diagonals={diagonals} />
-    <div className="movement-hint">{hint}</div>
   </>
 }

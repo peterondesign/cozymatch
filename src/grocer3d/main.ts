@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 import { Merger, canvas, contactShadow, drawIcon, floorTexture, glowSprite, mats, mulberry, PLAQUE, rbox, tex, xf } from './kit'
 import { createProduce, type ProduceId } from './produce'
 import {
@@ -7,6 +8,9 @@ import {
   fm, getPaneMaterial, outlineMaterial,
 } from './furniture'
 import { buildCart, CART_FLOOR_OFFSET } from './cart'
+import { grocerCatalog } from '../grocerCatalog'
+import { useGrocerStore } from '../store'
+import { isNight, markSceneReady, saveNight } from '../sceneLifecycle'
 import './style.css'
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)
@@ -100,6 +104,34 @@ root.name = 'Cozy Matcha Grocer — code-only'
 scene.add(root)
 
 const lamps: THREE.PointLight[] = []
+RectAreaLightUniformsLib.init()
+const overheadLights: THREE.RectAreaLight[] = []
+const diffuser = new THREE.MeshStandardMaterial({ color: '#fff5dd', emissive: '#fff0cc', emissiveIntensity: 0.12, roughness: 0.55 })
+for (const x of [-5, 5]) for (const z of [-8, -2, 4, 10]) {
+  const fixture = new THREE.Group()
+  fixture.name = 'Overhead grocery light'
+  fixture.position.set(x, 6.7, z)
+  const housing = new THREE.Mesh(rbox(2.4, 0.15, 0.72, 0.08), wireFixtureMaterial())
+  fixture.add(housing)
+  const panel = new THREE.Mesh(rbox(2.15, 0.055, 0.54, 0.04), diffuser)
+  panel.position.y = -0.1
+  fixture.add(panel)
+  for (const sx of [-0.85, 0.85]) {
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.65, 6), mats.woodDark)
+    cable.position.set(sx, 0.85, 0)
+    fixture.add(cable)
+  }
+  const area = new THREE.RectAreaLight('#fff1d2', 0.35, 2.15, 0.54)
+  area.position.y = -0.14
+  area.rotation.x = -Math.PI / 2
+  overheadLights.push(area)
+  fixture.add(area)
+  root.add(fixture)
+}
+
+function wireFixtureMaterial() {
+  return new THREE.MeshStandardMaterial({ color: '#637265', metalness: 0.35, roughness: 0.5 })
+}
 for (const [x, z] of [[-6, -6], [6, -6], [-6, 5], [6, 5]]) {
   const l = new THREE.PointLight('#ffcb7a', 14, 18, 2)
   l.position.set(x, 6.2, z)
@@ -114,6 +146,7 @@ const PRESETS = {
 let night = false
 function setNight(on: boolean) {
   night = on
+  saveNight(on)
   const p = on ? PRESETS.night : PRESETS.day
   ;(scene.background as THREE.Color).set(p.bg)
   ;(scene.fog as THREE.Fog).color.set(p.fog)
@@ -123,6 +156,8 @@ function setNight(on: boolean) {
   scene.environmentIntensity = p.env
   renderer.toneMappingExposure = p.exposure
   for (const l of lamps) { l.intensity = p.lamp; l.color.set(p.lampColor) }
+  for (const light of overheadLights) light.intensity = on ? 7 : 0.35
+  diffuser.emissiveIntensity = on ? 3.2 : 0.12
   getPaneMaterial().color.set(p.pane)
   fm.lanternGlass.emissiveIntensity = p.lantern
   root.traverse(o => {
@@ -311,8 +346,8 @@ function hangingLantern(x: number, z: number) {
 /* ---------- store content ---------- */
 type Bin = THREE.Group
 const bins: Bin[] = []
-const PRICE: Record<ProduceId, number> = { matcha: 40, tea: 35, sugar: 15, strawberry: 22, blueberry: 24, banana: 14, mango: 26, peach: 20, watermelon: 30, milk: 18, water: 8, ice: 6, honey: 28 }
-const STOCK = 4
+const PRICE: Record<ProduceId, number> = Object.fromEntries(grocerCatalog.map(item => [item.id, item.price])) as Record<ProduceId, number>
+const STOCK = 2
 const stock = new Map<ProduceId, number>()
 const obstacles: { x0: number; x1: number; z0: number; z1: number }[] = []
 const obstacle = (cx: number, cz: number, hx: number, hz: number) => obstacles.push({ x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz })
@@ -400,7 +435,10 @@ buildShell()
 buildWindowsAndAwnings()
 buildDoor()
 buildStore()
-for (const b of bins) stock.set(b.userData.ingredientId as ProduceId, STOCK)
+for (const b of bins) {
+  const id = b.userData.ingredientId as ProduceId
+  stock.set(id, useGrocerStore.getState().stock[id] ?? STOCK)
+}
 
 /* ---------- cart: bolted to the body (yaw only), wheels on the floor, never tilts with the eyes ---------- */
 const CART_SCALE = 0.8
@@ -415,7 +453,7 @@ player.add(cartShadow)
 const basket = cart.userData.basket as THREE.Group
 
 /* ---------- state + HUD ---------- */
-let coins = 500
+let coins = useGrocerStore.getState().coins
 const MAX_CART = 13
 interface Entry { id: ProduceId; mesh: THREE.Group; slot: number }
 const inCart: Entry[] = []
@@ -455,16 +493,25 @@ function refreshHud() {
   const counts = new Map<ProduceId, number>()
   for (const e of inCart) counts.set(e.id, (counts.get(e.id) ?? 0) + 1)
   const rows: HTMLElement[] = []
+  const heading = document.createElement('li')
+  heading.className = 'receipt-title'
+  heading.textContent = 'COZY MATCHA'
+  rows.push(heading)
   if (!counts.size) {
     const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Your cart is empty'; rows.push(li)
   } else {
+    const columns = document.createElement('li')
+    columns.className = 'receipt-columns'
+    columns.innerHTML = '<span>ITEM</span><span>QTY</span><span>PRICE</span><span>AMOUNT</span>'
+    rows.push(columns)
     for (const [id, n] of counts) {
       const li = document.createElement('li')
-      li.innerHTML = `<span>${PLAQUE[id]} × ${n}</span><span class="price"><i class="mini-coin"></i>${PRICE[id]} ea · <b>${PRICE[id] * n}</b></span>`
+      li.className = 'receipt-item'
+      li.innerHTML = `<span>${PLAQUE[id]}</span><span>${n}</span><span>${PRICE[id]}</span><span>${PRICE[id] * n}</span>`
       rows.push(li)
     }
     const t = document.createElement('li'); t.className = 'total'
-    t.innerHTML = `<span>Total</span><span class="price"><i class="mini-coin"></i><b>${total}</b></span>`
+    t.innerHTML = `<span>TOTAL</span><span class="price"><i class="mini-coin" aria-label="coins"></i><b>${total}</b></span>`
     rows.push(t)
   }
   cartList!.replaceChildren(...rows)
@@ -492,11 +539,15 @@ function applyPile(id: ProduceId, bounce = 1) {
 }
 function updatePileScale(id: ProduceId) { applyPile(id); renderer.shadowMap.needsUpdate = true }
 
-function addToCart(id: ProduceId) {
+function addToCart(id: ProduceId, reserve = true) {
   if (inCart.length >= MAX_CART) { say('Your cart is full'); blip(180, 0.15, 'square', 0.04); return }
-  if ((stock.get(id) ?? 0) <= 0) { say(`${PLAQUE[id]} is sold out`); blip(200, 0.12, 'square', 0.04); return }
-  if (coins < PRICE[id] + cartSum()) { say('Not enough coins'); blip(160, 0.18, 'square', 0.04); return }
-  stock.set(id, (stock.get(id) ?? 0) - 1)
+  const item = grocerCatalog.find(entry => entry.id === id)
+  if (!item) throw new Error(`Missing grocer catalog item: ${id}`)
+  if (reserve) {
+    const result = useGrocerStore.getState().addToCart(item)
+    if (!result.ok) { say(result.message); blip(200, 0.12, 'square', 0.04); return }
+    stock.set(id, useGrocerStore.getState().stock[id] ?? 0)
+  }
   updatePileScale(id)
   let slot = 0
   while (usedSlots.has(slot)) slot += 1
@@ -522,6 +573,7 @@ function addToCart(id: ProduceId) {
 function returnToShelf(entry: Entry) {
   const i = inCart.indexOf(entry)
   if (i < 0) return
+  useGrocerStore.getState().removeFromCart(i)
   inCart.splice(i, 1)
   usedSlots.delete(entry.slot)
   const world = new THREE.Vector3(); entry.mesh.getWorldPosition(world)
@@ -535,6 +587,8 @@ function returnToShelf(entry: Entry) {
   refreshHud()
 }
 
+for (const item of useGrocerStore.getState().cart) addToCart(item.id as ProduceId, false)
+
 function restockAll() {
   for (const id of stock.keys()) { stock.set(id, STOCK); applyPile(id) }
   renderer.shadowMap.needsUpdate = true
@@ -544,6 +598,10 @@ function restockAll() {
 let coinAnim = 0
 function pay() {
   const total = cartSum()
+  const result = useGrocerStore.getState().checkout()
+  if (!result.ok) { say(result.message); return }
+  const start = coins
+  const end = useGrocerStore.getState().coins
   const items = [...inCart]
   inCart.length = 0; usedSlots.clear()
   items.forEach((e, i) => {
@@ -554,7 +612,7 @@ function pay() {
       blip(600 + i * 30, 0.06, 'triangle', 0.05)
     }, i * 70)
   })
-  const start = coins; const end = coins - total; const t0 = performance.now()
+  const t0 = performance.now()
   window.clearInterval(coinAnim)
   const pill = $('.coin-pill')
   pill?.classList.remove('drain'); void pill?.offsetWidth; pill?.classList.add('drain')
@@ -568,7 +626,6 @@ function pay() {
   }, 33)
   say(`Paid ${total} coins — thank you!`)
   refreshHud()
-  window.setTimeout(restockAll, 1600)
 }
 
 let confirming = false
@@ -599,16 +656,7 @@ checkoutButton.addEventListener('click', requestCheckout)
 /* ---------- leaving the shop ---------- */
 function leaveShop() {
   fade!.classList.add('on')
-  window.setTimeout(() => {
-    for (const e of inCart) basket.remove(e.mesh)
-    inCart.length = 0; usedSlots.clear()
-    restockAll()
-    Object.assign(me, { x: START.x, z: START.z, yaw: 0, head: 0, pitch: -0.3, vel: 0, turn: 0 })
-    refreshHud()
-    leaveButton!.hidden = true
-    fade!.classList.remove('on')
-    say('Come back soon — the shelves are restocked')
-  }, 600)
+  window.setTimeout(() => window.location.assign('/park'), 600)
 }
 leaveButton.addEventListener('click', leaveShop)
 
@@ -624,7 +672,10 @@ addEventListener('keydown', e => {
   keys.add(e.code)
 })
 addEventListener('keyup', e => keys.delete(e.code))
-addEventListener('blur', () => keys.clear())
+addEventListener('blur', () => {
+  keys.clear()
+  virt.fwd = virt.back = virt.left = virt.right = false
+})
 for (const btn of document.querySelectorAll<HTMLElement>('[data-dir]')) {
   const dir = btn.dataset.dir as keyof typeof virt
   const set = (v: boolean) => (e: Event) => { e.preventDefault(); virt[dir] = v }
@@ -864,7 +915,7 @@ root.userData.sculptRuntime = { parts: [...named.keys()], actions: ['walk', 'loo
 
 if (DEV) (window as unknown as { __grocer: unknown }).__grocer = { me, inCart, stock, hoveredId: () => hovered?.userData.ingredientId, outlineVisible: () => !!hovered && (hovered.userData.outline as THREE.Object3D).visible, pileScale: (id: ProduceId) => (binOf(id).userData.pile as THREE.Object3D).scale.toArray(), nearCounter: () => nearCounter, coins: () => coins, wave, clerk: () => animated.clerk }
 if (DEV) { nightToggle.hidden = false; nightToggle.addEventListener('click', () => setNight(!night)) }
-if (params.has('night')) setNight(true)
+setNight(isNight())
 const demo = params.get('demo')
 if (demo) demo.split(',').forEach((id, i) => window.setTimeout(() => addToCart(id as ProduceId), 700 + i * 160))
 
@@ -874,4 +925,5 @@ requestAnimationFrame(() => {
   renderer.shadowMap.needsUpdate = true
   loading.classList.add('ready')
   loading.addEventListener('transitionend', () => loading.remove(), { once: true })
+  requestAnimationFrame(markSceneReady)
 })

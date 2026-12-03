@@ -314,8 +314,8 @@ export function drawIcon(ctx: CanvasRenderingContext2D, id: IconId, cx: number, 
 }
 
 export const PLAQUE: Record<IconId, string> = {
-  matcha: 'Matcha Powder', tea: 'Green Tea Leaves', sugar: 'Sugar Syrup', strawberry: 'Strawberries', blueberry: 'Blueberries',
-  banana: 'Banana', mango: 'Mango', peach: 'Peach', watermelon: 'Watermelon', milk: 'Milk', water: 'Water', ice: 'Ice', honey: 'Honey', leaf: 'Leaf',
+  matcha: 'Matcha Powder', tea: 'Green Tea Leaves', sugar: 'Sugar Cubes', strawberry: 'Strawberries', blueberry: 'Blueberries',
+  banana: 'Bananas', mango: 'Mangoes', peach: 'Peaches', watermelon: 'Watermelons', milk: 'Milk Bottles', water: 'Water Bottles', ice: 'Ice Bowl', honey: 'Honey Jars', leaf: 'Leaf',
 }
 
 export function plaqueTexture(id: IconId, stacked = false) {

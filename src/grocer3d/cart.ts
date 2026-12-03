@@ -4,8 +4,9 @@ import { fm } from './furniture'
 
 const wire = new THREE.MeshPhysicalMaterial({ color: '#b9c8d4', roughness: 0.32, metalness: 0.45, clearcoat: 0.4, clearcoatRoughness: 0.3 })
 const wireDark = new THREE.MeshStandardMaterial({ color: '#8d9fad', roughness: 0.4, metalness: 0.4 })
-const sleeve = new THREE.MeshStandardMaterial({ color: '#4f8a3c', roughness: 0.88 })
-const cuff = new THREE.MeshStandardMaterial({ color: '#f4ead2', roughness: 0.85 })
+const sleeve = new THREE.MeshStandardMaterial({ color: '#fffaf0', roughness: 0.88 })
+const cuff = new THREE.MeshStandardMaterial({ color: '#eee6d6', roughness: 0.85 })
+const apron = new THREE.MeshStandardMaterial({ color: '#548c43', roughness: 0.9 })
 const hand = new THREE.MeshPhysicalMaterial({ color: '#fbc29a', roughness: 0.58, sheen: 0.5, sheenColor: new THREE.Color('#ffd9c0'), sheenRoughness: 0.6 })
 
 const rubber = new THREE.MeshStandardMaterial({ color: '#3b3f3d', roughness: 0.8 })
@@ -100,30 +101,55 @@ export function buildCart() {
   plate.rotation.x = 0.03
   g.add(plate)
 
-  // arms: tapered sleeves, short cuffs, plump hands wrapped over the handle
+  // Follow one continuous curve from the grip through the wrist to the elbow.
   const arms = new Merger()
   const S = sphereGeo(18, 12)
   const hy = handleY
   for (const sx of [-1, 1]) {
-    const palm = new THREE.Vector3(sx * 0.6, hy + 0.1, nearZ + 0.16)
-    arms.add(S, hand, xf([palm.x, palm.y, palm.z], [0.15, 0, 0], [0.22, 0.13, 0.2]))
+    const palm = new THREE.Vector3(sx * 0.62, hy + 0.11, nearZ + 0.15)
+    arms.add(S, hand, xf([palm.x, palm.y, palm.z], [0, sx * -0.08, 0], [0.185, 0.105, 0.2]))
     for (let i = 0; i < 4; i += 1) {
-      const fx = palm.x + (i - 1.5) * 0.095 * -sx
-      const len = 1 - Math.abs(i - 1.5) * 0.12
-      for (const [dy, dz, r] of [[0.1, 0.0, 0.052], [0.115, -0.1 * len, 0.05], [0.08, -0.19 * len, 0.047], [0.015, -0.24 * len, 0.043]] as [number, number, number][]) {
-        arms.add(S, hand, xf([fx, hy + dy, nearZ + 0.1 + dz], [0, 0, 0], r))
+      const fx = palm.x + (i - 1.5) * 0.082
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(fx, hy + 0.15, nearZ + 0.17),
+        new THREE.Vector3(fx, hy + 0.16, nearZ + 0.06),
+        new THREE.Vector3(fx, hy + 0.08, nearZ - 0.055),
+        new THREE.Vector3(fx, hy - 0.015, nearZ - 0.03),
+      ])
+      arms.add(new THREE.TubeGeometry(curve, 14, 0.039, 10, false), hand, xf([0, 0, 0]))
+      arms.add(S, hand, xf(curve.getPoint(1).toArray(), [0, 0, 0], 0.039))
+    }
+    arms.add(new THREE.CapsuleGeometry(0.05, 0.105, 6, 12), hand, xf([palm.x - sx * 0.17, hy + 0.04, nearZ + 0.15], [0.5, sx * 0.2, sx * 0.65]))
+    const wrist = new THREE.Vector3(sx * 0.65, hy + 0.09, nearZ + 0.43)
+    const elbow = new THREE.Vector3(sx * 1.12, hy - 0.48, nearZ + 1.9)
+    const forearm = new THREE.CubicBezierCurve3(
+      wrist, new THREE.Vector3(sx * 0.69, hy + 0.07, nearZ + 0.8),
+      new THREE.Vector3(sx * 0.98, hy - 0.3, nearZ + 1.4), elbow,
+    )
+    const geometry = new THREE.TubeGeometry(forearm, 24, 1, 20, false)
+    const positions = geometry.attributes.position
+    for (let ring = 0; ring <= 24; ring++) {
+      const centre = forearm.getPointAt(ring / 24)
+      const radius = THREE.MathUtils.lerp(0.135, 0.24, ring / 24)
+      for (let side = 0; side <= 20; side++) {
+        const index = ring * 21 + side
+        const point = new THREE.Vector3().fromBufferAttribute(positions, index).sub(centre).multiplyScalar(radius).add(centre)
+        positions.setXYZ(index, point.x, point.y, point.z)
       }
     }
-    arms.add(new THREE.CapsuleGeometry(0.055, 0.1, 5, 10), hand, xf([palm.x - sx * 0.22, hy + 0.06, nearZ + 0.06], [0.2, 0, Math.PI / 2 - sx * 0.2]))
-    const wrist = new THREE.Vector3(sx * 0.7, hy + 0.2, nearZ + 0.52)
-    const elbow = new THREE.Vector3(sx * 1.55, hy - 1.2, nearZ + 2.1)
-    const dir = elbow.clone().sub(wrist).normalize()
-    const len = elbow.distanceTo(wrist)
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)
-    arms.add(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 16), cuff, new THREE.Matrix4().compose(wrist, q, new THREE.Vector3(1, 1, 1)))
-    arms.add(new THREE.CylinderGeometry(0.36, 0.2, len, 18, 1), sleeve, new THREE.Matrix4().compose(wrist.clone().addScaledVector(dir, len / 2 + 0.05), q, new THREE.Vector3(1, 1, 1)))
-    arms.add(S, hand, xf([wrist.x - sx * 0.02, wrist.y - 0.04, wrist.z - 0.16], [0.4, 0, 0], [0.16, 0.12, 0.2]))
+    geometry.computeVertexNormals()
+    arms.add(geometry, sleeve, xf([0, 0, 0]))
+    const tangent = forearm.getTangentAt(0)
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent)
+    arms.add(new THREE.CylinderGeometry(0.14, 0.135, 0.09, 20), cuff, new THREE.Matrix4().compose(wrist, q, new THREE.Vector3(1, 1, 1)))
+    const skinCurve = new THREE.LineCurve3(palm, wrist)
+    arms.add(new THREE.TubeGeometry(skinCurve, 8, 0.105, 16, false), hand, xf([0, 0, 0]))
   }
+  arms.add(rbox(1.85, 1.85, 0.68, 0.28), sleeve, xf([0, 0.8, nearZ + 2.12]))
+  arms.add(rbox(1.45, 1.68, 0.08, 0.12), apron, xf([0, 0.86, nearZ + 1.74]))
+  arms.add(rbox(1.32, 0.06, 0.62, 0.025), apron, xf([0, 1.74, nearZ + 2.03]))
+  arms.add(rbox(0.65, 0.4, 0.035, 0.06), apron, xf([0, 0.3, nearZ + 1.68]))
+  for (const sx of [-1, 1]) arms.add(rbox(0.14, 0.06, 0.45, 0.025), apron, xf([sx * 0.53, 1.74, nearZ + 2.45]))
   g.add(arms.build('Arms and hands', false, false))
 
   const basket = new THREE.Group()

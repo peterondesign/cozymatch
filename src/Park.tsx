@@ -3,6 +3,7 @@ import { Hud, emptyMovement } from './Hud'
 import { ParkScene, type ParkControls } from './ParkScene'
 import { idleContext, type Context } from './parkSim'
 import { useGrocerStore } from './store'
+import { isNight, saveNight } from './sceneLifecycle'
 
 const keyMap: Record<string, 'up' | 'down' | 'left' | 'right'> = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' }
 const portalMessages = { tea: 'The tea house opens soon. Come back later for a cup of matcha.', garden: 'The garden is still growing. Check back soon.' }
@@ -14,7 +15,8 @@ export function Park() {
   const movement = useRef(emptyMovement())
   const controls = useRef<ParkControls | null>(null)
   const [context, setContext] = useState<Context>(idleContext)
-  const [night, setNight] = useState(false)
+  const [night, setNight] = useState(isNight)
+  useEffect(() => { saveNight(night) }, [night])
   const [overlay, setOverlay] = useState<(typeof overlayModes)[number]>('off')
   const [notice, setNotice] = useState<string | null>(null)
   const noticeTimer = useRef(0)
@@ -58,14 +60,13 @@ export function Park() {
     </div>
     <div className="park-scene"><ParkScene movement={movement} night={night} controls={controls} onContext={setContext} onPortal={enterPortal} /></div>
     {overlay !== 'off' && <img className={`park-reference park-reference-${overlay}`} src="/assets/reference/park.webp" alt="" aria-hidden="true" />}
-    <Hud title="Cozy Park" titleIcon="🌿" coins={coins} leave={{ href: '/grocer', label: '← Grocer' }} notice={notice} movement={movement} horizontalVerb="Move" diagonals
-      hint={<><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows walk · click to go · <kbd>E</kbd> sit / enter · <kbd>F</kbd> wave</>}>
+    <Hud title="Cozy Park" titleIcon="🌿" coins={coins} leave={{ href: '/grocer', label: '← Grocer' }} notice={notice} movement={movement} horizontalVerb="Move" diagonals>
       <div className="park-actions">
-        {context.canWave && <button onClick={() => controls.current?.wave()}><kbd>F</kbd> 👋 Wave</button>}
-        {context.action && <button className="park-action-main" onClick={() => controls.current?.interact()}><kbd>E</kbd> {context.label}</button>}
+        {context.canWave && <button onClick={() => controls.current?.wave()}>👋 Wave</button>}
+        {context.action && <button className="park-action-main" onClick={() => controls.current?.interact()}>{context.label}</button>}
       </div>
       {import.meta.env.DEV && <div className="dev-tools" aria-label="Developer tools">
-        <button onClick={() => setNight(n => !n)} aria-pressed={night}>{night ? '🌙 Night' : '☀️ Day'} <kbd>N</kbd></button>
+        <button onClick={() => setNight(n => !n)} aria-pressed={night}>{night ? '🌙 Night' : '☀️ Day'}</button>
         <button onClick={() => setOverlay(mode => overlayModes[(overlayModes.indexOf(mode) + 1) % overlayModes.length])}>🖼 Reference: {overlay}</button>
       </div>}
     </Hud>

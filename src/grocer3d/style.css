@@ -10,7 +10,7 @@ body { background: #f3d19c; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; filter: saturate(1.05) contrast(1.03); }
 
 .shop-hud, .shop-footer { position: absolute; z-index: 3; left: 2.2vw; right: 2.2vw; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
-.shop-hud { top: 2.8vh; }
+.shop-hud { top: 2.8vh; justify-content: flex-end; }
 .shop-footer { bottom: 3vh; align-items: flex-end; }
 
 .shop-pill, .cart-pill {
@@ -66,6 +66,11 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; filter: 
 #cart-list .price { display: inline-flex; align-items: center; gap: 5px; }
 #cart-list .price b { font-weight: 800; }
 #cart-list li.total { margin-top: 4px; padding-top: 8px; border-top: 2px dashed #e2c590; font-size: 1.05em; }
+#cart-list { position: fixed; left: 2.2vw; bottom: calc(13vh + 152px); width: min(390px, 94vw); max-height: min(48vh, calc(87vh - 232px)); overflow-y: auto; border-radius: 6px; background: #fffaf0; font-family: ui-monospace, "Courier New", monospace; }
+#cart-list .receipt-title { justify-content: center; padding-bottom: 10px; border-bottom: 1px dashed #b9a489; letter-spacing: .14em; }
+#cart-list .receipt-columns, #cart-list .receipt-item { display: grid; grid-template-columns: minmax(0, 1fr) 32px 54px 58px; gap: 8px; align-items: baseline; font-size: 12px; }
+#cart-list .receipt-columns { color: #96795d; font-size: 10px; padding-top: 10px; }
+#cart-list .receipt-columns span:not(:first-child), #cart-list .receipt-item span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .mini-coin { width: .9em; height: .9em; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe27a, #f3b33a 70%); box-shadow: inset 0 0 0 .12em #e8a02e; }
 .cart-total { margin-left: .4em; padding: .1em .55em; border-radius: 999px; background: #5b3d27; color: #ffe9a8; font-size: .8em; }
 .cart-total:empty { display: none; }
@@ -82,7 +87,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; filter: 
 .leave[hidden], .dev-pill[hidden], .modal[hidden] { display: none; }
 .leave .ico { width: 1.4em; height: 1.4em; }
 
-.dev-pill { position: absolute; z-index: 4; left: 26%; top: 3.4vh; padding: 8px 16px; border: 3px solid #fff0cd; border-radius: 999px; background: #3b3358; color: #fff6df; font: 800 14px/1 inherit; cursor: pointer; }
+.dev-pill { position: absolute; z-index: 4; left: 2.2vw; top: 3.4vh; padding: 8px 16px; border: 3px solid #fff0cd; border-radius: 999px; background: #3b3358; color: #fff6df; font: 800 14px/1 inherit; cursor: pointer; }
 
 .modal { position: absolute; z-index: 6; inset: 0; display: grid; place-items: center; background: rgba(60, 34, 12, .45); backdrop-filter: blur(3px); }
 .modal .card { width: min(92vw, 420px); padding: 26px 28px; border-radius: 22px; background: linear-gradient(#fffaf0, #fff0d2); box-shadow: 0 14px 40px rgba(60, 34, 12, .5); text-align: center; }
@@ -96,9 +101,17 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; filter: 
 #fade { position: absolute; z-index: 7; inset: 0; background: #2a1a0c; opacity: 0; pointer-events: none; transition: opacity .55s; }
 #fade.on { opacity: 1; }
 
-.dpad { position: absolute; z-index: 3; left: 2.2vw; bottom: 12vh; display: none; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); gap: 6px; }
+#app .dpad { position: absolute; z-index: 3; left: 2.2vw; right: auto; bottom: 13vh; display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 5px; }
 .dpad button { border: 3px solid #fff0cd; border-radius: 14px; background: rgba(94, 62, 38, .85); color: #fff6df; font-size: 20px; touch-action: none; }
 .dpad [data-dir="fwd"] { grid-area: 1 / 2; } .dpad [data-dir="left"] { grid-area: 2 / 1; } .dpad [data-dir="right"] { grid-area: 2 / 3; } .dpad [data-dir="back"] { grid-area: 3 / 2; }
 @media (pointer: coarse) { .dpad { display: grid; } }
+@media (max-width: 760px) {
+  #app .dpad { bottom: 100px; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); }
+  #cart-list { bottom: 240px; max-height: max(48px, min(48vh, calc(100dvh - 320px))); }
+  .cart-pill { font-size: 13px; padding: 10px; gap: 5px; }
+  .cart-pill .chev { margin-left: 0; }
+  .prompts { gap: 8px; padding: 10px; font-size: 12px; }
+  .prompt { gap: 5px; }
+}
 
 #app::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, transparent 55%, rgba(96, 52, 16, .32) 100%); }

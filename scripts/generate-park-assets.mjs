@@ -10,7 +10,7 @@ const force = args.includes('--force')
 const only = args.find(argument => argument.startsWith('--only='))?.slice('--only='.length)?.split(',')
 
 const style = [
-  'Cozy Animal Crossing and soft Pixar miniature diorama style, hand-painted textures, soft rounded bevels, warm golden-hour colours,',
+  'Original cozy handcrafted miniature diorama aesthetic, hand-painted textures, soft rounded bevels, warm golden-hour colours,',
   'smooth matte materials, isolated on a plain light-gray background, full object visible, three-quarter front view, no ground plane, no text, no watermark.',
 ].join(' ')
 

@@ -1,0 +1,27 @@
+.game-scene-content{width:100%;height:100%}
+.matcha-loader{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 35%,#fff8e6,#f3e2be);color:#67472d;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif}
+.matcha-loader::before,.matcha-loader::after{content:"";position:absolute;bottom:-90px;width:350px;height:200px;border-radius:50%;background:#c9ce87;filter:blur(1px);pointer-events:none}
+.matcha-loader::before{left:-90px;transform:rotate(15deg)}
+.matcha-loader::after{right:-110px;transform:rotate(-18deg);background:#b4c078}
+.matcha-loader-card{position:relative;z-index:1;width:min(420px,100%);overflow:hidden;border:1px solid #fff9e9;border-radius:28px;background:#fff7e6;box-shadow:0 20px 70px #82613522,0 3px 8px #82613512}
+.matcha-loader-art{aspect-ratio:4/3;overflow:hidden;background:#d9b677}
+.matcha-loader-art canvas{display:block;width:100%;height:100%;filter:none;border-radius:0}
+.matcha-loader-copy{padding:24px 30px 28px;text-align:center}
+.matcha-loader-eyebrow{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#8f9b51;font-weight:800}
+.matcha-loader h1{font-size:24px;line-height:1.3;margin:10px 0;color:inherit;letter-spacing:-.04em}
+.matcha-loader p{font-size:14px;min-height:20px;margin:0 0 18px;font-weight:500;line-height:1.5;color:#947650}
+.matcha-loader-steps{display:flex;gap:6px;max-width:250px;margin:0 auto 18px}
+.matcha-loader-steps span{height:5px;flex:1;background:#e8dbb9;border-radius:10px;transition:background .3s}
+.matcha-loader-steps .active{background:#96ab53}
+.matcha-loader-destination{font-size:11px;letter-spacing:.06em;color:#9b865e}
+.matcha-loader button{display:block;margin:15px auto 0;border:1px solid #aeb674;border-radius:12px;padding:10px 18px;color:#51652d;background:#e4e9bb}
+.matcha-loader-night{background:radial-gradient(ellipse at 50% 35%,#273b43,#101d30);color:#f3e4c4}
+.matcha-loader-night::before,.matcha-loader-night::after{background:#2b433e}
+.matcha-loader-night .matcha-loader-card{background:#22353b;border-color:#53614b;box-shadow:0 20px 80px #040d2144,0 0 70px #efbd5b0d}
+.matcha-loader-night .matcha-loader-eyebrow{color:#c6cd93}
+.matcha-loader-night p{color:#d2c49f}
+.matcha-loader-night .matcha-loader-destination{color:#adbaae}
+.matcha-loader-night .matcha-loader-steps span{background:#3c504b}
+.matcha-loader-night .matcha-loader-steps .active{background:#dfc57f}
+@media(max-width:500px){.matcha-loader{padding:24px}.matcha-loader-copy{padding:21px 22px 24px}.matcha-loader h1{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.matcha-loader-steps span{transition:none}}
