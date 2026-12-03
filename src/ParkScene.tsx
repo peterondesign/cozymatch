@@ -1,0 +1,386 @@
+import { Environment, Lightformer } from '@react-three/drei'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Bloom, EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { ToneMappingMode } from 'postprocessing'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { BackSide, BufferAttribute, CanvasTexture, Color, DirectionalLight, FogExp2, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, PCFSoftShadowMap, Plane, Points, PointsMaterial, Raycaster, ShaderMaterial, SRGBColorSpace, BufferGeometry, Vector2, Vector3, type Group, type PerspectiveCamera } from 'three'
+import type { Movement } from './Hud'
+import { Chibi, CHAR_SCALE } from './ParkCharacter'
+import { ParkProps, nightRef } from './ParkProps'
+import { VIEW_FOV, VIEW_POSITION, VIEW_TARGET, PATH_HALF_WIDTH, REF_W, pathCenterlines, portals, toWorld, type Px } from './parkLayout'
+import { ParkSim, type Context } from './parkSim'
+
+export type ParkControls = { interact: () => void; wave: () => void }
+
+type Props = {
+  movement: RefObject<Movement>
+  night: boolean
+  controls: RefObject<ParkControls | null>
+  onContext: (context: Context) => void
+  onPortal: (id: 'grocer' | 'tea' | 'garden') => void
+}
+
+const GROUND = { minX: -36, maxX: 36, minZ: -10.8, maxZ: 22, ppu: 26 }
+
+function makeGroundTexture() {
+  const w = (GROUND.maxX - GROUND.minX) * GROUND.ppu
+  const h = (GROUND.maxZ - GROUND.minZ) * GROUND.ppu
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')!
+  const map = (x: number, z: number): [number, number] => [(x - GROUND.minX) * GROUND.ppu, (z - GROUND.minZ) * GROUND.ppu]
+  const mapPx = (p: Px) => { const q = toWorld(p); return map(q.x, q.z) }
+  ctx.fillStyle = '#98cf44'
+  ctx.fillRect(0, 0, w, h)
+  // soft, deterministic grass mottling: sun-lit and shaded drifts
+  for (let i = 0; i < 220; i++) {
+    const x = ((i * 9301 + 49297) % 233280) / 233280 * w
+    const y = ((i * 7919 + 1237) % 104729) / 104729 * h
+    const r = (90 + (i % 7) * 26) * (GROUND.ppu / 26)
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+    const c = i % 3 === 0 ? '168,214,92' : i % 3 === 1 ? '118,176,58' : '196,226,110'
+    g.addColorStop(0, `rgba(${c},0.38)`)
+    g.addColorStop(1, `rgba(${c},0)`)
+    ctx.fillStyle = g
+    ctx.fillRect(x - r, y - r, r * 2, r * 2)
+  }
+  // fine blade-like speckle
+  for (let i = 0; i < 9000; i++) {
+    const x = ((i * 15485863) % 7919) / 7919 * w
+    const y = ((i * 32452843) % 6007) / 6007 * h
+    ctx.fillStyle = i % 2 ? 'rgba(70,130,30,0.14)' : 'rgba(210,240,130,0.16)'
+    ctx.fillRect(x, y, 1, 3)
+  }
+  const ellipse = (px: Px, rx: number, ry: number, fill: string) => {
+    const [cx, cy] = mapPx(px)
+    ctx.fillStyle = fill
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx * GROUND.ppu, ry * GROUND.ppu, 0, 0, Math.PI * 2); ctx.fill()
+  }
+  // central island rim + lawn
+  ellipse([800, 345], 7.6, 4.6, '#7fb447')
+  ellipse([800, 340], 7.2, 4.3, '#a7d85c')
+  const stroke = (width: number, color: string | CanvasPattern) => {
+    ctx.strokeStyle = color
+    ctx.lineWidth = width * GROUND.ppu
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    for (const line of pathCenterlines) {
+      const pts = line.map(mapPx)
+      ctx.beginPath()
+      ctx.moveTo(...pts[0])
+      for (let i = 1; i < pts.length - 1; i++) {
+        const mid = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2]
+        ctx.quadraticCurveTo(pts[i][0], pts[i][1], mid[0], mid[1])
+      }
+      ctx.lineTo(...pts[pts.length - 1])
+      ctx.stroke()
+    }
+  }
+  ctx.save()
+  ctx.shadowColor = 'rgba(70,110,30,0.65)'
+  ctx.shadowBlur = 26
+  stroke(PATH_HALF_WIDTH * 2 + 0.3, '#d8b07a')
+  ctx.restore()
+  stroke(PATH_HALF_WIDTH * 2 + 0.14, '#efca9d')
+  const grain = document.createElement('canvas')
+  grain.width = grain.height = 96
+  const gc = grain.getContext('2d')!
+  gc.fillStyle = '#fadab0'
+  gc.fillRect(0, 0, 96, 96)
+  for (let i = 0; i < 260; i++) {
+    gc.fillStyle = i % 3 === 0 ? 'rgba(255,244,214,0.7)' : i % 3 === 1 ? 'rgba(222,178,128,0.55)' : 'rgba(190,150,104,0.45)'
+    gc.beginPath(); gc.arc(((i * 37) % 96), ((i * 59) % 96), 0.8 + (i % 3) * 0.5, 0, Math.PI * 2); gc.fill()
+  }
+  stroke(PATH_HALF_WIDTH * 2, ctx.createPattern(grain, 'repeat')!)
+  ellipse([445, 108], 3.05, 2.45, '#e7c394')
+  ellipse([445, 108], 2.9, 2.3, '#f6d5ab')
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  texture.anisotropy = 8
+  return texture
+}
+
+function Ground() {
+  const texture = useMemo(makeGroundTexture, [])
+  useEffect(() => () => texture.dispose(), [texture])
+  const w = GROUND.maxX - GROUND.minX
+  const h = GROUND.maxZ - GROUND.minZ
+  return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(GROUND.minX + GROUND.maxX) / 2, 0, (GROUND.minZ + GROUND.maxZ) / 2]} receiveShadow>
+    <planeGeometry args={[w, h]} />
+    <meshStandardMaterial map={texture} roughness={1} />
+  </mesh>
+}
+
+function Hills() {
+  const hills: [number, number, number, number, number, number, string][] = [[0, -1.6, -13.5, 15.5, 4.6, 4, '#9acd58'], [-13, -1.2, -11.5, 4, 2.2, 3, '#8fc956'], [14, -1.2, -11.8, 5, 2.4, 3, '#96cd5a']]
+  return <>{hills.map(([x, y, z, rx, ry, rz, color], i) => <mesh key={i} position={[x, y, z]} scale={[rx, ry, rz]}><sphereGeometry args={[1, 28, 16]} /><meshStandardMaterial color={color} roughness={1} /></mesh>)}</>
+}
+
+const dayHemi = new Color('#fff3d8')
+const nightHemi = new Color('#5a6aa8')
+const daySun = new Color('#ffe9c4')
+const nightSun = new Color('#7d8fd8')
+const dayFog = new Color('#f6e6c8')
+const nightFog = new Color('#2a3566')
+const tmpColor = new Color()
+
+function Lighting({ night }: { night: boolean }) {
+  const sun = useRef<DirectionalLight>(null)
+  const rim = useRef<DirectionalLight>(null)
+  const hemi = useRef<HemisphereLight>(null)
+  const scene = useThree(state => state.scene)
+  useEffect(() => {
+    scene.fog = new FogExp2(dayFog.getHex(), 0.011)
+    return () => { scene.fog = null }
+  }, [scene])
+  useFrame((_, dt) => {
+    nightRef.current += ((night ? 1 : 0) - nightRef.current) * Math.min(1, dt * 2.5)
+    const n = nightRef.current
+    if (sun.current) { sun.current.intensity = 2.1 - 1.5 * n; sun.current.color.lerpColors(daySun, nightSun, n) }
+    if (rim.current) rim.current.intensity = 0.45 - 0.25 * n
+    if (hemi.current) { hemi.current.intensity = 1.0 - 0.55 * n; hemi.current.color.lerpColors(dayHemi, nightHemi, n); hemi.current.groundColor.set('#b9c878').lerp(tmpColor.set('#2a3558'), n) }
+    if (scene.fog) (scene.fog as FogExp2).color.lerpColors(dayFog, nightFog, n)
+  })
+  return <>
+    <hemisphereLight ref={hemi} args={['#fff3d8', '#b9c878', 1.0]} />
+    <directionalLight ref={sun} position={[12, 15, 6]} intensity={2.1} color="#ffe9c4" castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0003} shadow-normalBias={0.04} shadow-radius={7} shadow-camera-left={-20} shadow-camera-right={20} shadow-camera-top={14} shadow-camera-bottom={-14} shadow-camera-near={1} shadow-camera-far={55} />
+    <directionalLight ref={rim} position={[-10, 6, -8]} intensity={0.45} color="#cfe0ff" />
+    <Environment resolution={64} frames={1} environmentIntensity={0.55}>
+      <Lightformer form="rect" intensity={2.4} color="#fff0d0" position={[6, 8, 4]} scale={[14, 8, 1]} rotation-x={-Math.PI / 3} />
+      <Lightformer form="rect" intensity={1.2} color="#d8ecff" position={[-8, 5, -4]} scale={[10, 6, 1]} rotation-y={Math.PI / 3} />
+      <Lightformer form="circle" intensity={1.4} color="#ffd9a0" position={[0, 2, 9]} scale={8} />
+    </Environment>
+  </>
+}
+
+const skyMaterial = () => new ShaderMaterial({
+  side: BackSide,
+  depthWrite: false,
+  fog: false,
+  uniforms: { top: { value: new Color('#6dbdf0') }, mid: { value: new Color('#bfe3f5') }, low: { value: new Color('#fdeccb') } },
+  vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: 'varying vec3 vDir; uniform vec3 top; uniform vec3 mid; uniform vec3 low; void main(){ float h = clamp(vDir.y, 0.0, 1.0); vec3 c = mix(low, mid, smoothstep(0.0, 0.05, h)); c = mix(c, top, smoothstep(0.03, 0.2, h)); gl_FragColor = vec4(c, 1.0); }',
+})
+const skyDay = { top: new Color('#3f9fea'), mid: new Color('#86caf2'), low: new Color('#d3ecf8') }
+const skyNight = { top: new Color('#0d1638'), mid: new Color('#27386f'), low: new Color('#4b5a96') }
+
+function Sky() {
+  const material = useMemo(skyMaterial, [])
+  const stars = useRef<Points>(null)
+  const dome = useRef<Group>(null)
+  const starGeometry = useMemo(() => {
+    const positions = new Float32Array(260 * 3)
+    for (let i = 0; i < 260; i++) {
+      const a = (i * 2.399) % (Math.PI * 2)
+      const y = 0.12 + ((i * 7919) % 1000) / 1000 * 0.85
+      const r = Math.sqrt(1 - y * y)
+      positions.set([Math.cos(a) * r * 95, y * 95, Math.sin(a) * r * 95 - 20], i * 3)
+    }
+    const g = new BufferGeometry()
+    g.setAttribute('position', new BufferAttribute(positions, 3))
+    return g
+  }, [])
+  const starMaterial = useMemo(() => new PointsMaterial({ color: '#fff6d0', size: 0.9, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false }), [])
+  useFrame(({ camera }) => {
+    dome.current?.position.copy(camera.position)
+    const n = nightRef.current
+    for (const key of ['top', 'mid', 'low'] as const) material.uniforms[key].value.lerpColors(skyDay[key], skyNight[key], n)
+    starMaterial.opacity = MathUtils.clamp((n - 0.4) * 1.6, 0, 1)
+  })
+  return <>
+    <group ref={dome}>
+      <mesh material={material} renderOrder={-10} frustumCulled={false}><sphereGeometry args={[100, 24, 16]} /></mesh>
+      <points ref={stars} geometry={starGeometry} material={starMaterial} renderOrder={-9} frustumCulled={false} />
+    </group>
+  </>
+}
+
+function Clouds() {
+  const group = useRef<Group>(null)
+  const material = useMemo(() => new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92, fog: false, depthWrite: false }), [])
+  const clouds = useMemo(() => [[-26, 20, -42, 1.2], [6, 24, -48, 1.5], [30, 18, -40, 1.0], [-6, 15, -38, 0.8], [46, 26, -50, 1.3]] as const, [])
+  useFrame(({ clock }, dt) => {
+    material.opacity = 0.92 * (1 - nightRef.current * 0.75)
+    group.current?.children.forEach((c, i) => { c.position.x += dt * (0.25 + i * 0.05); if (c.position.x > 60) c.position.x = -60 })
+    void clock
+  })
+  return <group ref={group}>
+    {clouds.map(([x, y, z, s], i) => <group key={i} position={[x, y, z]} scale={s * 2.2}>
+      {[[0, 0, 0, 2.2], [-2, -0.3, 0.2, 1.5], [2.1, -0.25, 0, 1.7], [0.6, 0.7, 0, 1.4], [-0.9, 0.4, 0, 1.2]].map(([cx, cy, cz, r], k) => <mesh key={k} position={[cx, cy, cz]} scale={[1, 0.62, 0.7]} material={material}><sphereGeometry args={[r, 16, 10]} /></mesh>)}
+    </group>)}
+  </group>
+}
+
+/** Wide screens frame the whole park; narrow ones zoom in and follow the player. */
+function CameraRig({ sim }: { sim: ParkSim }) {
+  const { camera, size } = useThree()
+  const target = useRef(new Vector3(...VIEW_TARGET))
+  const first = useRef(true)
+  useFrame((_, dt) => {
+    const cam = camera as PerspectiveCamera
+    const aspect = size.width / size.height
+    const dist = new Vector3(...VIEW_POSITION).distanceTo(new Vector3(...VIEW_TARGET))
+    const baseTan = Math.tan((VIEW_FOV * Math.PI) / 360)
+    const wideWidth = 2 * baseTan * Math.max(aspect, REF_W / 768) * dist
+    // share of the park width that stays visible: 1 on desktop, ~0.42 on a phone
+    const share = aspect >= REF_W / 768 ? 1 : MathUtils.lerp(0.34, 1, MathUtils.smoothstep(aspect, 0.45, 1.6))
+    const width = (aspect >= REF_W / 768 ? 2 * baseTan * aspect * dist : wideWidth) * share
+    const tanHalf = width / (2 * aspect * dist)
+    cam.fov = (Math.atan(tanHalf) * 360) / Math.PI
+    const follow = 1 - MathUtils.smoothstep(share, 0.85, 1)
+    const p = sim.player
+    const halfW = width / 2
+    const maxX = Math.max(0, 14.2 - halfW)
+    const goal = new Vector3(
+      MathUtils.lerp(VIEW_TARGET[0], MathUtils.clamp(p.x + 0.4, -maxX, maxX), follow),
+      VIEW_TARGET[1],
+      MathUtils.lerp(VIEW_TARGET[2], MathUtils.clamp(p.z - 2.4, -4.2, 3.2), follow),
+    )
+    if (first.current) { target.current.copy(goal); first.current = false } else target.current.lerp(goal, 1 - Math.exp(-dt * 4))
+    cam.position.set(target.current.x + (VIEW_POSITION[0] - VIEW_TARGET[0]), VIEW_POSITION[1], target.current.z + (VIEW_POSITION[2] - VIEW_TARGET[2]))
+    cam.lookAt(target.current)
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+  })
+  return null
+}
+
+const goldMaterial = (opacity: number) => new MeshBasicMaterial({ color: '#ffcf4a', transparent: true, opacity, depthWrite: false, toneMapped: false })
+
+/** Concentric golden rings that pulse outwards, as in the reference video. */
+function PulseRings({ position, radius, rings = 3, speed = 0.55 }: { position: [number, number, number]; radius: number; rings?: number; speed?: number }) {
+  const meshes = useRef<(Mesh | null)[]>([])
+  const materials = useMemo(() => Array.from({ length: rings }, () => goldMaterial(0.8)), [rings])
+  useFrame(({ clock }) => {
+    meshes.current.forEach((mesh, i) => {
+      if (!mesh) return
+      const t = (clock.elapsedTime * speed + i / rings) % 1
+      mesh.scale.setScalar(0.35 + t * 0.65)
+      materials[i].opacity = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.85
+    })
+  })
+  return <group position={position} rotation={[-Math.PI / 2, 0, 0]}>
+    {materials.map((material, i) => <mesh key={i} ref={el => { meshes.current[i] = el }} material={material}><ringGeometry args={[radius * 0.96, radius, 64]} /></mesh>)}
+  </group>
+}
+
+function ClickMarker({ sim }: { sim: ParkSim }) {
+  const group = useRef<Group>(null)
+  const ring = useRef<Mesh>(null)
+  const disc = useRef<Mesh>(null)
+  const discMaterial = useMemo(() => goldMaterial(0.3), [])
+  const ringMaterial = useMemo(() => goldMaterial(0.95), [])
+  useFrame(({ clock }) => {
+    const g = group.current
+    if (!g) return
+    const d = sim.destination
+    g.visible = d !== null
+    if (!d) return
+    g.position.set(d.x, 0.04, d.z)
+    const pulse = (Math.sin(clock.elapsedTime * 5) + 1) / 2
+    ring.current?.scale.setScalar(0.85 + pulse * 0.3)
+    discMaterial.opacity = 0.2 + pulse * 0.25
+    ringMaterial.opacity = 0.65 + pulse * 0.3
+    disc.current?.scale.setScalar(0.9 + pulse * 0.15)
+  })
+  return <group ref={group} rotation={[-Math.PI / 2, 0, 0]} visible={false} position={[0, 0.04, 0]}>
+    <group>
+      <mesh ref={disc} material={discMaterial}><circleGeometry args={[0.55, 32]} /></mesh>
+      <mesh ref={ring} material={ringMaterial}><ringGeometry args={[0.5, 0.62, 40]} /></mesh>
+    </group>
+  </group>
+}
+
+function PlayerBadge({ sim }: { sim: ParkSim }) {
+  const group = useRef<Group>(null)
+  const material = useMemo(() => new MeshBasicMaterial({ color: '#ffc93c', toneMapped: false }), [])
+  useFrame(({ clock }) => {
+    const g = group.current
+    if (!g) return
+    const p = sim.player
+    g.position.set(p.x, 2.55 * (CHAR_SCALE / 1.12) * 0.82 - sim.player.sit * 0.46 + Math.sin(clock.elapsedTime * 2.4) * 0.1, p.z)
+    g.rotation.y = clock.elapsedTime * 1.6
+  })
+  return <group ref={group}>
+    <mesh scale={[0.75, 1.15, 0.75]} material={material}><octahedronGeometry args={[0.2, 0]} /></mesh>
+    <mesh scale={[0.75, 1.15, 0.75]}><octahedronGeometry args={[0.28, 0]} /><meshBasicMaterial color="#ffe28a" transparent opacity={0.25} depthWrite={false} toneMapped={false} /></mesh>
+  </group>
+}
+
+const BOOK_POSITION = new Vector3()
+
+function Reader({ sim }: { sim: ParkSim }) {
+  const book = useRef<Mesh>(null)
+  const reader = sim.npcs.find(n => n.actor.id === 'reader')!.actor
+  useFrame(() => {
+    if (!book.current) return
+    BOOK_POSITION.set(Math.sin(reader.yaw) * 0.45 + reader.x, 0.95, Math.cos(reader.yaw) * 0.45 + reader.z)
+    book.current.position.copy(BOOK_POSITION)
+    book.current.rotation.y = reader.yaw
+  })
+  return <mesh ref={book} rotation={[0.5, 0, 0]} castShadow><boxGeometry args={[0.42, 0.04, 0.3]} /><meshStandardMaterial color="#f6efe0" /></mesh>
+}
+
+function World({ movement, night, controls, onContext, onPortal }: Props) {
+  const sim = useMemo(() => new ParkSim(), [])
+  const { camera, gl } = useThree()
+  const callbacks = useRef({ onContext, onPortal })
+  callbacks.current = { onContext, onPortal }
+  const lastContext = useRef('')
+  const actors = sim.actors
+
+  useEffect(() => {
+    sim.onPortal = id => callbacks.current.onPortal(id)
+    controls.current = { interact: () => sim.interact(), wave: () => sim.wave() }
+    return () => { controls.current = null }
+  }, [sim, controls])
+
+  useEffect(() => {
+    const raycaster = new Raycaster()
+    const plane = new Plane(new Vector3(0, 1, 0), 0)
+    const hit = new Vector3()
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      const rect = gl.domElement.getBoundingClientRect()
+      raycaster.setFromCamera(new Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1), camera)
+      if (raycaster.ray.intersectPlane(plane, hit)) sim.clickGround(hit.x, hit.z)
+    }
+    gl.domElement.addEventListener('pointerdown', down)
+    return () => gl.domElement.removeEventListener('pointerdown', down)
+  }, [camera, gl, sim])
+
+  useFrame((_, dt) => {
+    sim.update(dt, movement.current)
+    const context = sim.context()
+    const key = `${context.action}|${context.portal}|${context.canWave}`
+    if (key !== lastContext.current) { lastContext.current = key; callbacks.current.onContext(context) }
+  })
+
+  return <>
+    <CameraRig sim={sim} />
+    <Lighting night={night} />
+    <Sky />
+    <Clouds />
+    <Hills />
+    <Ground />
+    <ParkProps />
+    {portals.map(p => { const c = toWorld([p.u, p.v]); return <PulseRings key={p.id} position={[c.x, 0.05, c.z]} radius={p.radius} /> })}
+    <ClickMarker sim={sim} />
+    {actors.map(actor => <Chibi key={actor.id} actor={actor} />)}
+    <PlayerBadge sim={sim} />
+    <Reader sim={sim} />
+  </>
+}
+
+export function ParkScene(props: Props) {
+  return <Canvas shadows={{ type: PCFSoftShadowMap }} camera={{ position: VIEW_POSITION, fov: VIEW_FOV, near: 1, far: 220 }} dpr={[1, 1.75]} gl={{ antialias: false, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.outputColorSpace = SRGBColorSpace }}>
+    <World {...props} />
+    <EffectComposer multisampling={4}>
+      <N8AO aoRadius={0.7} distanceFalloff={1.2} intensity={2.2} quality="medium" color="#3d2a14" />
+      <Bloom mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.3} intensity={0.35} />
+      <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+      <Vignette offset={0.25} darkness={0.35} />
+    </EffectComposer>
+  </Canvas>
+}

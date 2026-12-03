@@ -3,4 +3,4 @@ import { App } from './App'
 import { Park } from './Park'
 import './styles.css'
 
-createRoot(document.getElementById('root')!).render(window.location.pathname === '/park' ? <Park /> : <App />)
+createRoot(document.getElementById('root')!).render(window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/park' ? <Park /> : <App />)

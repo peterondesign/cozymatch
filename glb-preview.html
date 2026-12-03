@@ -1,0 +1,25 @@
+<!doctype html><html><body style="margin:0;background:#c8d8e8"><script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+const ids = ['tea-house','cherry-tree','flower-bush','lantern','oak-tree','grocer-shop']
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(1800, 600); document.body.append(r.domElement)
+r.outputColorSpace = THREE.SRGBColorSpace
+const scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight('#ffffff', '#aabb99', 3)); const d = new THREE.DirectionalLight('#fff0d0', 2); d.position.set(3, 5, 4); scene.add(d)
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder)
+const info = []
+let x = 0
+for (const id of ids) {
+  try {
+    const g = await loader.loadAsync(`/assets/park/${id}.glb`)
+    const box = new THREE.Box3().setFromObject(g.scene); const size = box.getSize(new THREE.Vector3()); const c = box.getCenter(new THREE.Vector3())
+    g.scene.traverse(o => { if (o.isMesh) { const m = o.material; console.log(id, m.type, 'metal', m.metalness, 'rough', m.roughness, !!m.map); m.metalness = 0; m.roughness = 0.8 } })
+    const s = 3 / Math.max(size.x, size.y, size.z); g.scene.scale.setScalar(s); g.scene.position.set(x - c.x * s, -c.y * s, -c.z * s); scene.add(g.scene)
+    let tris = 0; g.scene.traverse(o => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 })
+    info.push(`${id}: size ${size.x.toFixed(2)}x${size.y.toFixed(2)}x${size.z.toFixed(2)} tris ${Math.round(tris)}`)
+  } catch (e) { info.push(`${id}: ERR ${e.message}`) }
+  x += 3.4
+}
+const cam = new THREE.PerspectiveCamera(30, 3, 0.1, 100); cam.position.set(8.5, 1.5, 12); cam.lookAt(8.5, 0, 0); r.render(scene, cam)
+document.title = 'done'; window.__info = info
+</script></body></html>

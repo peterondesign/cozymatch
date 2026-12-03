@@ -1,0 +1,21 @@
+{
+  "name": "Cozy Matcha Grocer",
+  "short_name": "Matcha Grocer",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4d39e",
+  "theme_color": "#6f9a3d",
+  "icons": [
+    {
+      "src": "/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

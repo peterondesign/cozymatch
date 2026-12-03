@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
-import { GrocerScene, type Movement, type ReturnedItem } from './GrocerScene'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { GrocerScene, type ReturnedItem } from './GrocerScene'
+import { Hud, emptyMovement } from './Hud'
 import { grocerCatalog, type Ingredient } from './grocerCatalog'
 import { useGrocerStore } from './store'
 
@@ -34,12 +35,9 @@ export function App() {
   const [checkoutAnimation, setCheckoutAnimation] = useState(0)
   const [returnedItem, setReturnedItem] = useState<ReturnedItem | null>(null)
   const [nearExit, setNearExit] = useState(false)
-  const [referenceShell, setReferenceShell] = useState(true)
   const returnSequence = useRef(0)
-  const [displayCoins, setDisplayCoins] = useState(coins)
-  const displayedCoins = useRef(coins)
   const [spent, setSpent] = useState(0)
-  const movement = useRef<Movement>({ up: false, down: false, left: false, right: false })
+  const movement = useRef(emptyMovement())
   const total = cart.reduce((sum, item) => sum + item.price, 0)
   const add = useCallback((item: Ingredient) => {
     const result = addToCart(item)
@@ -57,39 +55,14 @@ export function App() {
     playSound('checkout')
   }, [checkout, total])
   useEffect(() => {
-    const from = displayedCoins.current
-    if (from === coins) return
-    let frame = 0
-    let start: number | null = null
-    const animate = (now: number) => {
-      start ??= now
-      const progress = Math.min((now - start) / 800, 1)
-      const value = Math.round(from + (coins - from) * progress)
-      displayedCoins.current = value
-      setDisplayCoins(value)
-      if (progress < 1) frame = requestAnimationFrame(animate)
-    }
-    frame = requestAnimationFrame(animate)
-    return () => cancelAnimationFrame(frame)
-  }, [coins])
-  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() === 'e' && !event.repeat && !(event.target instanceof HTMLInputElement)) doCheckout()
-      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(event.key.toLowerCase())) {
-        setReferenceShell(false)
-      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [doCheckout])
 
   const selectedItem = grocerCatalog.find(item => item.id === selected)
-  const moveStart = (direction: keyof Movement) => (event: PointerEvent<HTMLButtonElement>) => {
-    event.preventDefault()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    movement.current[direction] = true
-  }
-  const moveEnd = (direction: keyof Movement) => () => { movement.current[direction] = false }
   const reachCounter = useCallback(() => {
     setDrawer(true)
     setMessage('You reached the counter. Review your cart when you’re ready.')
@@ -107,18 +80,9 @@ export function App() {
   }
   return <main className="app">
     <div className="scene">
-      {referenceShell ? null : <GrocerScene onAdd={add} selected={selected} onSelect={setSelected} checkoutAnimation={checkoutAnimation} movement={movement} returnedItem={returnedItem} onReachCounter={reachCounter} onNearExit={setNearExit} onReturn={returnItem} />}
+      <GrocerScene onAdd={add} selected={selected} onSelect={setSelected} checkoutAnimation={checkoutAnimation} movement={movement} returnedItem={returnedItem} onReachCounter={reachCounter} onNearExit={setNearExit} onReturn={returnItem} />
     </div>
-    {referenceShell && <button className="reference-shell" aria-label="Enter the interactive 3D grocery shop" onClick={() => setReferenceShell(false)}>
-      <img src="/assets/reference/grocer-shell.webp" alt="Cozy Matcha grocery store reference view" />
-      <span>Enter 3D shop</span>
-    </button>}
-    <div className="topbar">
-      <div className="title-pill"><span>🛒</span> Shop for Ingredients</div>
-      <a className={`leave-button${nearExit ? ' leave-button-near' : ''}`} href="/park">← Leave shop</a>
-      <div className="coin-pill"><span>✦</span> {displayCoins}{checkoutAnimation > 0 && <b key={checkoutAnimation} className="coin-spent">−{spent}</b>}</div>
-    </div>
-    {message !== 'Choose something lovely for your pantry.' && <div className="notice" role="status">{message}</div>}
+    <Hud title="Shop for Ingredients" titleIcon="🛒" coins={coins} spendKey={checkoutAnimation} spent={spent} leave={{ href: '/park', label: '← Leave shop', near: nearExit }} notice={message !== 'Choose something lovely for your pantry.' ? message : null} movement={movement} hint={<><kbd>W</kbd> <kbd>S</kbd> move · <kbd>A</kbd> <kbd>D</kbd> turn · drag sideways to turn</>}>
     <div className="bottom-bar">
       <div className="cart-area">
         {drawer && <div className="cart-drawer">
@@ -137,9 +101,6 @@ export function App() {
         <button onClick={doCheckout}><kbd>E</kbd> Checkout</button>
       </div>
     </div>
-    <div className="dpad" aria-label="Movement controls">
-      {(['up', 'left', 'down', 'right'] as const).map(direction => <button key={direction} className={`dpad-${direction}`} aria-label={`${direction === 'left' || direction === 'right' ? 'Turn' : 'Move'} ${direction}`} onPointerDown={moveStart(direction)} onPointerUp={moveEnd(direction)} onPointerCancel={moveEnd(direction)} onLostPointerCapture={moveEnd(direction)}>{direction === 'up' ? '▲' : direction === 'down' ? '▼' : direction === 'left' ? '◀' : '▶'}</button>)}
-    </div>
-    <div className="movement-hint"><kbd>W</kbd> <kbd>S</kbd> move · <kbd>A</kbd> <kbd>D</kbd> turn · drag sideways to turn</div>
+    </Hud>
   </main>
 }
