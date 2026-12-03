@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "test": "vitest run",
+    "test": "vitest run --exclude archive/**",
     "assets:generate": "node scripts/generate-grocer-assets.mjs --publish",
     "assets:optimize": "node scripts/optimize-grocer-assets.mjs"
   },

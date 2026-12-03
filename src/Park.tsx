@@ -2,21 +2,25 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { emptyMovement } from './Hud'
 import { SceneHud } from './SceneHud'
 import { SceneDevPanel } from './SceneDevPanel'
-import { ParkScene, type ParkControls } from './ParkScene'
-import { idleContext, type Context } from './parkSim'
+import { ParkV2Scene, type ParkV2Controls } from './park/ParkV2Scene'
+import { IDLE_CONTEXT, type ParkContext, type PortalId } from './park/parkV2Sim'
 import { useGrocerStore } from './store'
 import { isNight, saveNight } from './sceneLifecycle'
 
-const keyMap: Record<string, 'up' | 'down' | 'left' | 'right'> = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' }
-const portalMessages = { tea: 'The tea house opens soon. Come back later for a cup of matcha.', garden: 'The garden is still growing. Check back soon.' }
+const keyMap: Record<string, 'up' | 'down' | 'left' | 'right'> = {
+  w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down',
+  a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right',
+}
 const overlayModes = ['off', 'half', 'full'] as const
 
 export function Park() {
   const restockShelves = useGrocerStore(state => state.restockShelves)
   const coins = useGrocerStore(state => state.coins)
   const movement = useRef(emptyMovement())
-  const controls = useRef<ParkControls | null>(null)
-  const [context, setContext] = useState<Context>(idleContext)
+  const controls = useRef<ParkV2Controls | null>(null)
+  const [context, setContext] = useState<ParkContext>(IDLE_CONTEXT)
+  const [notice, setNotice] = useState<string | null>(null)
+  const noticeTimer = useRef(0)
   const [night, setNight] = useState(isNight)
   useEffect(() => { saveNight(night) }, [night])
   useEffect(() => {
@@ -25,20 +29,19 @@ export function Park() {
     return () => window.removeEventListener('cozy-theme-change', sync)
   }, [])
   const [overlay, setOverlay] = useState<(typeof overlayModes)[number]>('off')
-  const [notice, setNotice] = useState<string | null>(null)
-  const noticeTimer = useRef(0)
   useEffect(() => { restockShelves() }, [restockShelves])
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), [])
 
   const say = useCallback((message: string) => {
     setNotice(message)
     window.clearTimeout(noticeTimer.current)
     noticeTimer.current = window.setTimeout(() => setNotice(null), 3200)
   }, [])
-  useEffect(() => () => window.clearTimeout(noticeTimer.current), [])
-  const enterPortal = useCallback((id: 'grocer' | 'tea' | 'garden') => {
+
+  const enterPortal = useCallback((id: PortalId) => {
     if (id === 'grocer') window.location.assign('/grocer')
     else if (id === 'tea') window.location.assign('/cafe')
-    else say(portalMessages[id])
+    else say('Fresh matcha leaves & herbs are thriving in the garden!')
   }, [say])
 
   useEffect(() => {
@@ -53,21 +56,23 @@ export function Park() {
       if (key === 'f') controls.current?.wave()
       if (import.meta.env.DEV && key === 'n') setNight(n => !n)
     }
-    const down = (event: KeyboardEvent) => set(event, true)
-    const up = (event: KeyboardEvent) => set(event, false)
+    const down = (e: KeyboardEvent) => set(e, true)
+    const up = (e: KeyboardEvent) => set(e, false)
     const reset = () => { Object.assign(movement.current, emptyMovement()) }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', reset)
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', reset) }
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', reset)
+    }
   }, [])
 
   return <main className={`park${night ? ' park-night' : ''}`}>
-    <div className="park-sky" aria-hidden="true">
-      <div className="park-cloud park-cloud-one" /><div className="park-cloud park-cloud-two" /><div className="park-cloud park-cloud-three" />
-      <div className="park-stars" />
+    <div className="park-scene">
+      <ParkV2Scene night={night} movement={movement} controls={controls} onContext={setContext} onPortal={enterPortal} />
     </div>
-    <div className="park-scene"><ParkScene movement={movement} night={night} controls={controls} onContext={setContext} onPortal={enterPortal} /></div>
     {overlay !== 'off' && <img className={`park-reference park-reference-${overlay}`} src="/assets/reference/park.webp" alt="" aria-hidden="true" />}
     <SceneHud scene="park" coins={coins} notice={notice} movement={movement}>
       <a className="scene-navigation" href="/grocer">← Grocer</a>

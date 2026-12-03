@@ -49,7 +49,7 @@ kbd{display:inline-grid;place-items:center;background:#fff6e2;color:#68472f;bord
 .plaque-active{background:#fff5d5;border-color:#fff0b6}
 .banner{width:90px;filter:drop-shadow(0 0 5px #dce69a)}
 .banner svg{display:block;width:100%;fill:none;stroke:#f8f2bf;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
-.park{height:100%;position:relative;overflow:hidden;background:linear-gradient(#7fc6ee 0%,#bfe3f5 100%);transition:background 1s}
+.park{position:fixed;inset:0;overflow:hidden;background:#e6d6e0;transition:background 1s}
 .park-night{background:linear-gradient(#141b3d 0%,#2a3470 100%)}
 .park-sky,.park-scene,.park-reference{position:absolute;inset:0}
 .park-scene{z-index:1;touch-action:none}

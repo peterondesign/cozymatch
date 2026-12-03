@@ -18,6 +18,7 @@ type GrocerStore = {
   restockShelves: () => void
   addCoins: (amount: number) => void
   consumePantry: (ingredientId: string) => boolean
+  addToPantry: (ingredientId: string, quantity: number) => void
 }
 
 export const useGrocerStore = create<GrocerStore>()(persist((set, get) => ({
@@ -55,6 +56,9 @@ export const useGrocerStore = create<GrocerStore>()(persist((set, get) => ({
   },
   restockShelves: () => set({ stock: initialStock() }),
   addCoins: (amount) => set((state) => ({ coins: Math.max(0, state.coins + Math.round(amount)) })),
+  addToPantry: (ingredientId, quantity) => set((state) => ({
+    pantry: { ...state.pantry, [ingredientId]: (state.pantry[ingredientId] ?? 0) + quantity },
+  })),
   consumePantry: (ingredientId) => {
     const count = get().pantry[ingredientId] ?? 0
     if (count <= 0) return false

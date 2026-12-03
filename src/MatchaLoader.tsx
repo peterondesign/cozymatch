@@ -10,7 +10,8 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
   const [step, setStep] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const destination = location.pathname.toLowerCase().startsWith('/park') ? 'park'
-    : location.pathname.toLowerCase().startsWith('/cafe') ? 'cafe' : 'grocer'
+    : location.pathname.toLowerCase().startsWith('/cafe') ? 'cafe'
+      : location.pathname.toLowerCase().startsWith('/garden') ? 'garden' : 'grocer'
 
   useEffect(() => {
     const theme = () => setNight(isNight())
@@ -72,7 +73,7 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
           <h1>Preparing your matcha…</h1>
           <p>{error ?? matchaSteps[step]}</p>
           <div className="matcha-loader-steps" aria-hidden="true">{matchaSteps.map((label, index) => <span key={label} className={index <= step ? 'active' : ''} />)}</div>
-          <span className="matcha-loader-destination">Next stop · {destination === 'cafe' ? 'Café' : destination === 'park' ? 'Cozy Park' : 'Grocer'}</span>
+          <span className="matcha-loader-destination">Next stop · {destination === 'cafe' ? 'Café' : destination === 'park' ? 'Cozy Park' : destination === 'garden' ? 'Garden' : 'Grocer'}</span>
           {error && <button onClick={() => location.reload()}>Reload scene</button>}
         </div>
       </div>
