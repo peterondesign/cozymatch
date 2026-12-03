@@ -41,6 +41,7 @@ kbd{display:inline-grid;place-items:center;background:#fff6e2;color:#68472f;bord
 .dpad{position:absolute;z-index:10;right:30px;bottom:115px;display:grid;grid-template-columns:repeat(3,38px);grid-template-rows:repeat(2,38px);gap:4px;touch-action:none;user-select:none}
 .dpad button{border:1px solid #dfbf8a;border-radius:9px;color:#69492e;background:#fff0d3dd;box-shadow:0 2px 5px #65492b44;touch-action:none}
 .dpad button:active{background:#e8c68b}
+@media(min-width:701px){.park .dpad{left:28px;right:auto}}
 .dpad-up{grid-column:2}.dpad-left{grid-column:1;grid-row:2}.dpad-down{grid-column:2;grid-row:2}.dpad-right{grid-column:3;grid-row:2}
 .plaque{width:132px;background:#ffe8b5;border:3px solid #d6aa6d;border-radius:11px;display:flex;gap:7px;align-items:center;padding:5px 8px;color:#66472d;box-shadow:0 2px 5px #69452055;font-size:14px;line-height:1.05;white-space:normal}
 .plaque>span:first-child{font-size:22px}

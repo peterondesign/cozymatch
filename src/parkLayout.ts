@@ -22,6 +22,7 @@ export type Px = [number, number]
 
 const ray = new Vector3()
 const origin = new Vector3()
+const projected = new Vector3()
 
 export function pixelToWorld(u: number, v: number): Vec2 {
   origin.copy(referenceCamera.position)
@@ -31,7 +32,7 @@ export function pixelToWorld(u: number, v: number): Vec2 {
 }
 
 export function worldToPixel(x: number, z: number): Px {
-  const p = new Vector3(x, 0, z).project(referenceCamera)
+  const p = projected.set(x, 0, z).project(referenceCamera)
   return [(p.x + 1) / 2 * REF_W, (1 - p.y) / 2 * REF_H]
 }
 
@@ -45,6 +46,30 @@ export function unitsPerPixel(u: number, v: number): number {
 export const toWorld = ([u, v]: Px) => pixelToWorld(u, v)
 
 export const PATH_HALF_WIDTH = 0.66
+export const bridgeStart = toWorld([1005, 585])
+export const bridgeEnd = toWorld([1210, 645])
+export const bridgeLength = Math.hypot(bridgeEnd.x - bridgeStart.x, bridgeEnd.z - bridgeStart.z)
+export const bridgeDirection = { x: (bridgeEnd.x - bridgeStart.x) / bridgeLength, z: (bridgeEnd.z - bridgeStart.z) / bridgeLength }
+export const bridgeYaw = Math.atan2(bridgeDirection.x, bridgeDirection.z)
+export const bridgeLanding = { x: bridgeEnd.x + bridgeDirection.x, z: bridgeEnd.z + bridgeDirection.z }
+export const bridgeBarrierDistance = 1.85
+export const bridgeBarrier = { x: bridgeEnd.x + bridgeDirection.x * bridgeBarrierDistance, z: bridgeEnd.z + bridgeDirection.z * bridgeBarrierDistance }
+const plazaCenter = toWorld([445, 108])
+export const bridgeArc = (t: number) => {
+  const progress = Math.max(0, Math.min(1, t))
+  return Math.sin(progress * Math.PI) * 0.65 + progress * 0.1
+}
+export function bridgeCoordinates(x: number, z: number) {
+  const dx = x - bridgeStart.x
+  const dz = z - bridgeStart.z
+  return { along: dx * bridgeDirection.x + dz * bridgeDirection.z, across: dx * bridgeDirection.z - dz * bridgeDirection.x }
+}
+export function groundHeight(x: number, z: number) {
+  const { along, across } = bridgeCoordinates(x, z)
+  if (along >= 0 && along <= bridgeLength && Math.abs(across) <= 1.05) return bridgeArc(along / bridgeLength)
+  return onLanding(along, across) ? 0.1 : 0
+}
+const onLanding = (along: number, across: number) => ((along - bridgeLength - 1) / 2.2) ** 2 + (across / 1.8) ** 2 <= 1
 
 export const pathCenterlines: Px[][] = [
   [[255, 185], [330, 205], [380, 235], [360, 290], [290, 325], [235, 350], [255, 390], [350, 425], [480, 450], [620, 485], [760, 510], [860, 520]],
@@ -62,6 +87,24 @@ export const waterPolygon: Px[] = [[650, 768], [860, 735], [990, 690], [1005, 64
 export const bridgePolygon: Px[] = [[985, 555], [1110, 565], [1300, 625], [1345, 690], [1280, 735], [1180, 690], [1050, 620]]
 export const playBounds = { minU: 25, maxU: 1335, minV: 115, maxV: 745 }
 
+export type Bench = { id: string; u: number; v: number; kind?: 'stone' }
+export const flowerBed: Px = [795, 315]
+export const benches: Bench[] = [
+  { id: 'north', u: 868, v: 270 },
+  { id: 'east', u: 902, v: 340 },
+  { id: 'reader', u: 692, v: 337 },
+  { id: 'plaza', u: 445, v: 108, kind: 'stone' },
+]
+export function benchPosition(bench: Bench) {
+  const pos = pixelToWorld(bench.u, bench.v)
+  const centre = toWorld(flowerBed)
+  const yaw = bench.kind === 'stone' ? 0 : Math.atan2(centre.x - pos.x, centre.z - pos.z)
+  if (bench.kind === 'stone') pos.z -= 1.25
+  else { pos.x -= Math.sin(yaw) * 0.65; pos.z -= Math.cos(yaw) * 0.65 }
+  return { ...pos, yaw }
+}
+const benchColliders = benches.filter(b => b.kind !== 'stone').map(benchPosition)
+
 export type Obstacle = { u: number; v: number; r: number }
 /** Radius `r` is in reference pixels. */
 export const obstacles: Obstacle[] = [
@@ -71,8 +114,6 @@ export const obstacles: Obstacle[] = [
   { u: 85, v: 335, r: 28 }, // cherry tree
   { u: 372, v: 112, r: 10 }, { u: 738, v: 200, r: 10 }, { u: 453, v: 420, r: 10 }, { u: 924, v: 600, r: 10 }, { u: 1125, v: 525, r: 10 }, // lamps
   { u: 795, v: 330, r: 62 }, // flower bed
-  { u: 870, v: 273, r: 24 }, { u: 898, v: 342, r: 24 }, // free benches (reachable through the seat spot)
-  { u: 690, v: 337, r: 24 }, // reader's bench
   { u: 105, v: 640, r: 22 }, { u: 205, v: 372, r: 14 }, { u: 495, v: 267, r: 14 }, { u: 1312, v: 330, r: 18 }, { u: 745, v: 612, r: 14 }, { u: 1018, v: 520, r: 12 }, // bushes
   { u: 1030, v: 505, r: 36 }, // arch posts handled by corridor, keeps the arch itself clear
   { u: 220, v: 575, r: 8 }, // fence corner
@@ -107,8 +148,17 @@ function nearPolyline(u: number, v: number, line: Px[], radius: number) {
 const gardenGate: Obstacle = { u: 325, v: 590, r: 38 }
 
 export function isBlockedPx(u: number, v: number): boolean {
-  if (u < playBounds.minU || u > playBounds.maxU || v < playBounds.minV || v > playBounds.maxV) return true
-  if (inPolygon(u, v, waterPolygon) && !inPolygon(u, v, bridgePolygon)) return true
+  const p = pixelToWorld(u, v)
+  const { along, across } = bridgeCoordinates(p.x, p.z)
+  if (onLanding(along, across)) return along > bridgeLength + bridgeBarrierDistance - 0.24
+  if (along >= 0 && along <= bridgeLength && Math.abs(across) < 0.88) return false
+  const inPlaza = Math.hypot(p.x - plazaCenter.x, (p.z - plazaCenter.z) / 0.82) < 2.75
+  if (u < playBounds.minU || u > playBounds.maxU || (v < playBounds.minV && !inPlaza) || v > playBounds.maxV) return true
+  if (inPolygon(u, v, waterPolygon)) return true
+  for (const bench of benchColliders) {
+    const dx = p.x - bench.x; const dz = p.z - bench.z
+    if (Math.abs(dx * Math.cos(bench.yaw) - dz * Math.sin(bench.yaw)) < 0.8 && Math.abs(dx * Math.sin(bench.yaw) + dz * Math.cos(bench.yaw)) < 0.43) return true
+  }
   for (const o of obstacles) if (Math.hypot(u - o.u, v - o.v) < o.r) return true
   if (nearPolyline(u, v, gardenFence, 7) && Math.hypot(u - gardenGate.u, v - gardenGate.v) > gardenGate.r) return true
   return false
@@ -151,7 +201,11 @@ for (let r = 0; r < rows; r++) {
   for (let c = 0; c < cols; c++) {
     const x = (c + minX) * GRID
     const z = (r + minZ) * GRID
-    blockedCells[r * cols + c] = isBlocked(x, z) ? 1 : 0
+    let blocked = false
+    for (const dx of [-GRID / 2, 0, GRID / 2]) for (const dz of [-GRID / 2, 0, GRID / 2]) {
+      if (isBlocked(x + dx, z + dz)) blocked = true
+    }
+    blockedCells[r * cols + c] = blocked ? 1 : 0
     costCells[r * cols + c] = distanceToPath(x, z) <= PATH_HALF_WIDTH ? 1 : 2.4
   }
 }
@@ -161,7 +215,7 @@ const cellBlocked = (c: number, r: number) => c < 0 || r < 0 || c >= cols || r >
 
 export function isWalkable(x: number, z: number): boolean {
   const [c, r] = cellOf(x, z)
-  return !cellBlocked(c, r)
+  return !cellBlocked(c, r) && !isBlocked(x, z)
 }
 
 function nearestOpen(c: number, r: number): [number, number] | null {
@@ -176,13 +230,55 @@ function nearestOpen(c: number, r: number): [number, number] | null {
   return null
 }
 
+export function nearestWalkable(point: Vec2): Vec2 | null {
+  if (isWalkable(point.x, point.z)) return { ...point }
+  const cell = nearestOpen(...cellOf(point.x, point.z))
+  return cell ? { x: (cell[0] + minX) * GRID, z: (cell[1] + minZ) * GRID } : null
+}
+
 function lineClear(a: Vec2, b: Vec2) {
-  const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / (GRID / 2))
+  const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / (GRID / 4))
   for (let i = 1; i <= steps; i++) {
     const t = i / steps
-    if (!isWalkable(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) return false
+    const x = a.x + (b.x - a.x) * t
+    const z = a.z + (b.z - a.z) * t
+    for (const dx of [-0.08, 0.08]) for (const dz of [-0.08, 0.08]) if (!isWalkable(x + dx, z + dz)) return false
   }
   return true
+}
+
+class PathQueue {
+  private indices: number[] = []
+  private priorities: number[] = []
+  get length() { return this.indices.length }
+  push(index: number, priority: number) {
+    let i = this.indices.length
+    this.indices.push(index)
+    this.priorities.push(priority)
+    while (i > 0) {
+      const parent = (i - 1) >> 1
+      if (this.priorities[parent] <= priority) break
+      this.indices[i] = this.indices[parent]; this.priorities[i] = this.priorities[parent]
+      i = parent
+    }
+    this.indices[i] = index; this.priorities[i] = priority
+  }
+  pop() {
+    const result = this.indices[0]
+    const index = this.indices.pop()!
+    const priority = this.priorities.pop()!
+    if (!this.length) return result
+    let i = 0
+    while (i * 2 + 1 < this.length) {
+      let child = i * 2 + 1
+      if (child + 1 < this.length && this.priorities[child + 1] < this.priorities[child]) child++
+      if (this.priorities[child] >= priority) break
+      this.indices[i] = this.indices[child]; this.priorities[i] = this.priorities[child]
+      i = child
+    }
+    this.indices[i] = index; this.priorities[i] = priority
+    return result
+  }
 }
 
 /** A* over the walkable grid; paths are cheaper than grass so walkers prefer the sandy trails. */
@@ -194,13 +290,12 @@ export function findPath(from: Vec2, to: Vec2): Vec2[] | null {
   const g = new Float32Array(cols * rows).fill(Infinity)
   const parent = new Int32Array(cols * rows).fill(-1)
   const closed = new Uint8Array(cols * rows)
-  const open: { i: number; f: number }[] = [{ i: index(...start), f: 0 }]
+  const open = new PathQueue()
+  open.push(index(...start), 0)
   g[index(...start)] = 0
   const goalIndex = index(...goal)
   while (open.length) {
-    let best = 0
-    for (let k = 1; k < open.length; k++) if (open[k].f < open[best].f) best = k
-    const { i } = open.splice(best, 1)[0]
+    const i = open.pop()
     if (closed[i]) continue
     closed[i] = 1
     if (i === goalIndex) break
@@ -218,7 +313,7 @@ export function findPath(from: Vec2, to: Vec2): Vec2[] | null {
         if (cost < g[ni]) {
           g[ni] = cost
           parent[ni] = i
-          open.push({ i: ni, f: cost + Math.hypot(goal[0] - nc, goal[1] - nr) })
+          open.push(ni, cost + Math.hypot(goal[0] - nc, goal[1] - nr))
         }
       }
     }
@@ -241,22 +336,17 @@ export function findPath(from: Vec2, to: Vec2): Vec2[] | null {
   return smooth.slice(1)
 }
 
-export type Bench = { id: string; u: number; v: number; occupiedBy?: string }
-export const flowerBed: Px = [795, 315]
-export const benches: Bench[] = [
-  { id: 'north', u: 868, v: 270 },
-  { id: 'east', u: 902, v: 340 },
-  { id: 'reader', u: 692, v: 337, occupiedBy: 'reader' },
-]
-
-export type Seat = { id: string; x: number; z: number; yaw: number; front: Vec2 }
+export type Seat = { id: string; x: number; z: number; yaw: number; height: number; front: Vec2 }
 
 /** Benches face the flower bed, so seat yaw points from the bench towards it. */
 export function seatFor(bench: Bench): Seat {
-  const pos = pixelToWorld(bench.u, bench.v)
-  const centre = toWorld(flowerBed)
-  const yaw = Math.atan2(centre.x - pos.x, centre.z - pos.z)
-  return { id: bench.id, x: pos.x, z: pos.z, yaw, front: { x: pos.x + Math.sin(yaw) * 1.1, z: pos.z + Math.cos(yaw) * 1.1 } }
+  const pos = benchPosition(bench)
+  const yaw = pos.yaw
+  const x = pos.x + Math.sin(yaw) * 0.1
+  const z = pos.z + Math.cos(yaw) * 0.1
+  const front = nearestWalkable({ x: x + Math.sin(yaw) * 1.05, z: z + Math.cos(yaw) * 1.05 })
+  if (!front) throw new Error(`No walkable approach to ${bench.id} bench`)
+  return { id: bench.id, x, z, yaw, height: bench.kind === 'stone' ? 0.55 : 0.42, front }
 }
 
 export type Portal = { id: 'grocer' | 'tea' | 'garden'; label: string; u: number; v: number; radius: number }
@@ -271,17 +361,15 @@ export const playerStart = (): Vec2 => pixelToWorld(543, 548)
 export type NpcKind = 'kids-a' | 'kids-b' | 'hiker' | 'gardener' | 'reader'
 export type NpcDef = {
   id: NpcKind
-  route?: Px[]
   speed: number
   start: Px
   seat?: string
-  work?: boolean
 }
 
 export const npcDefs: NpcDef[] = [
-  { id: 'kids-a', start: [625, 192], speed: 1.5, route: [[625, 192], [820, 215], [930, 215], [820, 215], [600, 195], [520, 185]] },
-  { id: 'kids-b', start: [702, 195], speed: 1.5, route: [[702, 197], [850, 217], [940, 217], [850, 217], [620, 198], [530, 188]] },
-  { id: 'hiker', start: [1070, 322], speed: 1.35, route: [[1070, 322], [1180, 350], [1250, 318], [1200, 245], [1130, 178], [1040, 168], [970, 190], [1030, 280]] },
-  { id: 'gardener', start: [292, 500], speed: 0, work: true },
-  { id: 'reader', start: [692, 337], speed: 0, seat: 'reader' },
+  { id: 'kids-a', start: [625, 192], speed: 1.5 },
+  { id: 'kids-b', start: [702, 195], speed: 1.5 },
+  { id: 'hiker', start: [1070, 322], speed: 1.35 },
+  { id: 'gardener', start: [292, 500], speed: 1.2 },
+  { id: 'reader', start: [692, 337], speed: 1.25, seat: 'reader' },
 ]

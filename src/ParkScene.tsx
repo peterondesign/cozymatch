@@ -2,14 +2,15 @@ import { Environment, Lightformer } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
-import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { BackSide, BufferAttribute, CanvasTexture, Color, DirectionalLight, FogExp2, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, PCFSoftShadowMap, Plane, Points, PointsMaterial, Raycaster, ShaderMaterial, SRGBColorSpace, BufferGeometry, Vector2, Vector3, type Group, type PerspectiveCamera } from 'three'
 import type { Movement } from './Hud'
 import { Chibi, CHAR_SCALE } from './ParkCharacter'
 import { ParkProps, nightRef } from './ParkProps'
-import { VIEW_FOV, VIEW_POSITION, VIEW_TARGET, PATH_HALF_WIDTH, REF_W, pathCenterlines, portals, toWorld, type Px } from './parkLayout'
+import { VIEW_FOV, VIEW_POSITION, VIEW_TARGET, PATH_HALF_WIDTH, REF_W, groundHeight, pathCenterlines, portals, toWorld, type Px } from './parkLayout'
 import { ParkSim, type Context } from './parkSim'
 import { markSceneReady } from './sceneLifecycle'
+import { frameReporter, ResolutionBudget } from './renderPerformance'
 
 export type ParkControls = { interact: () => void; wave: () => void }
 
@@ -217,9 +218,9 @@ function Clouds() {
 function CameraRig({ sim }: { sim: ParkSim }) {
   const { camera, size } = useThree()
   const target = useRef(new Vector3(...VIEW_TARGET))
+  const goal = useMemo(() => new Vector3(), [])
   const first = useRef(true)
-  useFrame((_, dt) => {
-    const cam = camera as PerspectiveCamera
+  const framing = useMemo(() => {
     const aspect = size.width / size.height
     const dist = new Vector3(...VIEW_POSITION).distanceTo(new Vector3(...VIEW_TARGET))
     const baseTan = Math.tan((VIEW_FOV * Math.PI) / 360)
@@ -228,12 +229,21 @@ function CameraRig({ sim }: { sim: ParkSim }) {
     const share = aspect >= REF_W / 768 ? 1 : MathUtils.lerp(0.34, 1, MathUtils.smoothstep(aspect, 0.45, 1.6))
     const width = (aspect >= REF_W / 768 ? 2 * baseTan * aspect * dist : wideWidth) * share
     const tanHalf = width / (2 * aspect * dist)
-    cam.fov = (Math.atan(tanHalf) * 360) / Math.PI
     const follow = 1 - MathUtils.smoothstep(share, 0.85, 1)
-    const p = sim.player
     const halfW = width / 2
     const maxX = Math.max(0, 14.2 - halfW)
-    const goal = new Vector3(
+    return { fov: (Math.atan(tanHalf) * 360) / Math.PI, follow, maxX }
+  }, [size.width, size.height])
+  useEffect(() => {
+    const cam = camera as PerspectiveCamera
+    cam.fov = framing.fov
+    cam.updateProjectionMatrix()
+  }, [camera, framing.fov])
+  useFrame((_, dt) => {
+    const cam = camera as PerspectiveCamera
+    const { follow, maxX } = framing
+    const p = sim.player
+    goal.set(
       MathUtils.lerp(VIEW_TARGET[0], MathUtils.clamp(p.x + 0.4, -maxX, maxX), follow),
       VIEW_TARGET[1],
       MathUtils.lerp(VIEW_TARGET[2], MathUtils.clamp(p.z - 2.4, -4.2, 3.2), follow),
@@ -241,8 +251,6 @@ function CameraRig({ sim }: { sim: ParkSim }) {
     if (first.current) { target.current.copy(goal); first.current = false } else target.current.lerp(goal, 1 - Math.exp(-dt * 4))
     cam.position.set(target.current.x + (VIEW_POSITION[0] - VIEW_TARGET[0]), VIEW_POSITION[1], target.current.z + (VIEW_POSITION[2] - VIEW_TARGET[2]))
     cam.lookAt(target.current)
-    cam.updateProjectionMatrix()
-    cam.updateMatrixWorld()
   })
   return null
 }
@@ -278,7 +286,7 @@ function ClickMarker({ sim }: { sim: ParkSim }) {
     const d = sim.destination
     g.visible = d !== null
     if (!d) return
-    g.position.set(d.x, 0.04, d.z)
+    g.position.set(d.x, groundHeight(d.x, d.z) + 0.04, d.z)
     const pulse = (Math.sin(clock.elapsedTime * 5) + 1) / 2
     ring.current?.scale.setScalar(0.85 + pulse * 0.3)
     discMaterial.opacity = 0.2 + pulse * 0.25
@@ -300,7 +308,7 @@ function PlayerBadge({ sim }: { sim: ParkSim }) {
     const g = group.current
     if (!g) return
     const p = sim.player
-    g.position.set(p.x, 2.55 * (CHAR_SCALE / 1.12) * 0.82 - sim.player.sit * 0.46 + Math.sin(clock.elapsedTime * 2.4) * 0.1, p.z)
+    g.position.set(p.x, p.y + 2.55 * (CHAR_SCALE / 1.12) * 0.82 - sim.player.sit * 0.46 + Math.sin(clock.elapsedTime * 2.4) * 0.1, p.z)
     g.rotation.y = clock.elapsedTime * 1.6
   })
   return <group ref={group}>
@@ -316,11 +324,12 @@ function Reader({ sim }: { sim: ParkSim }) {
   const reader = sim.npcs.find(n => n.actor.id === 'reader')!.actor
   useFrame(() => {
     if (!book.current) return
-    BOOK_POSITION.set(Math.sin(reader.yaw) * 0.45 + reader.x, 0.95, Math.cos(reader.yaw) * 0.45 + reader.z)
+    book.current.visible = reader.visible && reader.sit > 0.7
+    BOOK_POSITION.set(Math.sin(reader.yaw) * 0.3 + reader.x, reader.y + 0.76, Math.cos(reader.yaw) * 0.3 + reader.z)
     book.current.position.copy(BOOK_POSITION)
     book.current.rotation.y = reader.yaw
   })
-  return <mesh ref={book} rotation={[0.5, 0, 0]} castShadow><boxGeometry args={[0.42, 0.04, 0.3]} /><meshStandardMaterial color="#f6efe0" /></mesh>
+  return <mesh ref={book} rotation={[0.5, 0, 0]}><boxGeometry args={[0.32, 0.04, 0.24]} /><meshStandardMaterial color="#f6efe0" /></mesh>
 }
 
 function World({ movement, night, controls, onContext, onPortal }: Props) {
@@ -334,18 +343,28 @@ function World({ movement, night, controls, onContext, onPortal }: Props) {
   useEffect(() => {
     sim.onPortal = id => callbacks.current.onPortal(id)
     controls.current = { interact: () => sim.interact(), wave: () => sim.wave() }
-    return () => { controls.current = null }
+    if (import.meta.env.DEV) Object.assign(window, { __park: sim })
+    return () => { controls.current = null; if (import.meta.env.DEV) Reflect.deleteProperty(window, '__park') }
   }, [sim, controls])
 
   useEffect(() => {
     const raycaster = new Raycaster()
     const plane = new Plane(new Vector3(0, 1, 0), 0)
     const hit = new Vector3()
+    const pointer = new Vector2()
     const down = (event: PointerEvent) => {
       if (event.button !== 0) return
       const rect = gl.domElement.getBoundingClientRect()
-      raycaster.setFromCamera(new Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1), camera)
-      if (raycaster.ray.intersectPlane(plane, hit)) sim.clickGround(hit.x, hit.z)
+      camera.updateMatrixWorld()
+      raycaster.setFromCamera(pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1), camera)
+      plane.constant = 0
+      if (raycaster.ray.intersectPlane(plane, hit)) {
+        for (let i = 0; i < 3; i++) {
+          plane.constant = -groundHeight(hit.x, hit.z)
+          if (!raycaster.ray.intersectPlane(plane, hit)) break
+        }
+        sim.clickGround(hit.x, hit.z)
+      }
     }
     gl.domElement.addEventListener('pointerdown', down)
     return () => gl.domElement.removeEventListener('pointerdown', down)
@@ -366,7 +385,7 @@ function World({ movement, night, controls, onContext, onPortal }: Props) {
     <Hills />
     <Ground />
     <ParkProps />
-    {portals.map(p => { const c = toWorld([p.u, p.v]); return <PulseRings key={p.id} position={[c.x, 0.05, c.z]} radius={p.radius} /> })}
+    {portals.filter(p => p.id !== 'garden').map(p => { const c = toWorld([p.u, p.v]); return <PulseRings key={p.id} position={[c.x, 0.05, c.z]} radius={p.radius} /> })}
     <ClickMarker sim={sim} />
     {actors.map(actor => <Chibi key={actor.id} actor={actor} />)}
     <PlayerBadge sim={sim} />
@@ -374,17 +393,35 @@ function World({ movement, night, controls, onContext, onPortal }: Props) {
   </>
 }
 
-export function ParkScene(props: Props) {
-  return <Canvas shadows={{ type: PCFSoftShadowMap }} camera={{ position: VIEW_POSITION, fov: VIEW_FOV, near: 1, far: 220 }} dpr={[1, 1.75]} gl={{ antialias: false, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.outputColorSpace = SRGBColorSpace }}>
+export const ParkScene = memo(function ParkScene(props: Props) {
+  const [ambientOcclusion, setAmbientOcclusion] = useState(true)
+  return <Canvas shadows={{ type: PCFSoftShadowMap }} camera={{ position: VIEW_POSITION, fov: VIEW_FOV, near: 1, far: 220 }} dpr={[0.6, 1.25]} gl={{ antialias: false, powerPreference: 'high-performance' }} onCreated={({ gl }) => { gl.outputColorSpace = SRGBColorSpace; gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; gl.info.autoReset = false }}>
     <World {...props} />
     <SceneReady />
-    <EffectComposer multisampling={4}>
-      <N8AO aoRadius={0.7} distanceFalloff={1.2} intensity={2.2} quality="medium" color="#3d2a14" />
+    <RenderBudget onAmbientOcclusion={setAmbientOcclusion} />
+    <EffectComposer multisampling={0}>
+      {ambientOcclusion && <N8AO halfRes aoRadius={0.7} distanceFalloff={1.2} intensity={2.2} quality="low" color="#3d2a14" />}
       <Bloom mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.3} intensity={0.35} />
       <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       <Vignette offset={0.25} darkness={0.35} />
     </EffectComposer>
   </Canvas>
+})
+
+function RenderBudget({ onAmbientOcclusion }: { onAmbientOcclusion: (enabled: boolean) => void }) {
+  const { gl, setDpr } = useThree()
+  const budget = useMemo(() => new ResolutionBudget(devicePixelRatio), [])
+  const report = useMemo(() => frameReporter('park', gl), [gl])
+  useFrame((_, dt) => {
+    if (document.hidden) return
+    if (budget.sample(dt * 1000)) {
+      setDpr(budget.ratio)
+      onAmbientOcclusion(budget.ratio >= 0.95)
+    }
+    report(dt * 1000)
+    gl.info.reset()
+  })
+  return null
 }
 
 function SceneReady() {

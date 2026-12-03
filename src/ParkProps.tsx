@@ -1,10 +1,11 @@
 import { RoundedBox } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, type ReactNode } from 'react'
-import { Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, Object3D, PointLight, Shape, ShapeGeometry, Vector2 } from 'three'
-import { benches, flowerBed, gardenFence, seatFor, toWorld, type Px } from './parkLayout'
+import { DoubleSide, MeshStandardMaterial, PointLight, Shape, ShapeGeometry, Vector2 } from 'three'
+import { benches, benchPosition, bridgeArc, bridgeBarrier, bridgeEnd, bridgeLanding, bridgeLength, bridgeStart, bridgeYaw, flowerBed, gardenFence, seatFor, toWorld, type Px } from './parkLayout'
 import { GrocerStall, TeaHouse } from './ParkBuildings'
 import { At, darkWood, nightRef, sand, useGlow, wood } from './parkShared'
+import { ParkStaticBatch } from './ParkStaticBatch'
 
 export { nightRef }
 
@@ -42,7 +43,7 @@ function CherryTree({ px, scale = 1 }: { px: Px; scale?: number }) {
       <mesh position={[0, 0.9, 0]} rotation={[0, 0, 0.06]} castShadow><cylinderGeometry args={[0.15, 0.28, 1.9, 10]} /><meshStandardMaterial color="#8b5a3a" roughness={0.95} /></mesh>
       <mesh position={[-0.45, 1.9, 0]} rotation={[0, 0, 0.8]} castShadow><cylinderGeometry args={[0.06, 0.11, 1.0, 8]} /><meshStandardMaterial color="#8b5a3a" roughness={0.95} /></mesh>
       <mesh position={[0.45, 1.95, 0.1]} rotation={[0, 0, -0.75]} castShadow><cylinderGeometry args={[0.05, 0.1, 0.9, 8]} /><meshStandardMaterial color="#8b5a3a" roughness={0.95} /></mesh>
-      {blobs.map((b, i) => <mesh key={i} position={b.p} scale={[1, 0.88, 1]} castShadow receiveShadow><icosahedronGeometry args={[b.r, 3]} /><meshStandardMaterial color={b.c} roughness={0.9} /></mesh>)}
+      {blobs.map((b, i) => <mesh key={i} position={b.p} scale={[1, 0.88, 1]} castShadow receiveShadow><icosahedronGeometry args={[b.r, 2]} /><meshStandardMaterial color={b.c} roughness={0.9} /></mesh>)}
     </group>
   </At>
 }
@@ -50,7 +51,7 @@ function CherryTree({ px, scale = 1 }: { px: Px; scale?: number }) {
 function Bush({ px, scale = 1 }: { px: Px; scale?: number }) {
   const lobes: [number, number, number, number][] = [[0, 0.4, 0, 0.55], [-0.38, 0.3, 0.1, 0.38], [0.36, 0.32, -0.08, 0.4], [0.05, 0.28, 0.35, 0.34], [0.0, 0.62, -0.05, 0.3]]
   return <At px={px} scale={scale}>
-    {lobes.map(([x, y, z, r], i) => <mesh key={i} position={[x, y, z]} scale={[1, 0.8, 1]} castShadow receiveShadow><icosahedronGeometry args={[r, 3]} /><meshStandardMaterial color={['#6fae3c', '#7fbd45', '#62a336', '#86c64e', '#78b840'][i]} roughness={0.95} /></mesh>)}
+    {lobes.map(([x, y, z, r], i) => <mesh key={i} position={[x, y, z]} scale={[1, 0.8, 1]} castShadow receiveShadow><icosahedronGeometry args={[r, 2]} /><meshStandardMaterial color={['#6fae3c', '#7fbd45', '#62a336', '#86c64e', '#78b840'][i]} roughness={0.95} /></mesh>)}
     {scale > 0.9 && [[0.25, 0.55, 0.3], [-0.3, 0.45, 0.3], [0.1, 0.7, 0.2]].map(([x, y, z], i) => <mesh key={`f${i}`} position={[x, y, z]}><icosahedronGeometry args={[0.055, 1]} /><meshStandardMaterial color={['#ffffff', '#ffd6e6', '#fff1a8'][i]} roughness={0.8} /></mesh>)}
   </At>
 }
@@ -66,7 +67,7 @@ function Rock({ px, scale = 1 }: { px: Px; scale?: number }) {
 function Bench({ id }: { id: string }) {
   const bench = benches.find(b => b.id === id)!
   const seat = seatFor(bench)
-  const p = toWorld([bench.u, bench.v])
+  const p = benchPosition(bench)
   const slat = <meshStandardMaterial color={wood} roughness={0.8} />
   const iron = <meshStandardMaterial color="#3d2d22" roughness={0.55} metalness={0.35} />
   return <group position={[p.x, 0, p.z]} rotation={[0, seat.yaw, 0]}>
@@ -78,49 +79,6 @@ function Bench({ id }: { id: string }) {
       <mesh position={[0, 0.5, 0.0]} castShadow><boxGeometry args={[0.07, 0.05, 0.52]} />{iron}</mesh>
     </group>)}
   </group>
-}
-
-/** Cherry petals drifting down across the park. */
-function Petals({ count = 60 }: { count?: number }) {
-  const mesh = useRef<import('three').InstancedMesh>(null)
-  const seeds = useMemo(() => Array.from({ length: count }, (_, i) => ({ x: ((i * 37) % 100) / 100, z: ((i * 61) % 100) / 100, speed: 0.12 + ((i * 17) % 10) / 80, phase: i * 1.7 })), [count])
-  const dummy = useMemo(() => new Object3D(), [])
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    seeds.forEach((s, i) => {
-      const fall = (t * s.speed + s.phase) % 1
-      dummy.position.set(-12 + s.x * 24 + Math.sin(t * 0.6 + s.phase) * 0.8 + fall * 1.5, 4.2 - fall * 4.1, -7 + s.z * 15)
-      dummy.rotation.set(t * 1.3 + s.phase, t * 0.9, t * 1.1 + i)
-      dummy.scale.setScalar(0.06 + (i % 3) * 0.01)
-      dummy.updateMatrix()
-      mesh.current?.setMatrixAt(i, dummy.matrix)
-    })
-    if (mesh.current) mesh.current.instanceMatrix.needsUpdate = true
-  })
-  return <instancedMesh ref={mesh} args={[undefined, undefined, count]} frustumCulled={false}>
-    <circleGeometry args={[1, 6]} />
-    <meshStandardMaterial color="#ffc6dc" side={DoubleSide} roughness={0.8} emissive="#ff9fc0" emissiveIntensity={0.15} />
-  </instancedMesh>
-}
-
-/** Soft warm fireflies that fade in at night. */
-function Fireflies({ count = 26 }: { count?: number }) {
-  const mesh = useRef<import('three').InstancedMesh>(null)
-  const material = useMemo(() => new MeshBasicMaterial({ color: '#ffe48a', transparent: true, opacity: 0, toneMapped: false, depthWrite: false }), [])
-  const seeds = useMemo(() => Array.from({ length: count }, (_, i) => ({ x: ((i * 53) % 100) / 100, z: ((i * 29) % 100) / 100, phase: i * 2.3 })), [count])
-  const dummy = useMemo(() => new Object3D(), [])
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    material.opacity = nightRef.current * 0.9
-    seeds.forEach((s, i) => {
-      dummy.position.set(-11 + s.x * 22 + Math.sin(t * 0.5 + s.phase) * 0.9, 0.6 + (Math.sin(t * 0.7 + s.phase) + 1) * 0.5, -6 + s.z * 13 + Math.cos(t * 0.4 + s.phase) * 0.8)
-      dummy.scale.setScalar(0.045 + 0.02 * Math.sin(t * 3 + s.phase))
-      dummy.updateMatrix()
-      mesh.current?.setMatrixAt(i, dummy.matrix)
-    })
-    if (mesh.current) mesh.current.instanceMatrix.needsUpdate = true
-  })
-  return <instancedMesh ref={mesh} args={[undefined, undefined, count]} material={material} frustumCulled={false}><sphereGeometry args={[1, 8, 6]} /></instancedMesh>
 }
 
 function FlowerBed() {
@@ -237,13 +195,12 @@ function Garden() {
 }
 
 function Bridge() {
-  const a = toWorld([1005, 585])
-  const b = toWorld([1345, 705])
-  const length = Math.hypot(b.x - a.x, b.z - a.z)
-  const yaw = Math.atan2(b.x - a.x, b.z - a.z)
-  const segments = 12
-  const arc = (t: number) => Math.sin(t * Math.PI) * 0.6 + 0.1
-  return <group position={[(a.x + b.x) / 2, 0, (a.z + b.z) / 2]} rotation={[0, yaw, 0]}>
+  const a = bridgeStart
+  const b = bridgeEnd
+  const length = bridgeLength
+  const segments = 18
+  const arc = bridgeArc
+  return <group position={[(a.x + b.x) / 2, 0, (a.z + b.z) / 2]} rotation={[0, bridgeYaw, 0]}>
     {Array.from({ length: segments }, (_, i) => {
       const t0 = i / segments
       const t1 = (i + 1) / segments
@@ -267,12 +224,29 @@ function Bridge() {
   </group>
 }
 
-const riverOutline: Px[] = [[600, 830], [860, 735], [990, 690], [1005, 640], [1110, 630], [1230, 560], [1365, 495], [1520, 430], [1520, 900]]
+function Landing() {
+  const barrier = bridgeBarrier
+  return <>
+    <group position={[bridgeLanding.x, 0, bridgeLanding.z]} rotation={[0, bridgeYaw, 0]}>
+      <mesh position={[0, -0.12, 0]} scale={[1.9, 1, 2.3]} castShadow receiveShadow><cylinderGeometry args={[1, 0.85, 0.42, 32]} /><meshStandardMaterial color="#c6a674" roughness={1} /></mesh>
+      <mesh position={[0, 0.075, 0]} scale={[1.8, 1, 2.2]} receiveShadow><cylinderGeometry args={[1, 1, 0.05, 32]} /><meshStandardMaterial color="#a6cf63" roughness={1} /></mesh>
+      <mesh position={[0, 0.105, -0.55]} rotation={[-Math.PI / 2, 0, 0]} scale={[1, 1.4, 1]}><circleGeometry args={[0.8, 24]} /><meshStandardMaterial color={sand} roughness={1} /></mesh>
+    </group>
+    <group position={[barrier.x, 0.1, barrier.z]} rotation={[0, bridgeYaw, 0]}>
+      <mesh position={[0, 1.15, 0]}><planeGeometry args={[3.4, 2.3]} /><meshBasicMaterial color="#a9e3dd" transparent opacity={0.24} side={DoubleSide} depthWrite={false} toneMapped={false} /></mesh>
+      {[-1.7, 1.7].map(x => <mesh key={x} position={[x, 0.7, 0]}><cylinderGeometry args={[0.07, 0.1, 1.4, 8]} /><meshStandardMaterial color="#d7bd77" roughness={0.6} /></mesh>)}
+      {[0.15, 1.15, 2.25].map(y => <mesh key={y} position={[0, y, 0]}><boxGeometry args={[3.4, 0.025, 0.025]} /><meshBasicMaterial color="#d6fff0" transparent opacity={0.7} toneMapped={false} /></mesh>)}
+    </group>
+  </>
+}
+
+const riverOutline: Px[] = [[600, 830], [860, 735], [990, 690], [1005, 640], [1110, 630], [1230, 560], [1365, 495], [1520, 430]]
 
 function River() {
   const material = useRef<MeshStandardMaterial>(null)
   const geometry = useMemo(() => {
-    const shape = new Shape(riverOutline.map(px => { const p = toWorld(px); return new Vector2(p.x, -p.z) }))
+    const shore = riverOutline.map(px => { const p = toWorld(px); return new Vector2(p.x, -p.z) })
+    const shape = new Shape([...shore, new Vector2(80, 30), new Vector2(80, -80), new Vector2(-80, -80)])
     return new ShapeGeometry(shape)
   }, [])
   useFrame(({ clock }) => { if (material.current) material.current.emissiveIntensity = 0.14 + Math.sin(clock.elapsedTime * 1.2) * 0.04 })
@@ -282,22 +256,21 @@ function River() {
 }
 
 export function ParkProps() {
-  return <group>
+  return <ParkStaticBatch>
     <Plaza />
     <GrocerStall />
     <TeaHouse />
     <Garden />
     <Arch />
     <Bridge />
+    <Landing />
     <FlowerBed />
-    {benches.map(b => <Bench key={b.id} id={b.id} />)}
+    {benches.filter(b => b.kind !== 'stone').map(b => <Bench key={b.id} id={b.id} />)}
     {([[373, 112], [738, 202], [453, 422], [924, 600], [1125, 527]] as Px[]).map(px => <Lamp key={px.join()} px={px} />)}
     <CherryTree px={[1012, 108]} scale={1.1} />
     <CherryTree px={[82, 372]} scale={1.15} />
     {([[838, 80, 1.2], [490, 268, 1], [372, 285, 0.8], [815, 258, 1.1], [676, 285, 0.7], [105, 690, 1.35], [740, 612, 0.9], [770, 608, 0.8], [1312, 335, 1.2], [1100, 188, 0.7], [1282, 200, 0.7], [205, 372, 0.9], [228, 378, 0.8], [645, 332, 0.6], [852, 372, 0.6], [940, 333, 0.55]] as [number, number, number][]).map(([u, v, s]) => <Bush key={`${u}-${v}`} px={[u, v]} scale={s} />)}
     {([[625, 44, 1.4], [1062, 133, 0.9], [1088, 132, 0.8], [1170, 515, 1.2]] as [number, number, number][]).map(([u, v, s]) => <Rock key={`${u}-${v}`} px={[u, v]} scale={s} />)}
-    <Petals />
-    <Fireflies />
     <Tufts />
     <Flowers />
     {([[1100, 290], [1260, 300], [1235, 165], [1130, 170]] as Px[]).map(px => <Lantern key={px.join()} px={px} />)}
@@ -307,5 +280,5 @@ export function ParkProps() {
     <CherryTree px={[900, 40]} scale={0.8} />
     <CherryTree px={[30, 560]} scale={0.9} />
     <River />
-  </group>
+  </ParkStaticBatch>
 }

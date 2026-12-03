@@ -30,6 +30,7 @@ export function Park() {
   useEffect(() => () => window.clearTimeout(noticeTimer.current), [])
   const enterPortal = useCallback((id: 'grocer' | 'tea' | 'garden') => {
     if (id === 'grocer') window.location.assign('/grocer')
+    else if (id === 'tea') window.location.assign('/cafe')
     else say(portalMessages[id])
   }, [say])
 

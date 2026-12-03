@@ -73,7 +73,7 @@ function PaperLantern({ position, color = '#e5503c' }: { position: [number, numb
   const glow = useGlow(0.5, 2, color, '#ff7a3a')
   const group = useRef<Group>(null)
   useFrame(({ clock }) => { if (group.current) group.current.rotation.z = Math.sin(clock.elapsedTime * 1.3 + position[0]) * 0.05 })
-  return <group ref={group} position={position}>
+  return <group ref={group} position={position} userData={{ dynamic: true }}>
     <mesh position={[0, 0.17, 0]}><cylinderGeometry args={[0.006, 0.006, 0.34, 4]} /><meshStandardMaterial color={darkWood} /></mesh>
     <mesh scale={[1, 1.15, 1]} castShadow material={glow}><sphereGeometry args={[0.17, 16, 12]} /></mesh>
     <mesh position={[0, 0.2, 0]}><cylinderGeometry args={[0.07, 0.07, 0.03, 10]} /><meshStandardMaterial color="#2c2118" /></mesh>
@@ -92,7 +92,7 @@ function Steam({ position }: { position: [number, number, number] }) {
       ;(puff.material as MeshStandardMaterial).opacity = Math.sin(t * Math.PI) * 0.5
     })
   })
-  return <group position={position}>
+  return <group position={position} userData={{ dynamic: true }}>
     {Array.from({ length: 5 }, (_, i) => <mesh key={i} ref={el => { puffs.current[i] = el }}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#ffffff" transparent opacity={0.4} depthWrite={false} roughness={1} /></mesh>)}
   </group>
 }
@@ -101,7 +101,7 @@ function Bamboo({ position }: { position: [number, number, number] }) {
   const stalks = useMemo(() => [[0, 0, 3.2], [0.22, 0.1, 2.7], [-0.2, 0.08, 2.4], [0.1, -0.2, 2.9], [-0.1, 0.22, 2.1]] as const, [])
   const group = useRef<Group>(null)
   useFrame(({ clock }) => { if (group.current) group.current.rotation.z = Math.sin(clock.elapsedTime * 0.9) * 0.015 })
-  return <group position={position} ref={group}>
+  return <group position={position} ref={group} userData={{ dynamic: true }}>
     {stalks.map(([x, z, h], i) => <group key={i} position={[x, 0, z]}>
       <mesh position={[0, h / 2, 0]} castShadow><cylinderGeometry args={[0.045, 0.055, h, 8]} /><meshStandardMaterial color={i % 2 ? '#88b84a' : '#7aaa40'} roughness={0.6} /></mesh>
       {[0.3, 0.55, 0.8].map(f => <mesh key={f} position={[0, h * f, 0]}><cylinderGeometry args={[0.06, 0.06, 0.025, 8]} /><meshStandardMaterial color="#5f8f33" /></mesh>)}

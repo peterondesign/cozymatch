@@ -11,6 +11,7 @@ import { buildCart, CART_FLOOR_OFFSET } from './cart'
 import { grocerCatalog } from '../grocerCatalog'
 import { useGrocerStore } from '../store'
 import { isNight, markSceneReady, saveNight } from '../sceneLifecycle'
+import { frameReporter, ResolutionBudget } from '../renderPerformance'
 import './style.css'
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)
@@ -24,8 +25,9 @@ if (!app || !loading || !coinsEl || !cartButton || !cartLabel || !cartTotal || !
 const params = new URLSearchParams(location.search)
 const DEV = import.meta.env.DEV || params.has('dev')
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
+const resolution = new ResolutionBudget(devicePixelRatio)
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
+renderer.setPixelRatio(resolution.ratio)
 renderer.setSize(innerWidth, innerHeight)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -104,6 +106,7 @@ root.name = 'Cozy Matcha Grocer — code-only'
 scene.add(root)
 
 const lamps: THREE.PointLight[] = []
+let reflectionRevision = 0
 RectAreaLightUniformsLib.init()
 const overheadLights: THREE.RectAreaLight[] = []
 const diffuser = new THREE.MeshStandardMaterial({ color: '#fff5dd', emissive: '#fff0cc', emissiveIntensity: 0.12, roughness: 0.55 })
@@ -121,20 +124,22 @@ for (const x of [-5, 5]) for (const z of [-8, -2, 4, 10]) {
     cable.position.set(sx, 0.85, 0)
     fixture.add(cable)
   }
-  const area = new THREE.RectAreaLight('#fff1d2', 0.35, 2.15, 0.54)
-  area.position.y = -0.14
-  area.rotation.x = -Math.PI / 2
-  overheadLights.push(area)
-  fixture.add(area)
+  if (z === 4) {
+    const area = new THREE.RectAreaLight('#fff1d2', 0.12, 2.15, 22)
+    area.position.set(0, -0.14, -3)
+    area.rotation.x = -Math.PI / 2
+    overheadLights.push(area)
+    fixture.add(area)
+  }
   root.add(fixture)
 }
 
 function wireFixtureMaterial() {
   return new THREE.MeshStandardMaterial({ color: '#637265', metalness: 0.35, roughness: 0.5 })
 }
-for (const [x, z] of [[-6, -6], [6, -6], [-6, 5], [6, 5]]) {
-  const l = new THREE.PointLight('#ffcb7a', 14, 18, 2)
-  l.position.set(x, 6.2, z)
+for (const x of [-5, 5]) {
+  const l = new THREE.PointLight('#ffcb7a', 28, 30, 2)
+  l.position.set(x, 6.2, 1)
   root.add(l)
   lamps.push(l)
 }
@@ -155,8 +160,8 @@ function setNight(on: boolean) {
   bounce.intensity = p.bounce
   scene.environmentIntensity = p.env
   renderer.toneMappingExposure = p.exposure
-  for (const l of lamps) { l.intensity = p.lamp; l.color.set(p.lampColor) }
-  for (const light of overheadLights) light.intensity = on ? 7 : 0.35
+  for (const l of lamps) { l.intensity = p.lamp * 2; l.color.set(p.lampColor) }
+  for (const light of overheadLights) light.intensity = on ? 1.8 : 0.12
   diffuser.emissiveIntensity = on ? 3.2 : 0.12
   getPaneMaterial().color.set(p.pane)
   fm.lanternGlass.emissiveIntensity = p.lantern
@@ -168,6 +173,7 @@ function setNight(on: boolean) {
   })
   nightToggle!.textContent = on ? '☀ Day' : '☾ Night'
   renderer.shadowMap.needsUpdate = true
+  reflectionRevision++
 }
 
 /* ---------- shell: floor, walls, ceiling, door ---------- */
@@ -194,8 +200,8 @@ function buildShell() {
         void main() {
           vec2 uv = vUv.xy / vUv.w;
           vec3 acc = vec3(0.0);
-          for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) acc += texture2D(tDiffuse, uv + vec2(float(i), float(j)) * 0.0045).rgb;
-          gl_FragColor = vec4(acc / 25.0 * color, strength);
+          for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) acc += texture2D(tDiffuse, uv + vec2(float(i), float(j)) * 0.008).rgb;
+          gl_FragColor = vec4(acc / 9.0 * color, strength);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -206,14 +212,23 @@ function buildShell() {
     const material = mirror.material as THREE.ShaderMaterial
     material.transparent = true; material.depthWrite = false
     const renderReflection = mirror.onBeforeRender.bind(mirror)
-    let tick = 0
+    let updated = -Infinity
+    let revision = -1
+    const lastView = new THREE.Matrix4()
+    const hidden: THREE.Object3D[] = []
     mirror.onBeforeRender = (r, s, c, g, mat, grp) => {
-      // re-render the reflection every few frames while moving, rarely while still
-      if (tick++ % (moving ? 4 : 40)) return
-      const hidden = [cart, ...flights.map(f => f.obj)].filter(o => o.visible)
-      hidden.forEach(o => { o.visible = false })
-      renderReflection(r, s, c, g, mat, grp)
-      hidden.forEach(o => { o.visible = true })
+      const now = performance.now()
+      if (revision === reflectionRevision && (lastView.equals(c.matrixWorld) || now - updated < 150)) return
+      lastView.copy(c.matrixWorld)
+      updated = now
+      revision = reflectionRevision
+      hidden.length = 0
+      if (cart.visible) hidden.push(cart)
+      if (animated.clerk?.visible) hidden.push(animated.clerk)
+      for (const flight of flights) if (flight.obj.visible) hidden.push(flight.obj)
+      for (const object of hidden) object.visible = false
+      try { renderReflection(r, s, c, g, mat, grp) }
+      finally { for (const object of hidden) object.visible = true }
     }
     mirror.name = 'Soft floor reflection'
     root.add(mirror)
@@ -435,6 +450,8 @@ buildShell()
 buildWindowsAndAwnings()
 buildDoor()
 buildStore()
+root.updateMatrixWorld(true)
+const binBounds = bins.map(bin => ({ bin, bounds: new THREE.Box3().setFromObject(bin) }))
 for (const b of bins) {
   const id = b.userData.ingredientId as ProduceId
   stock.set(id, useGrocerStore.getState().stock[id] ?? STOCK)
@@ -537,7 +554,7 @@ function applyPile(id: ProduceId, bounce = 1) {
   const base = pile.userData.baseScale as number
   pile.scale.set(base * bounce, base * pileFactor(id) * bounce, base * bounce)
 }
-function updatePileScale(id: ProduceId) { applyPile(id); renderer.shadowMap.needsUpdate = true }
+function updatePileScale(id: ProduceId) { applyPile(id); renderer.shadowMap.needsUpdate = true; reflectionRevision++ }
 
 function addToCart(id: ProduceId, reserve = true) {
   if (inCart.length >= MAX_CART) { say('Your cart is full'); blip(180, 0.15, 'square', 0.04); return }
@@ -686,21 +703,36 @@ for (const btn of document.querySelectorAll<HTMLElement>('[data-dir]')) {
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
 const lastPointer = { x: 0, y: 0, inside: false }
+let hoverDirty = true
 function aim(x: number, y: number) {
   const rect = renderer.domElement.getBoundingClientRect()
   pointer.set((x - rect.left) / rect.width * 2 - 1, -(y - rect.top) / rect.height * 2 + 1)
+  camera.updateWorldMatrix(true, false)
   raycaster.setFromCamera(pointer, camera)
+}
+const binHitPoint = new THREE.Vector3()
+function pickBin() {
+  let nearest: Bin | null = null
+  let distance = Infinity
+  for (const { bin, bounds } of binBounds) {
+    if (!raycaster.ray.intersectBox(bounds, binHitPoint)) continue
+    const d = raycaster.ray.origin.distanceTo(binHitPoint)
+    if (d < distance) { nearest = bin; distance = d }
+  }
+  return { bin: nearest, distance }
 }
 const ancestor = (o: THREE.Object3D | null, k: string) => { while (o) { if (o.userData[k] !== undefined) return o; o = o.parent } return null }
 
 let hovered: THREE.Group | null = null
 const bounces = new Map<THREE.Group, number>()
 function updateHover() {
+  if (!hoverDirty && !moving) return
+  hoverDirty = false
   let bin: THREE.Group | null = null
   if (lastPointer.inside && !dragging && !confirming) {
     aim(lastPointer.x, lastPointer.y)
-    const hit = raycaster.intersectObjects(bins, true).find(h => h.distance < 12)
-    bin = hit ? ancestor(hit.object, 'ingredientId') as THREE.Group | null : null
+    const hit = pickBin()
+    bin = hit.distance < 12 ? hit.bin : null
   }
   if (bin === hovered) return
   if (hovered) (hovered.userData.outline as THREE.Object3D).visible = false
@@ -713,11 +745,13 @@ let dragging = false
 const down = { x: 0, y: 0, moved: false }
 renderer.domElement.style.cursor = 'grab'
 renderer.domElement.addEventListener('pointerdown', e => {
+  hoverDirty = true
   down.x = e.clientX; down.y = e.clientY; down.moved = false
   dragging = true
   renderer.domElement.setPointerCapture(e.pointerId)
 })
 renderer.domElement.addEventListener('pointermove', e => {
+  hoverDirty = true
   lastPointer.x = e.clientX; lastPointer.y = e.clientY; lastPointer.inside = true
   if (!dragging) return
   const dx = e.clientX - down.x; const dy = e.clientY - down.y
@@ -728,8 +762,9 @@ renderer.domElement.addEventListener('pointermove', e => {
     me.pitch = THREE.MathUtils.clamp(me.pitch + e.movementY * 0.0035, -1.0, 0.75)
   }
 })
-renderer.domElement.addEventListener('pointerleave', () => { lastPointer.inside = false })
+renderer.domElement.addEventListener('pointerleave', () => { lastPointer.inside = false; hoverDirty = true })
 renderer.domElement.addEventListener('pointerup', e => {
+  hoverDirty = true
   dragging = false
   if (down.moved || confirming) return
   aim(e.clientX, e.clientY)
@@ -739,10 +774,9 @@ renderer.domElement.addEventListener('pointerup', e => {
     const entry = inCart.find(en => en.mesh === item)
     if (entry) { returnToShelf(entry); return }
   }
-  const hit = raycaster.intersectObjects(bins, true)[0]
-  const bin = hit ? ancestor(hit.object, 'ingredientId') : null
+  const { bin, distance } = pickBin()
   if (!bin) return
-  if (hit.distance > 12) { say('Walk a little closer'); return }
+  if (distance > 12) { say('Walk a little closer'); return }
   addToCart(bin.userData.ingredientId as ProduceId)
 })
 
@@ -886,25 +920,24 @@ if (params.has('fps')) {
   fpsEl.style.cssText = 'position:absolute;z-index:9;left:50%;top:8px;transform:translateX(-50%);background:#000a;color:#fff;font:12px monospace;padding:4px 8px;border-radius:6px'
   app.append(fpsEl)
 }
-let pixelRatio = Math.min(devicePixelRatio, 1.5)
-let slowFor = 0; let fastFor = 0; let govT = performance.now()
-function governor() {
-  const now = performance.now(); const ms = now - govT; govT = now
-  if (ms > 24) { slowFor += 1; fastFor = 0 } else if (ms < 18) { fastFor += 1; slowFor = 0 } else { slowFor = 0; fastFor = 0 }
-  if (slowFor > 40 && pixelRatio > 0.75) { pixelRatio = Math.max(0.75, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); slowFor = 0 }
-  else if (fastFor > 240 && pixelRatio < Math.min(devicePixelRatio, 1.5)) { pixelRatio = Math.min(Math.min(devicePixelRatio, 1.5), pixelRatio + 0.25); renderer.setPixelRatio(pixelRatio); fastFor = 0 }
-}
+const reportFrame = frameReporter('grocer', renderer)
+let previousFrame = performance.now()
 let fpsFrames = 0; let fpsT = performance.now()
 renderer.setAnimationLoop(() => {
+  if (document.hidden) return
+  const now = performance.now()
+  const milliseconds = now - previousFrame
+  previousFrame = now
   frame()
-  governor()
+  if (resolution.sample(milliseconds)) renderer.setPixelRatio(resolution.ratio)
+  reportFrame(milliseconds)
   if (fpsEl && ++fpsFrames === 30) { const now = performance.now(); fpsEl.textContent = `${(30000 / (now - fpsT)).toFixed(0)} fps · ${renderer.info.render.calls} calls · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris`; fpsT = now; fpsFrames = 0 }
 })
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
-  renderer.setPixelRatio(pixelRatio)
+  renderer.setPixelRatio(resolution.ratio)
   renderer.setSize(innerWidth, innerHeight)
 })
 
@@ -921,9 +954,22 @@ if (demo) demo.split(',').forEach((id, i) => window.setTimeout(() => addToCart(i
 
 renderer.shadowMap.needsUpdate = true
 refreshHud()
-requestAnimationFrame(() => {
-  renderer.shadowMap.needsUpdate = true
-  loading.classList.add('ready')
-  loading.addEventListener('transitionend', () => loading.remove(), { once: true })
-  requestAnimationFrame(markSceneReady)
+const startupTextures = new Set<THREE.Texture>()
+scene.traverse(object => {
+  if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Sprite)) return
+  for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+    for (const value of Object.values(material)) if (value instanceof THREE.Texture) startupTextures.add(value)
+  }
+})
+for (const texture of startupTextures) renderer.initTexture(texture)
+void renderer.compileAsync(scene, camera).then(() => {
+  requestAnimationFrame(() => {
+    renderer.shadowMap.needsUpdate = true
+    loading.classList.add('ready')
+    loading.addEventListener('transitionend', () => loading.remove(), { once: true })
+    requestAnimationFrame(markSceneReady)
+  })
+}).catch(error => {
+  console.error('Unable to prepare grocer graphics:', error)
+  window.dispatchEvent(new Event('cozy-scene-error'))
 })

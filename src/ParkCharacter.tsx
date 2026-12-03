@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
-import { CanvasTexture, Group, MathUtils, MeshStandardMaterial, SRGBColorSpace } from 'three'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { BufferGeometry, CanvasTexture, Group, MathUtils, Mesh, MeshStandardMaterial, SRGBColorSpace } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 export type Look = {
   skin: string
@@ -29,7 +30,9 @@ export type Actor = {
   id: string
   look: string
   x: number
+  y: number
   z: number
+  visible: boolean
   yaw: number
   /** 0..1 smoothed pose blends */
   walk: number
@@ -41,7 +44,7 @@ export type Actor = {
   time: number
 }
 
-export const newActor = (id: string, look: string, x: number, z: number, yaw = 0): Actor => ({ id, look, x, z, yaw, walk: 0, sit: 0, wave: 0, work: 0, phase: 0, time: Math.random() * 10 })
+export const newActor = (id: string, look: string, x: number, z: number, yaw = 0): Actor => ({ id, look, x, y: 0, z, visible: true, yaw, walk: 0, sit: 0, wave: 0, work: 0, phase: 0, time: Math.random() * 10 })
 
 export const CHAR_SCALE = 1.12
 const SIT_DROP = 0.05
@@ -65,8 +68,8 @@ function blobShadow() {
 
 const mat = (color: string, roughness = 0.7) => new MeshStandardMaterial({ color, roughness })
 
-/** Slightly underdamped spring, so sitting down ends with a soft settle. */
-function spring(state: { v: number; x: number }, target: number, dt: number, k = 120, c = 13) {
+/** Critically damped settling avoids pushing the seated body through the slats. */
+function spring(state: { v: number; x: number }, target: number, dt: number, k = 120, c = 22) {
   state.v += ((target - state.x) * k - state.v * c) * dt
   state.x += state.v * dt
   return state.x
@@ -103,17 +106,53 @@ export function Chibi({ actor }: { actor: Actor }) {
     mouth: mat('#b5524a', 0.5), cap: mat(look.accent ?? '#8a7a50', 0.9), straw: mat('#e9ca75', 0.9), leaf: mat('#6fbf5a', 0.7),
   }), [look])
   const shadowMap = useMemo(blobShadow, [])
+  useLayoutEffect(() => {
+    const replacements: { group: Group; meshes: Mesh[]; merged: Mesh }[] = []
+    root.current?.traverse(group => {
+      if (!(group instanceof Group)) return
+      const buckets = new Map<MeshStandardMaterial, Mesh[]>()
+      for (const child of group.children) {
+        if (!(child instanceof Mesh) || !(child.material instanceof MeshStandardMaterial) || child.material.transparent) continue
+        const bucket = buckets.get(child.material) ?? []
+        bucket.push(child)
+        buckets.set(child.material, bucket)
+      }
+      for (const [material, meshes] of buckets) {
+        if (meshes.length < 2) continue
+        const parts: BufferGeometry[] = meshes.map(mesh => {
+          mesh.updateMatrix()
+          return (mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()).applyMatrix4(mesh.matrix)
+        })
+        const geometry = mergeGeometries(parts, false)
+        parts.forEach(part => part.dispose())
+        if (!geometry) throw new Error(`Unable to batch ${actor.id}'s character geometry`)
+        const merged = new Mesh(geometry, material)
+        group.add(merged)
+        meshes.forEach(mesh => { mesh.visible = false })
+        replacements.push({ group, meshes, merged })
+      }
+    })
+    root.current?.traverse(node => { if (node instanceof Mesh) node.castShadow = false })
+    return () => {
+      replacements.forEach(({ group, meshes, merged }) => {
+        group.remove(merged); merged.geometry.dispose()
+        meshes.forEach(mesh => { mesh.visible = true })
+      })
+    }
+  }, [actor.id])
 
   useFrame((_, dt) => {
     const a = actor
     dt = Math.min(dt, 0.05)
     a.time += dt
     if (!root.current || !body.current) return
-    root.current.position.set(a.x, 0, a.z)
+    root.current.visible = a.visible
+    if (!a.visible) return
+    root.current.position.set(a.x, a.y, a.z)
     root.current.rotation.y = a.yaw
     const t = a.time
     const w = a.walk
-    const sitC = MathUtils.clamp(spring(sitSpring.current, a.sit, dt), 0, 1.08)
+    const sitC = MathUtils.clamp(spring(sitSpring.current, a.sit, dt), 0, 1)
     const idle = (1 - w) * (1 - a.sit)
     const lean = Math.sin(MathUtils.clamp(a.sit, 0, 1) * Math.PI) * 0.32
     const swing = Math.sin(a.phase) * 0.78 * w * (1 - a.sit)
@@ -177,8 +216,8 @@ export function Chibi({ actor }: { actor: Actor }) {
     }
 
     if (skirt.current) {
-      skirt.current.rotation.x = Math.sin(a.phase + 0.6) * 0.07 * w
-      skirt.current.scale.set(1 + 0.06 * w, 1, 1 + 0.06 * w)
+      skirt.current.rotation.x = Math.sin(a.phase + 0.6) * 0.07 * w - 1.25 * sitC
+      skirt.current.scale.set(1 + 0.06 * w, 1, 1 + 0.06 * w - 0.28 * sitC)
     }
     const sway = Math.sin(a.phase * 2 - 0.9) * 0.28 * w + Math.sin(t * 1.3) * 0.04
     if (tailL.current) { tailL.current.rotation.z = -0.25 + sway * 0.7; tailL.current.rotation.x = Math.sin(a.phase * 2) * 0.12 * w }

@@ -50,6 +50,7 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
       if (next !== shown) { shown = next; setStep(next) }
       if (isSceneReady() && elapsed >= (reducedMotion ? 500 : MATCHA_DURATION)) {
         setVisible(false)
+        window.dispatchEvent(new Event('cozy-loader-done'))
         return
       }
       frame = requestAnimationFrame(render)
