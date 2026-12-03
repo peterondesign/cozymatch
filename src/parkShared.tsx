@@ -15,10 +15,11 @@ export function At({ px, y = 0, rotY = 0, scale = 1, children }: { px: Px; y?: n
 
 /** 0..1 night blend shared by lights and glowing props, updated by the scene. */
 export const nightRef = { current: 0 }
+export const lampBrightness = { current: 1 }
 
 export function useGlow(base: number, nightBoost: number, color = '#ffd98a', emissive = '#ffb84a') {
   const material = useMemo(() => new MeshStandardMaterial({ color, emissive: new Color(emissive), emissiveIntensity: base, roughness: 0.5 }), [base, color, emissive])
-  useFrame(() => { material.emissiveIntensity = base + nightBoost * nightRef.current })
+  useFrame(() => { material.emissiveIntensity = (base + nightBoost * nightRef.current) * lampBrightness.current })
   return material
 }
 

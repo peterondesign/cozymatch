@@ -11,6 +11,8 @@ import { VIEW_FOV, VIEW_POSITION, VIEW_TARGET, PATH_HALF_WIDTH, REF_W, groundHei
 import { ParkSim, type Context } from './parkSim'
 import { markSceneReady } from './sceneLifecycle'
 import { frameReporter, ResolutionBudget } from './renderPerformance'
+import { useSceneLighting } from './sceneLighting'
+import { lampBrightness } from './parkShared'
 
 export type ParkControls = { interact: () => void; wave: () => void }
 
@@ -33,16 +35,16 @@ function makeGroundTexture() {
   const ctx = canvas.getContext('2d')!
   const map = (x: number, z: number): [number, number] => [(x - GROUND.minX) * GROUND.ppu, (z - GROUND.minZ) * GROUND.ppu]
   const mapPx = (p: Px) => { const q = toWorld(p); return map(q.x, q.z) }
-  ctx.fillStyle = '#98cf44'
+  ctx.fillStyle = '#9ea957'
   ctx.fillRect(0, 0, w, h)
-  // soft, deterministic grass mottling: sun-lit and shaded drifts
+  // soft, deterministic grass mottling: golden-hour olive-sage drifts
   for (let i = 0; i < 220; i++) {
     const x = ((i * 9301 + 49297) % 233280) / 233280 * w
     const y = ((i * 7919 + 1237) % 104729) / 104729 * h
     const r = (90 + (i % 7) * 26) * (GROUND.ppu / 26)
     const g = ctx.createRadialGradient(x, y, 0, x, y, r)
-    const c = i % 3 === 0 ? '168,214,92' : i % 3 === 1 ? '118,176,58' : '196,226,110'
-    g.addColorStop(0, `rgba(${c},0.38)`)
+    const c = i % 3 === 0 ? '176,184,102' : i % 3 === 1 ? '132,148,74' : '192,196,112'
+    g.addColorStop(0, `rgba(${c},0.34)`)
     g.addColorStop(1, `rgba(${c},0)`)
     ctx.fillStyle = g
     ctx.fillRect(x - r, y - r, r * 2, r * 2)
@@ -51,7 +53,7 @@ function makeGroundTexture() {
   for (let i = 0; i < 9000; i++) {
     const x = ((i * 15485863) % 7919) / 7919 * w
     const y = ((i * 32452843) % 6007) / 6007 * h
-    ctx.fillStyle = i % 2 ? 'rgba(70,130,30,0.14)' : 'rgba(210,240,130,0.16)'
+    ctx.fillStyle = i % 2 ? 'rgba(92,108,46,0.12)' : 'rgba(218,214,142,0.14)'
     ctx.fillRect(x, y, 1, 3)
   }
   const ellipse = (px: Px, rx: number, ry: number, fill: string) => {
@@ -60,8 +62,8 @@ function makeGroundTexture() {
     ctx.beginPath(); ctx.ellipse(cx, cy, rx * GROUND.ppu, ry * GROUND.ppu, 0, 0, Math.PI * 2); ctx.fill()
   }
   // central island rim + lawn
-  ellipse([800, 345], 7.6, 4.6, '#7fb447')
-  ellipse([800, 340], 7.2, 4.3, '#a7d85c')
+  ellipse([800, 345], 7.6, 4.6, '#8f9d52')
+  ellipse([800, 340], 7.2, 4.3, '#a8b262')
   const stroke = (width: number, color: string | CanvasPattern) => {
     ctx.strokeStyle = color
     ctx.lineWidth = width * GROUND.ppu
@@ -80,23 +82,23 @@ function makeGroundTexture() {
     }
   }
   ctx.save()
-  ctx.shadowColor = 'rgba(70,110,30,0.65)'
-  ctx.shadowBlur = 26
-  stroke(PATH_HALF_WIDTH * 2 + 0.3, '#d8b07a')
+  ctx.shadowColor = 'rgba(105,112,52,0.55)'
+  ctx.shadowBlur = 24
+  stroke(PATH_HALF_WIDTH * 2 + 0.3, '#d7b390')
   ctx.restore()
-  stroke(PATH_HALF_WIDTH * 2 + 0.14, '#efca9d')
+  stroke(PATH_HALF_WIDTH * 2 + 0.14, '#e7c5a2')
   const grain = document.createElement('canvas')
   grain.width = grain.height = 96
   const gc = grain.getContext('2d')!
-  gc.fillStyle = '#fadab0'
+  gc.fillStyle = '#ebd0b0'
   gc.fillRect(0, 0, 96, 96)
   for (let i = 0; i < 260; i++) {
-    gc.fillStyle = i % 3 === 0 ? 'rgba(255,244,214,0.7)' : i % 3 === 1 ? 'rgba(222,178,128,0.55)' : 'rgba(190,150,104,0.45)'
+    gc.fillStyle = i % 3 === 0 ? 'rgba(255,242,222,0.65)' : i % 3 === 1 ? 'rgba(216,178,142,0.5)' : 'rgba(186,150,118,0.4)'
     gc.beginPath(); gc.arc(((i * 37) % 96), ((i * 59) % 96), 0.8 + (i % 3) * 0.5, 0, Math.PI * 2); gc.fill()
   }
   stroke(PATH_HALF_WIDTH * 2, ctx.createPattern(grain, 'repeat')!)
-  ellipse([445, 108], 3.05, 2.45, '#e7c394')
-  ellipse([445, 108], 2.9, 2.3, '#f6d5ab')
+  ellipse([445, 108], 3.05, 2.45, '#e2c09d')
+  ellipse([445, 108], 2.9, 2.3, '#edd0b0')
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace
   texture.anisotropy = 8
@@ -115,23 +117,42 @@ function Ground() {
 }
 
 function Hills() {
-  const hills: [number, number, number, number, number, number, string][] = [[0, -1.6, -13.5, 15.5, 4.6, 4, '#9acd58'], [-13, -1.2, -11.5, 4, 2.2, 3, '#8fc956'], [14, -1.2, -11.8, 5, 2.4, 3, '#96cd5a']]
+  // Layered rolling golden-hour hills matching Park_final.webp
+  const hills: [number, number, number, number, number, number, string][] = [
+    // Foreground soft olive-sage hills
+    [-12, -1.6, -12.2, 9.5, 2.6, 4.5, '#99a85d'],
+    [2, -1.7, -13.5, 13.5, 3.2, 5.2, '#96a65e'],
+    [15, -1.5, -12.6, 10.5, 2.9, 4.8, '#95a55b'],
+    // Mid-ground sage ridges
+    [-18, -1.2, -18.5, 12.0, 3.8, 5.0, '#8ba072'],
+    [0, -1.3, -19.5, 15.0, 4.2, 5.5, '#8c9f78'],
+    [19, -1.1, -18.8, 12.5, 4.0, 5.0, '#899e75'],
+    // Distant misty blue-green horizon ridges
+    [-22, -0.8, -26.5, 14.0, 4.8, 5.5, '#92a5a4'],
+    [-3, -0.9, -28.0, 16.5, 5.2, 6.0, '#99abac'],
+    [16, -0.7, -27.2, 15.0, 5.0, 5.5, '#93a6a6'],
+  ]
   return <>{hills.map(([x, y, z, rx, ry, rz, color], i) => <mesh key={i} position={[x, y, z]} scale={[rx, ry, rz]}><sphereGeometry args={[1, 28, 16]} /><meshStandardMaterial color={color} roughness={1} /></mesh>)}</>
 }
 
-const dayHemi = new Color('#fff3d8')
-const nightHemi = new Color('#5a6aa8')
-const daySun = new Color('#ffe9c4')
-const nightSun = new Color('#7d8fd8')
 const dayFog = new Color('#f6e6c8')
-const nightFog = new Color('#2a3566')
 const tmpColor = new Color()
 
 function Lighting({ night }: { night: boolean }) {
   const sun = useRef<DirectionalLight>(null)
   const rim = useRef<DirectionalLight>(null)
   const hemi = useRef<HemisphereLight>(null)
-  const scene = useThree(state => state.scene)
+  const { scene, gl } = useThree()
+  const profiles = useSceneLighting(state => state.profiles.park)
+  const colors = useMemo(() => ({
+    daySun: new Color(profiles.day.sunColor), nightSun: new Color(profiles.night.sunColor),
+    dayHemi: new Color(profiles.day.ambientColor), nightHemi: new Color(profiles.night.ambientColor),
+    dayFog: new Color(profiles.day.fogColor), nightFog: new Color(profiles.night.fogColor),
+  }), [profiles])
+  useEffect(() => {
+    const settings = profiles[night ? 'night' : 'day']
+    gl.domElement.style.filter = `saturate(${settings.saturation}) contrast(${settings.contrast})`
+  }, [gl, profiles, night])
   useEffect(() => {
     scene.fog = new FogExp2(dayFog.getHex(), 0.011)
     return () => { scene.fog = null }
@@ -139,14 +160,18 @@ function Lighting({ night }: { night: boolean }) {
   useFrame((_, dt) => {
     nightRef.current += ((night ? 1 : 0) - nightRef.current) * Math.min(1, dt * 2.5)
     const n = nightRef.current
-    if (sun.current) { sun.current.intensity = 2.1 - 1.5 * n; sun.current.color.lerpColors(daySun, nightSun, n) }
-    if (rim.current) rim.current.intensity = 0.45 - 0.25 * n
-    if (hemi.current) { hemi.current.intensity = 1.0 - 0.55 * n; hemi.current.color.lerpColors(dayHemi, nightHemi, n); hemi.current.groundColor.set('#b9c878').lerp(tmpColor.set('#2a3558'), n) }
-    if (scene.fog) (scene.fog as FogExp2).color.lerpColors(dayFog, nightFog, n)
+    const { day, night: dark } = profiles
+    gl.toneMappingExposure = MathUtils.lerp(day.exposure, dark.exposure, n)
+    scene.environmentIntensity = 0.55 * MathUtils.lerp(day.environment, dark.environment, n)
+    lampBrightness.current = MathUtils.lerp(day.lamps, dark.lamps, n)
+    if (sun.current) { sun.current.intensity = (2.1 - 1.5 * n) * MathUtils.lerp(day.sun, dark.sun, n); sun.current.color.lerpColors(colors.daySun, colors.nightSun, n) }
+    if (rim.current) rim.current.intensity = (0.45 - 0.25 * n) * MathUtils.lerp(day.ambient, dark.ambient, n)
+    if (hemi.current) { hemi.current.intensity = (1.0 - 0.55 * n) * MathUtils.lerp(day.ambient, dark.ambient, n); hemi.current.color.lerpColors(colors.dayHemi, colors.nightHemi, n); hemi.current.groundColor.set('#b9c878').lerp(tmpColor.set('#2a3558'), n) }
+    if (scene.fog) (scene.fog as FogExp2).color.lerpColors(colors.dayFog, colors.nightFog, n)
   })
   return <>
     <hemisphereLight ref={hemi} args={['#fff3d8', '#b9c878', 1.0]} />
-    <directionalLight ref={sun} position={[12, 15, 6]} intensity={2.1} color="#ffe9c4" castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0003} shadow-normalBias={0.04} shadow-radius={7} shadow-camera-left={-20} shadow-camera-right={20} shadow-camera-top={14} shadow-camera-bottom={-14} shadow-camera-near={1} shadow-camera-far={55} />
+    <directionalLight ref={sun} position={[12, 15, 6]} intensity={2.1} color="#ffdcb8" castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0003} shadow-normalBias={0.04} shadow-radius={6} shadow-camera-left={-20} shadow-camera-right={20} shadow-camera-top={14} shadow-camera-bottom={-14} shadow-camera-near={1} shadow-camera-far={55} />
     <directionalLight ref={rim} position={[-10, 6, -8]} intensity={0.45} color="#cfe0ff" />
     <Environment resolution={64} frames={1} environmentIntensity={0.55}>
       <Lightformer form="rect" intensity={2.4} color="#fff0d0" position={[6, 8, 4]} scale={[14, 8, 1]} rotation-x={-Math.PI / 3} />
@@ -164,7 +189,7 @@ const skyMaterial = () => new ShaderMaterial({
   vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: 'varying vec3 vDir; uniform vec3 top; uniform vec3 mid; uniform vec3 low; void main(){ float h = clamp(vDir.y, 0.0, 1.0); vec3 c = mix(low, mid, smoothstep(0.0, 0.05, h)); c = mix(c, top, smoothstep(0.03, 0.2, h)); gl_FragColor = vec4(c, 1.0); }',
 })
-const skyDay = { top: new Color('#3f9fea'), mid: new Color('#86caf2'), low: new Color('#d3ecf8') }
+const skyDay = { top: new Color('#b4b6d8'), mid: new Color('#e5c7d0'), low: new Color('#fae1c4') }
 const skyNight = { top: new Color('#0d1638'), mid: new Color('#27386f'), low: new Color('#4b5a96') }
 
 function Sky() {
@@ -200,7 +225,7 @@ function Sky() {
 
 function Clouds() {
   const group = useRef<Group>(null)
-  const material = useMemo(() => new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.92, fog: false, depthWrite: false }), [])
+  const material = useMemo(() => new MeshBasicMaterial({ color: '#ffece0', transparent: true, opacity: 0.92, fog: false, depthWrite: false }), [])
   const clouds = useMemo(() => [[-26, 20, -42, 1.2], [6, 24, -48, 1.5], [30, 18, -40, 1.0], [-6, 15, -38, 0.8], [46, 26, -50, 1.3]] as const, [])
   useFrame(({ clock }, dt) => {
     material.opacity = 0.92 * (1 - nightRef.current * 0.75)
@@ -229,7 +254,7 @@ function CameraRig({ sim }: { sim: ParkSim }) {
     const share = aspect >= REF_W / 768 ? 1 : MathUtils.lerp(0.34, 1, MathUtils.smoothstep(aspect, 0.45, 1.6))
     const width = (aspect >= REF_W / 768 ? 2 * baseTan * aspect * dist : wideWidth) * share
     const tanHalf = width / (2 * aspect * dist)
-    const follow = 1 - MathUtils.smoothstep(share, 0.85, 1)
+    const follow = Math.max(0.22, 1 - MathUtils.smoothstep(share, 0.85, 1))
     const halfW = width / 2
     const maxX = Math.max(0, 14.2 - halfW)
     return { fov: (Math.atan(tanHalf) * 360) / Math.PI, follow, maxX }

@@ -4,7 +4,7 @@ import { useMemo, useRef, type ReactNode } from 'react'
 import { DoubleSide, MeshStandardMaterial, PointLight, Shape, ShapeGeometry, Vector2 } from 'three'
 import { benches, benchPosition, bridgeArc, bridgeBarrier, bridgeEnd, bridgeLanding, bridgeLength, bridgeStart, bridgeYaw, flowerBed, gardenFence, seatFor, toWorld, type Px } from './parkLayout'
 import { GrocerStall, TeaHouse } from './ParkBuildings'
-import { At, darkWood, nightRef, sand, useGlow, wood } from './parkShared'
+import { At, darkWood, lampBrightness, nightRef, sand, useGlow, wood } from './parkShared'
 import { ParkStaticBatch } from './ParkStaticBatch'
 
 export { nightRef }
@@ -12,7 +12,7 @@ export { nightRef }
 function Lamp({ px }: { px: Px }) {
   const glow = useGlow(0.9, 1.8)
   const light = useRef<PointLight>(null)
-  useFrame(() => { if (light.current) light.current.intensity = nightRef.current * 14 })
+  useFrame(() => { if (light.current) light.current.intensity = nightRef.current * 14 * lampBrightness.current })
   const iron = <meshStandardMaterial color="#4a3526" roughness={0.6} metalness={0.3} />
   return <At px={px} scale={[0.8, 0.74, 0.8]}>
     <mesh position={[0, 0.15, 0]} castShadow receiveShadow><cylinderGeometry args={[0.26, 0.32, 0.3, 14]} /><meshStandardMaterial color="#cfc9bb" roughness={0.95} /></mesh>

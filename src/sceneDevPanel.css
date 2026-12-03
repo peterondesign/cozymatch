@@ -1,0 +1,16 @@
+.scene-dev { position: absolute; z-index: 45; top: max(2.8vh,env(safe-area-inset-top)); left: 2.2vw; width: min(292px,calc(100vw - 24px)); border: 1px solid #fff0cd99; border-radius: 14px; background: #302939ed; color: #fff6df; box-shadow: 0 4px 16px #211a2933; font: 600 13px/1.35 ui-rounded,system-ui,sans-serif; }
+.scene-dev:not([open]) { width: auto; }
+.scene-dev summary { padding: 10px 14px; cursor: pointer; user-select: none; font-weight: 800; }
+.scene-dev-body { max-height: min(68dvh,620px); overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 14px; }
+.scene-dev-body p { font-size: 11px; opacity: .7; margin: 10px 0; }
+.scene-dev-actions { display: flex; gap: 8px; }
+.scene-dev button { border: 1px solid #fff0cd66; border-radius: 8px; padding: 7px 10px; background: #ffffff12; color: inherit; font: inherit; }
+.scene-dev button:hover { background: #ffffff26; }
+.scene-dev label { display: block; margin: 10px 0; }
+.scene-dev label > span { display: flex; justify-content: space-between; gap: 12px; }
+.scene-dev output { font-variant-numeric: tabular-nums; opacity: .75; }
+.scene-dev input[type="range"] { width: 100%; margin: 7px 0 0; accent-color: #e8c67d; }
+.scene-dev .scene-dev-color { display: flex; align-items: center; justify-content: space-between; }
+.scene-dev input[type="color"] { width: 44px; height: 28px; border: 1px solid #fff0cd66; border-radius: 6px; padding: 2px; background: transparent; cursor: pointer; }
+.scene-dev :focus-visible { outline: 2px solid #ffe27a; outline-offset: 3px; }
+@media(max-width:700px) { .scene-dev { left: 12px; } }

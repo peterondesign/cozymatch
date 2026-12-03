@@ -10,9 +10,13 @@ Near the rear door, **Leave shop** fades to `/park`; the cart, stock, coins, and
 
 The cart stops before the counter and opens its drawer on approach. **Leave shop** appears near the rear door. The cart is blocked by the main racks and shop boundaries.
 
-The HUD uses custom responsive SVG controls and the shop's matching compact cart controls. The render pipeline uses soft shadows, warm image-based lighting, ambient occlusion, selective bloom, and filmic tone mapping. The cart and produce are procedural so their shapes stay crisp and predictable.
+The grocer and park share `src/SceneHud.tsx`, with matching coin styling and responsive controls. The grocer retains its cart receipt and checkout; the park retains its eight-direction D-pad, contextual actions, and grocer link. The render pipeline uses soft shadows, warm image-based lighting, ambient occlusion, selective bloom, and filmic tone mapping. The cart and produce are procedural so their shapes stay crisp and predictable.
 
 The shopper wears white sleeves and a green apron, with continuous curved wrists and fingers wrapping the cart handle. Eight suspended grocery fixtures brighten at night alongside the warm lanterns. The developer day/night switch persists between scenes and selects the matching loader palette; `?night` starts a night preview.
+
+### Developer lighting controls
+
+Open the collapsed **Dev · Grocer** or **Dev · Park** panel in the upper-left corner. It is available in development or with `?dev`. Switch day/night, adjust exposure, sunlight, ambient light, reflections, lamp brightness, saturation and contrast, or choose sun, ambient and fog colors. Controls update the rendered scene live without rebuilding scenery. Adjustments persist locally, separately for each scene and time of day; **Reset day/night** restores only the active profile. The park reference overlay control is inside this panel. Form controls do not trigger movement or gameplay shortcuts.
 
 ### Matcha preparation loader
 

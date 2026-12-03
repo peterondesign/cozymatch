@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type Re
 export type Movement = { up: boolean; down: boolean; left: boolean; right: boolean }
 export const emptyMovement = (): Movement => ({ up: false, down: false, left: false, right: false })
 
-function useAnimatedNumber(value: number) {
+export function useAnimatedNumber(value: number) {
   const [display, setDisplay] = useState(value)
   const shown = useRef(value)
   useEffect(() => {
@@ -45,7 +45,7 @@ export function DPad({ movement, horizontalVerb = 'Turn', diagonals = false }: D
     directions.forEach(direction => { movement.current[direction] = false })
   }
   const button = (key: string, className: string, label: string, glyph: string, ...directions: (keyof Movement)[]) =>
-    <button key={key} className={className} aria-label={label} onPointerDown={start(...directions)} onPointerUp={end(...directions)} onPointerCancel={end(...directions)} onLostPointerCapture={end(...directions)}>{glyph}</button>
+    <button key={key} className={className} data-dir={directions.length === 1 ? ({ up: 'fwd', down: 'back', left: 'left', right: 'right' } as const)[directions[0]] : undefined} aria-label={label} onPointerDown={start(...directions)} onPointerUp={end(...directions)} onPointerCancel={end(...directions)} onLostPointerCapture={end(...directions)}>{glyph}</button>
   return <div className={`dpad${diagonals ? ' dpad-eight' : ''}`} aria-label="Movement controls">
     {(['up', 'left', 'down', 'right'] as const).map(direction =>
       button(direction, `dpad-${direction}`, `${direction === 'left' || direction === 'right' ? horizontalVerb : 'Move'} ${direction}`, arrows[direction], direction))}

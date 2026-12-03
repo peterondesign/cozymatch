@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Hud, emptyMovement } from './Hud'
+import { emptyMovement } from './Hud'
+import { SceneHud } from './SceneHud'
+import { SceneDevPanel } from './SceneDevPanel'
 import { ParkScene, type ParkControls } from './ParkScene'
 import { idleContext, type Context } from './parkSim'
 import { useGrocerStore } from './store'
@@ -17,6 +19,11 @@ export function Park() {
   const [context, setContext] = useState<Context>(idleContext)
   const [night, setNight] = useState(isNight)
   useEffect(() => { saveNight(night) }, [night])
+  useEffect(() => {
+    const sync = () => setNight(isNight())
+    window.addEventListener('cozy-theme-change', sync)
+    return () => window.removeEventListener('cozy-theme-change', sync)
+  }, [])
   const [overlay, setOverlay] = useState<(typeof overlayModes)[number]>('off')
   const [notice, setNotice] = useState<string | null>(null)
   const noticeTimer = useRef(0)
@@ -36,9 +43,10 @@ export function Park() {
 
   useEffect(() => {
     const set = (event: KeyboardEvent, value: boolean) => {
-      if (event.target instanceof HTMLInputElement || event.metaKey || event.ctrlKey || event.altKey) return
       const key = event.key.toLowerCase()
       const direction = keyMap[key]
+      if (!value && direction) { movement.current[direction] = false; return }
+      if (event.target instanceof HTMLElement && event.target.closest('input, select, textarea, button, summary, [contenteditable="true"], .scene-dev') || event.metaKey || event.ctrlKey || event.altKey) return
       if (direction) { event.preventDefault(); movement.current[direction] = value; return }
       if (!value || event.repeat) return
       if (key === 'e' || key === ' ') { event.preventDefault(); controls.current?.interact() }
@@ -61,15 +69,15 @@ export function Park() {
     </div>
     <div className="park-scene"><ParkScene movement={movement} night={night} controls={controls} onContext={setContext} onPortal={enterPortal} /></div>
     {overlay !== 'off' && <img className={`park-reference park-reference-${overlay}`} src="/assets/reference/park.webp" alt="" aria-hidden="true" />}
-    <Hud title="Cozy Park" titleIcon="🌿" coins={coins} leave={{ href: '/grocer', label: '← Grocer' }} notice={notice} movement={movement} horizontalVerb="Move" diagonals>
+    <SceneHud scene="park" coins={coins} notice={notice} movement={movement}>
+      <a className="scene-navigation" href="/grocer">← Grocer</a>
       <div className="park-actions">
         {context.canWave && <button onClick={() => controls.current?.wave()}>👋 Wave</button>}
         {context.action && <button className="park-action-main" onClick={() => controls.current?.interact()}>{context.label}</button>}
       </div>
-      {import.meta.env.DEV && <div className="dev-tools" aria-label="Developer tools">
-        <button onClick={() => setNight(n => !n)} aria-pressed={night}>{night ? '🌙 Night' : '☀️ Day'}</button>
-        <button onClick={() => setOverlay(mode => overlayModes[(overlayModes.indexOf(mode) + 1) % overlayModes.length])}>🖼 Reference: {overlay}</button>
-      </div>}
-    </Hud>
+    </SceneHud>
+    <SceneDevPanel scene="park">
+      <button onClick={() => setOverlay(mode => overlayModes[(overlayModes.indexOf(mode) + 1) % overlayModes.length])}>Reference: {overlay}</button>
+    </SceneDevPanel>
   </main>
 }

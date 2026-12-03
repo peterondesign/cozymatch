@@ -12,15 +12,16 @@ import { grocerCatalog } from '../grocerCatalog'
 import { useGrocerStore } from '../store'
 import { isNight, markSceneReady, saveNight } from '../sceneLifecycle'
 import { frameReporter, ResolutionBudget } from '../renderPerformance'
+import { useSceneLighting } from '../sceneLighting'
 import './style.css'
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)
 const app = $('#app'); const loading = $('#loading'); const coinsEl = $('#coins'); const cartButton = $<HTMLButtonElement>('#cart-button')
 const cartLabel = $('#cart-label'); const cartTotal = $('#cart-total'); const cartList = $('#cart-list'); const checkoutButton = $<HTMLButtonElement>('#checkout-button')
 const toast = $('#toast'); const confirmEl = $('#confirm'); const confirmText = $('#confirm-text'); const confirmOk = $<HTMLButtonElement>('#confirm-ok')
-const confirmCancel = $<HTMLButtonElement>('#confirm-cancel'); const leaveButton = $<HTMLButtonElement>('#leave-button'); const nightToggle = $<HTMLButtonElement>('#night-toggle')
+const confirmCancel = $<HTMLButtonElement>('#confirm-cancel'); const leaveButton = $<HTMLButtonElement>('#leave-button')
 const fade = $('#fade')
-if (!app || !loading || !coinsEl || !cartButton || !cartLabel || !cartTotal || !cartList || !checkoutButton || !toast || !confirmEl || !confirmText || !confirmOk || !confirmCancel || !leaveButton || !nightToggle || !fade) throw new Error('Grocer shell is missing')
+if (!app || !loading || !coinsEl || !cartButton || !cartLabel || !cartTotal || !cartList || !checkoutButton || !toast || !confirmEl || !confirmText || !confirmOk || !confirmCancel || !leaveButton || !fade) throw new Error('Grocer shell is missing')
 
 const params = new URLSearchParams(location.search)
 const DEV = import.meta.env.DEV || params.has('dev')
@@ -151,28 +152,27 @@ const PRESETS = {
 let night = false
 function setNight(on: boolean) {
   night = on
-  saveNight(on)
   const p = on ? PRESETS.night : PRESETS.day
+  const settings = useSceneLighting.getState().profiles.grocer[on ? 'night' : 'day']
   ;(scene.background as THREE.Color).set(p.bg)
-  ;(scene.fog as THREE.Fog).color.set(p.fog)
-  hemi.color.set(p.sky); hemi.groundColor.set(p.ground); hemi.intensity = p.hemi
-  key.color.set(p.key); key.intensity = p.keyI
-  bounce.intensity = p.bounce
-  scene.environmentIntensity = p.env
-  renderer.toneMappingExposure = p.exposure
-  for (const l of lamps) { l.intensity = p.lamp * 2; l.color.set(p.lampColor) }
-  for (const light of overheadLights) light.intensity = on ? 1.8 : 0.12
-  diffuser.emissiveIntensity = on ? 3.2 : 0.12
+  ;(scene.fog as THREE.Fog).color.set(settings.fogColor)
+  hemi.color.set(settings.ambientColor); hemi.groundColor.set(p.ground); hemi.intensity = p.hemi * settings.ambient
+  key.color.set(settings.sunColor); key.intensity = p.keyI * settings.sun
+  bounce.intensity = p.bounce * settings.ambient
+  scene.environmentIntensity = p.env * settings.environment
+  renderer.toneMappingExposure = p.exposure * settings.exposure
+  renderer.domElement.style.filter = `saturate(${settings.saturation}) contrast(${settings.contrast})`
+  for (const l of lamps) { l.intensity = p.lamp * 2 * settings.lamps; l.color.set(p.lampColor) }
+  for (const light of overheadLights) light.intensity = (on ? 1.8 : 0.12) * settings.lamps
+  diffuser.emissiveIntensity = (on ? 3.2 : 0.12) * settings.lamps
   getPaneMaterial().color.set(p.pane)
-  fm.lanternGlass.emissiveIntensity = p.lantern
+  fm.lanternGlass.emissiveIntensity = p.lantern * settings.lamps
   root.traverse(o => {
     const kind = o.userData.glowKind as string | undefined
     if (!kind) return
     const m = (o as THREE.Sprite).material as THREE.Material & { opacity: number }
-    m.opacity = (o.userData.glowBase as number) * (kind === 'window' ? p.window : p.lampGlow)
+    m.opacity = Math.min(1, (o.userData.glowBase as number) * (kind === 'window' ? p.window : p.lampGlow * settings.lamps))
   })
-  nightToggle!.textContent = on ? '☀ Day' : '☾ Night'
-  renderer.shadowMap.needsUpdate = true
   reflectionRevision++
 }
 
@@ -471,6 +471,7 @@ const basket = cart.userData.basket as THREE.Group
 
 /* ---------- state + HUD ---------- */
 let coins = useGrocerStore.getState().coins
+coinsEl.textContent = String(coins)
 const MAX_CART = 13
 interface Entry { id: ProduceId; mesh: THREE.Group; slot: number }
 const inCart: Entry[] = []
@@ -681,10 +682,11 @@ leaveButton.addEventListener('click', leaveShop)
 const keys = new Set<string>()
 const virt = { fwd: false, back: false, left: false, right: false }
 addEventListener('keydown', e => {
+  if (e.code === 'Escape' && confirming) { closeConfirm(); return }
+  if (e.target instanceof HTMLElement && e.target.closest('input, select, textarea, button, summary, [contenteditable="true"], .scene-dev') || e.metaKey || e.ctrlKey || e.altKey) return
   if (e.code === 'KeyE' && !e.repeat) { requestCheckout(); return }
   if (e.code === 'Enter' && confirming) { closeConfirm(); pay(); return }
-  if (e.code === 'Escape' && confirming) { closeConfirm(); return }
-  if (e.code === 'KeyN' && DEV && !e.repeat) { setNight(!night); return }
+  if (e.code === 'KeyN' && DEV && !e.repeat) { saveNight(!night); return }
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault()
   keys.add(e.code)
 })
@@ -697,7 +699,7 @@ for (const btn of document.querySelectorAll<HTMLElement>('[data-dir]')) {
   const dir = btn.dataset.dir as keyof typeof virt
   const set = (v: boolean) => (e: Event) => { e.preventDefault(); virt[dir] = v }
   btn.addEventListener('pointerdown', set(true))
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, set(false))
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel', 'lostpointercapture']) btn.addEventListener(ev, set(false))
 }
 
 const raycaster = new THREE.Raycaster()
@@ -947,8 +949,12 @@ root.traverse(o => { if (o.name) named.set(o.name, o) })
 root.userData.sculptRuntime = { parts: [...named.keys()], actions: ['walk', 'look', 'add-to-cart', 'return-to-shelf', 'checkout', 'leave-shop'], cart }
 
 if (DEV) (window as unknown as { __grocer: unknown }).__grocer = { me, inCart, stock, hoveredId: () => hovered?.userData.ingredientId, outlineVisible: () => !!hovered && (hovered.userData.outline as THREE.Object3D).visible, pileScale: (id: ProduceId) => (binOf(id).userData.pile as THREE.Object3D).scale.toArray(), nearCounter: () => nearCounter, coins: () => coins, wave, clerk: () => animated.clerk }
-if (DEV) { nightToggle.hidden = false; nightToggle.addEventListener('click', () => setNight(!night)) }
-setNight(isNight())
+addEventListener('cozy-theme-change', () => setNight(isNight()))
+useSceneLighting.subscribe((state, previous) => {
+  const theme = night ? 'night' : 'day'
+  if (state.profiles.grocer[theme] !== previous.profiles.grocer[theme]) setNight(night)
+})
+saveNight(isNight())
 const demo = params.get('demo')
 if (demo) demo.split(',').forEach((id, i) => window.setTimeout(() => addToCart(id as ProduceId), 700 + i * 160))
 
