@@ -60,7 +60,8 @@ export function MinigameOverlay({ step, stepNumber, totalSteps, onProgress, onCo
     let totalTime = 0
     let lastNow = start
     let lastTapAt = 0
-    let orbAngle = -Math.PI * 0.5
+    const timingTarget = Math.random() * TAU
+    let orbAngle = timingTarget + Math.PI * 0.9
     let pointerX = W * 0.25
     let pointerY = H * 0.55
     const keys = new Set<string>()
@@ -98,8 +99,8 @@ export function MinigameOverlay({ step, stepNumber, totalSteps, onProgress, onCo
         lastTapAt = now
         triggerPulse()
       } else if (kind === 'timingTap') {
-        // Target green arc centered at -PI/2 (top), half-width 0.44 rad
-        const diff = Math.abs(Math.atan2(Math.sin(orbAngle - (-Math.PI / 2)), Math.cos(orbAngle - (-Math.PI / 2))))
+        // Randomized target green arc per step
+        const diff = Math.abs(Math.atan2(Math.sin(orbAngle - timingTarget), Math.cos(orbAngle - timingTarget)))
         triggerPulse()
         if (diff <= 0.14) finish(100)
         else if (diff <= 0.42) finish(82 + (1 - diff / 0.42) * 16)
@@ -313,13 +314,13 @@ export function MinigameOverlay({ step, stepNumber, totalSteps, onProgress, onCo
         ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke()
         // Yellow flank arcs
         ctx.strokeStyle = '#f0b840'
-        ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2 - 0.78, -Math.PI / 2 + 0.78); ctx.stroke()
-        // Green sweet spot
+        ctx.beginPath(); ctx.arc(cx, cy, r, timingTarget - 0.78, timingTarget + 0.78); ctx.stroke()
+        // Green sweet spot (randomized per step)
         ctx.strokeStyle = '#6ec24b'
-        ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42); ctx.stroke()
+        ctx.beginPath(); ctx.arc(cx, cy, r, timingTarget - 0.42, timingTarget + 0.42); ctx.stroke()
         // Gold bullseye notch
         ctx.strokeStyle = '#fff59e'
-        ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2 - 0.1, -Math.PI / 2 + 0.1); ctx.stroke()
+        ctx.beginPath(); ctx.arc(cx, cy, r, timingTarget - 0.1, timingTarget + 0.1); ctx.stroke()
         // Orbiting glowing orb
         const ox = cx + Math.cos(orbAngle) * r
         const oy = cy + Math.sin(orbAngle) * r

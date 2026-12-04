@@ -10,7 +10,7 @@ import { useSceneLighting, type LightingSettings } from '../sceneLighting'
 import { useGameStore } from '../game/gameStore'
 import { playSfx } from '../sfx'
 
-/** Continuous 0 (day) -> 1 (night) factor driven smoothly by inGameMinutes (dusk 17:30-19:30, dawn 05:30-07:30). */
+/** Continuous 0 (day) -> 1 (night) factor with slow, visually obvious sunset (16:30–20:00) and sunrise (05:00–08:30). */
 function clockNightFactor(fallbackNight: boolean): number {
   const mins = useGameStore.getState().inGameMinutes
   if (typeof mins !== 'number' || !Number.isFinite(mins)) return fallbackNight ? 1 : 0
@@ -18,9 +18,9 @@ function clockNightFactor(fallbackNight: boolean): number {
     const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
     return t * t * (3 - 2 * t)
   }
-  // Dusk: 1050 (17:30) -> 1170 (19:30); Dawn: 330 (05:30) -> 450 (07:30)
-  if (mins >= 1050) return smooth(1050, 1170, mins)
-  if (mins <= 450) return 1 - smooth(330, 450, mins)
+  // Slow golden-hour sunset: 990 (16:30) -> 1200 (20:00); Sunrise: 300 (05:00) -> 510 (08:30)
+  if (mins >= 990) return smooth(990, 1200, mins)
+  if (mins <= 510) return 1 - smooth(300, 510, mins)
   return 0
 }
 import { PARK_V2_BOUNDS, PARK_V2_CAMERA } from './parkV2Config'
@@ -439,8 +439,8 @@ function ReflectiveRiver({ night }: { night: boolean }) {
             float waterDepth = smoothstep(0.06, 0.78, mask) * 2.4;
             vec3 absorption = vec3(1.15, 0.55, 0.38);
             vec3 transmittance = exp(-waterDepth * absorption);
-            vec3 shallowBed = vec3(0.56, 0.54, 0.44);
-            vec3 deepDay    = vec3(0.14, 0.27, 0.37);
+            vec3 shallowBed = vec3(0.46, 0.44, 0.36);
+            vec3 deepDay    = vec3(0.10, 0.20, 0.29);
             vec3 waterBody  = mix(deepDay, shallowBed, transmittance * 0.65);
 
             // Reflected golden-hour pastel sky + warm bank foliage reflections near shore
@@ -529,26 +529,34 @@ function Lighting({ night, settings }: { night: boolean; settings: LightingSetti
     }
   }, [scene])
 
-  const daySunCol = useMemo(() => new THREE.Color('#ffe9c4'), [])
-  const nightSunCol = useMemo(() => new THREE.Color('#7d8fd8'), [])
+  const daySunCol = useMemo(() => new THREE.Color('#ffddb0'), [])
+  const sunsetSunCol = useMemo(() => new THREE.Color('#ff9d5c'), [])
+  const nightSunCol = useMemo(() => new THREE.Color('#a4b8f0'), [])
   const dayFogCol = useMemo(() => new THREE.Color('#f6e6c8'), [])
-  const nightFogCol = useMemo(() => new THREE.Color('#2a3566'), [])
+  const sunsetFogCol = useMemo(() => new THREE.Color('#f2b696'), [])
+  const nightFogCol = useMemo(() => new THREE.Color('#3b4a7a'), [])
+  const tmpCol = useMemo(() => new THREE.Color(), [])
 
   useFrame((_, dt) => {
-    const targetNight = Math.max(night ? 1 : 0, clockNightFactor(night))
-    blendRef.current += (targetNight - blendRef.current) * Math.min(1, dt * 1.5)
+    const targetNight = clockNightFactor(night)
+    blendRef.current += (targetNight - blendRef.current) * Math.min(1, dt * 0.7)
     const n = blendRef.current
-    gl.toneMappingExposure = THREE.MathUtils.clamp(settings.exposure, 0.65, 1.45)
+    // Strong warm coral sunset peak right at n = 0.5
+    const sunsetPeak = Math.sin(n * Math.PI)
+    gl.toneMappingExposure = THREE.MathUtils.clamp(settings.exposure, 0.75, 1.45)
     if (sunRef.current) {
-      sunRef.current.intensity = (1.85 - 1.0 * n) * THREE.MathUtils.clamp(settings.sun, 0.3, 2.5)
-      sunRef.current.color.lerpColors(daySunCol, nightSunCol, n)
+      // Bright, cozy moonlit night (never pitch black!)
+      sunRef.current.intensity = (1.85 - 0.65 * n + 0.25 * sunsetPeak) * THREE.MathUtils.clamp(settings.sun, 0.3, 2.5)
+      tmpCol.lerpColors(daySunCol, nightSunCol, n).lerp(sunsetSunCol, sunsetPeak * 0.72)
+      sunRef.current.color.copy(tmpCol)
     }
     if (hemiRef.current) {
-      hemiRef.current.intensity = (1.35 - 0.55 * n) * THREE.MathUtils.clamp(settings.ambient, 0.3, 2.5)
+      hemiRef.current.intensity = (1.35 - 0.32 * n) * THREE.MathUtils.clamp(settings.ambient, 0.3, 2.5)
       hemiRef.current.color.set(settings.ambientColor)
     }
     if (scene.fog) {
-      ;(scene.fog as THREE.FogExp2).color.lerpColors(dayFogCol, nightFogCol, n)
+      tmpCol.lerpColors(dayFogCol, nightFogCol, n).lerp(sunsetFogCol, sunsetPeak * 0.65)
+      ;(scene.fog as THREE.FogExp2).color.copy(tmpCol)
     }
   })
 
@@ -669,7 +677,7 @@ export function ParkV2Scene({
       shadows
       dpr={[1, 1.5]}
       camera={{ fov: PARK_V2_CAMERA.fov, position: [...PARK_V2_CAMERA.position], near: 0.2, far: 240 }}
-      gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.02, alpha: false }}
+      gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.92, alpha: false }}
       onCreated={() => {}}
     >
       <color attach="background" args={[night ? '#1c2648' : '#e8d8e0']} />

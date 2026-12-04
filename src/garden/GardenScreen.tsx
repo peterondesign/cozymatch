@@ -223,14 +223,6 @@ export function GardenScreen() {
       </div>
     </aside>
 
-    {import.meta.env.DEV && <div className="garden-sim" aria-label="Simulation controls">
-      <span>SIM</span>
-      <button onClick={() => { useGardenStore.getState().advanceClock(HALF_HOUR_MS); refresh() }}>+30m</button>
-      <button onClick={() => { useGardenStore.getState().advanceClock(TWO_HOURS_MS); refresh() }}>+2h</button>
-      <button onClick={() => { useGardenStore.getState().missWindow(def.id); refresh() }}>Missed</button>
-      <button onClick={() => { useGardenStore.getState().reset(); setNotice(null); refresh() }}>Reset</button>
-    </div>}
-
     {adFor && <div className="garden-ad-overlay" role="dialog" aria-modal="true" aria-label="Simulated garden ad">
       <div className="garden-ad-card">
         <span className="garden-ad-badge">Simulated Garden Ad</span>

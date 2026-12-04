@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, type MutableRefObject } from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useGLTF, useTexture } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import * as THREE from 'three'
@@ -187,10 +187,10 @@ function ParkBackdrop({ night }: { night: boolean }) {
 
   return (
     <group position={[0, -0.5, -2.2]}>
-      {/* Sky backdrop dome */}
+      {/* Sky backdrop dome (warm golden-hour peach matching references/cafe.webp) */}
       <mesh position={[0, 4.5, -16]}>
         <planeGeometry args={[52, 22]} />
-        <meshBasicMaterial color={night ? '#1c2648' : '#e8d7e4'} fog={false} />
+        <meshBasicMaterial color={night ? '#1c2648' : '#edd0b8'} fog={false} />
       </mesh>
       {/* Rolling park lawn & distant hills */}
       <mesh position={[0, 0, -6]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -203,7 +203,7 @@ function ParkBackdrop({ night }: { night: boolean }) {
       </mesh>
       <mesh position={[6, -0.2, -14]} scale={[16, 4.0, 6]}>
         <sphereGeometry args={[1, 20, 12]} />
-        <meshStandardMaterial color={night ? '#202c46' : '#a8b6cf'} roughness={0.95} />
+        <meshStandardMaterial color={night ? '#202c46' : '#aabd79'} roughness={0.95} />
       </mesh>
       {/* Park dirt path winding past the counter */}
       <mesh position={[0, 0.02, -3.2]} rotation={[-Math.PI / 2, 0, 0.08]}>
@@ -256,16 +256,19 @@ function SakuraPetals() {
   )
 }
 
-/** Rigged animated Park 3D customers walking up to the counter window and reacting to steps. */
+const COUNTER_NPC_MODELS = [
+  '/assets/park-v2/npcs/npc-1-walk.glb',
+  '/assets/park-v2/npcs/npc-2-walk.glb',
+  '/assets/park-v2/npcs/npc-3-walk.glb',
+  '/assets/park-v2/npcs/npc-4-walk.glb',
+]
+
+/** Rigged animated Park 3D customers walking up to the counter window with guaranteed variance across all 4 models. */
 function Customer3D({ stateRef, customerId }: { stateRef: MutableRefObject<CafeRenderState>; customerId: string }) {
   const rootRef = useRef<THREE.Group>(null)
   const sparkleRef = useRef<THREE.Group>(null)
-  const modelUrl =
-    customerId === 'aya' || customerId === 'mio'
-      ? '/assets/park-v2/npcs/npc-3-walk.glb'
-      : customerId === 'hana'
-        ? '/assets/park-v2/npcs/npc-2-walk.glb'
-        : '/assets/park-v2/npcs/npc-1-walk.glb'
+  const hash = customerId.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
+  const modelUrl = COUNTER_NPC_MODELS[hash % COUNTER_NPC_MODELS.length]
 
   useFrame(({ clock }) => {
     const s = stateRef.current
@@ -719,16 +722,60 @@ function CafeWorld({ stateRef, night, customerId }: { stateRef: MutableRefObject
     }
   })
 
+/** Gentle click-and-drag look-around camera for the Matcha Counter. */
+function CafeCameraRig() {
+  const { camera, gl } = useThree()
+  const yaw = useRef(0)
+  const pitch = useRef(0)
+  const goalYaw = useRef(0)
+  const goalPitch = useRef(0)
+
+  useEffect(() => {
+    const el = gl.domElement
+    let dragging = false
+    let lx = 0
+    let ly = 0
+    const down = (e: PointerEvent) => { if (e.button === 0) { dragging = true; lx = e.clientX; ly = e.clientY } }
+    const move = (e: PointerEvent) => {
+      if (!dragging) return
+      const dx = e.clientX - lx
+      const dy = e.clientY - ly
+      lx = e.clientX
+      ly = e.clientY
+      goalYaw.current = THREE.MathUtils.clamp(goalYaw.current - dx * 0.003, -0.35, 0.35)
+      goalPitch.current = THREE.MathUtils.clamp(goalPitch.current + dy * 0.0025, -0.2, 0.24)
+    }
+    const up = () => { dragging = false }
+    el.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    return () => {
+      el.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+  }, [gl])
+
+  useFrame((_, dt) => {
+    yaw.current += (goalYaw.current - yaw.current) * Math.min(1, dt * 6)
+    pitch.current += (goalPitch.current - pitch.current) * Math.min(1, dt * 6)
+    camera.position.set(Math.sin(yaw.current) * 0.65, 1.38 + pitch.current * 0.45, 3.45)
+    camera.lookAt(Math.sin(yaw.current) * 2.2, 0.92 - pitch.current * 1.1, -1.2)
+  })
+  return null
+}
+
   const cafeSettings = useSceneLighting((s) => s.profiles.cafe[night ? 'night' : 'day'])
 
   return (
     <>
+      <CafeCameraRig />
       <color attach="background" args={[night ? '#1a233d' : '#c8dfb8']} />
       {/* Warm Disney/Pixar Golden-Hour Lighting driven by Dev Counter controls */}
       <hemisphereLight args={[cafeSettings.ambientColor, night ? '#2c1d12' : '#8a5d36', (night ? 0.55 : 1.05) * cafeSettings.ambient]} />
       <directionalLight
         position={[3.5, 5.5, 4.2]}
-        intensity={(night ? 0.65 : 1.55) * cafeSettings.sun}
+        intensity={(night ? 0.65 : 1.22) * cafeSettings.sun}
         color={cafeSettings.sunColor}
         castShadow
         shadow-mapSize={[1024, 1024]}
@@ -854,7 +901,7 @@ function CafeWorld({ stateRef, night, customerId }: { stateRef: MutableRefObject
 
       {/* Soft Disney-Pixar Warm Bloom */}
       <EffectComposer>
-        <Bloom mipmapBlur luminanceThreshold={1.0} intensity={night ? 0.55 : 0.32} />
+        <Bloom mipmapBlur luminanceThreshold={1.0} intensity={night ? 0.42 : 0.24} />
       </EffectComposer>
     </>
   )
@@ -871,7 +918,7 @@ export function Cafe3DScene({ stateRef, night, customerId }: { stateRef: Mutable
         shadows
         dpr={[1, 2]}
         camera={{ position: [0, 1.45, 5.45], fov: 44, near: 0.1, far: 40 }}
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.08 }}
+        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.98 }}
       >
         <CafeWorld stateRef={stateRef} night={night} customerId={customerId} />
       </Canvas>

@@ -60,16 +60,17 @@ const OBSTACLES: { x: number; z: number; rx: number; rz: number }[] = [
   { x: 9.27, z: 5.38, rx: 0.6, rz: 0.5 },     // Riverbank boulder
 ]
 
-// Approximate river polygon capsules for fast deterministic walkability checks
+// Sealed river polygon capsules — zero gaps so players can ONLY cross via the wooden bridge
 const WATER_ZONES: { x: number; z: number; rx: number; rz: number }[] = [
-  { x: 14.5, z: 0.2, rx: 4.2, rz: 1.6 },
-  { x: 9.2, z: 1.2, rx: 3.8, rz: 1.7 },
-  { x: 4.8, z: 3.2, rx: 2.4, rz: 2.1 },
-  { x: 2.4, z: 6.2, rx: 2.9, rz: 2.1 },
-  { x: -0.6, z: 8.2, rx: 3.0, rz: 1.7 },
-  { x: 4.5, z: 8.6, rx: 3.8, rz: 1.7 },
-  { x: 9.5, z: 10.6, rx: 4.0, rz: 1.8 },
-  { x: 14.2, z: 12.6, rx: 3.6, rz: 1.9 },
+  { x: 16.5, z: -0.2, rx: 4.5, rz: 2.3 },
+  { x: 12.2, z: 0.6, rx: 4.2, rz: 2.4 },
+  { x: 8.4, z: 1.5, rx: 4.0, rz: 2.4 },
+  { x: 5.0, z: 3.1, rx: 3.2, rz: 2.5 },
+  { x: 2.4, z: 6.2, rx: 3.4, rz: 2.4 },
+  { x: -0.6, z: 8.2, rx: 3.5, rz: 2.1 },
+  { x: 4.5, z: 8.6, rx: 4.2, rz: 2.1 },
+  { x: 9.5, z: 10.6, rx: 4.4, rz: 2.2 },
+  { x: 14.5, z: 12.6, rx: 4.2, rz: 2.3 },
 ]
 
 export function bridgeLocal(x: number, z: number): { along: number; across: number } {

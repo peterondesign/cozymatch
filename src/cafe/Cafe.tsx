@@ -44,8 +44,17 @@ export function Cafe() {
   const [patience, setPatience] = useState(1)
   const [outcome, setOutcome] = useState<OrderOutcome | null>(null)
   const [earnedPop, setEarnedPop] = useState<{ key: number; amount: number }>({ key: 0, amount: 0 })
+  const [stockDismissed, setStockDismissed] = useState(false)
+  const pantry = useGrocerStore(state => state.pantry)
 
   const { recipe, customer } = pickOrder(orderIndex)
+  const missingIngredients = recipe.steps
+    .map(s => s.ingredientId)
+    .filter((id): id is string => typeof id === 'string' && (pantry[id] ?? 0) <= 1)
+    .filter((id, i, arr) => arr.indexOf(id) === i)
+  const outOfStockCount = recipe.steps
+    .map(s => s.ingredientId)
+    .filter((id): id is string => typeof id === 'string' && (pantry[id] ?? 0) <= 0).length
   const currentStep = recipe.steps[stepIndex] ?? null
   const quality = averageQuality(stepScores)
   const ruinedSteps = stepScores.filter(s => s < RUINED_STEP_THRESHOLD).length
@@ -72,11 +81,16 @@ export function Cafe() {
     messyCount: 0,
   })
 
-  // Sync reactive React values into mutable ref for 60fps Canvas loop
+  // Sync day/night automatically from the global 50x in-game clock
   useEffect(() => {
-    saveNight(night)
-    renderStateRef.current.night = night
-  }, [night])
+    const sync = () => {
+      const n = isNight()
+      setNight(n)
+      renderStateRef.current.night = n
+    }
+    window.addEventListener('cozy-theme-change', sync)
+    return () => window.removeEventListener('cozy-theme-change', sync)
+  }, [])
 
   useEffect(() => {
     const s = renderStateRef.current
@@ -114,21 +128,23 @@ export function Cafe() {
     if (evaluated.kind === 'excellent') {
       rs.customerMood = 'excited'
       cafeAudio.play('excellentWin')
-      addCoins(evaluated.totalCoins)
-      useProgressionStore.getState().recordServe(evaluated.quality, evaluated.totalCoins)
+      const netCoins = outOfStockCount > 0 ? Math.max(5, Math.round(evaluated.totalCoins * 0.7)) : evaluated.totalCoins
+      addCoins(netCoins)
+      useProgressionStore.getState().recordServe(evaluated.quality, netCoins)
       const gs = useGameStore.getState()
       gs.recordEvent('serve_customer', 1)
       gs.recordEvent('excellent_order', 1)
-      gs.recordGoldEarned(evaluated.totalCoins, 'cafe_order')
-      void recordCloudGoldEarning(gs.recoveryCode, evaluated.totalCoins, 'cafe_order')
-      setEarnedPop(prev => ({ key: prev.key + 1, amount: evaluated.totalCoins }))
+      gs.recordGoldEarned(netCoins, 'cafe_order')
+      void recordCloudGoldEarning(gs.recoveryCode, netCoins, 'cafe_order')
+      setEarnedPop(prev => ({ key: prev.key + 1, amount: netCoins }))
       setStreak(s => s + 1)
       setServedCount(c => c + 1)
     } else if (evaluated.kind === 'win') {
       rs.customerMood = 'happy'
       cafeAudio.play('win')
-      addCoins(evaluated.totalCoins)
-      useProgressionStore.getState().recordServe(evaluated.quality, evaluated.totalCoins)
+      const netCoins = outOfStockCount > 0 ? Math.max(5, Math.round(evaluated.totalCoins * 0.7)) : evaluated.totalCoins
+      addCoins(netCoins)
+      useProgressionStore.getState().recordServe(evaluated.quality, netCoins)
       const gs = useGameStore.getState()
       gs.recordEvent('serve_customer', 1)
       gs.recordGoldEarned(evaluated.totalCoins, 'cafe_order')
@@ -359,11 +375,6 @@ export function Cafe() {
               <button type="button" className="cafe-icon-btn" onClick={toggleMute} aria-label={muted ? 'Unmute audio' : 'Mute audio'}>
                 {muted ? '🔇' : '🔊'}
               </button>
-              {import.meta.env.DEV && (
-                <button type="button" className="cafe-icon-btn" onClick={() => setNight(n => !n)} aria-label="Toggle day or night">
-                  {night ? '🌙' : '☀️'}
-                </button>
-              )}
               <a className="leave-button" href="/park">← Exit to Park</a>
             </>
           }
@@ -487,6 +498,20 @@ export function Cafe() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {missingIngredients.length > 0 && !stockDismissed && (
+        <div className="cafe-restock-toast" role="status">
+          <span>⚠ Restock soon: {missingIngredients.join(', ')}</span>
+          <a href="/grocer">Grocer</a>
+          <button
+            type="button"
+            aria-label="Dismiss restock warning"
+            onClick={() => setStockDismissed(true)}
+            className="cafe-restock-dismiss"
+          >
+            ×
+          </button>
         </div>
       )}
       <SceneDevPanel scene="cafe" />

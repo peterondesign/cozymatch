@@ -1,7 +1,21 @@
+import { useState } from 'react'
 import type { CafeUpgrade } from './gameData'
 
-/** Cozy isometric/painterly SVG previews matching the warm timber, sage awning, and sakura aesthetic of the 3D café. */
+/** Studio-rendered cozy PNG previews generated via FAL for every café size and decoration upgrade. */
 export function UpgradePreviewArt({ kind }: { kind: CafeUpgrade['previewKind'] }) {
+  const [fallback, setFallback] = useState(false)
+  if (!fallback) {
+    return (
+      <img
+        className="upg-art"
+        src={`/assets/upgrades/${kind}.png`}
+        alt=""
+        loading="lazy"
+        onError={() => setFallback(true)}
+        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 14, display: 'block' }}
+      />
+    )
+  }
   switch (kind) {
     case 'small-cafe':
       return (

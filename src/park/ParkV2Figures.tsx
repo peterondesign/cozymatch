@@ -12,8 +12,15 @@ const NPC_GLBS: Record<CharacterLookId, string> = {
   ren: '/assets/park-v2/npcs/npc-1-walk.glb',
   kenji: '/assets/park-v2/npcs/npc-4-walk.glb',
   hana: '/assets/park-v2/npcs/npc-3-walk.glb',
-  aya: '/assets/cafe/customer-aya.glb',
-  sora: '/assets/cafe/customer-kenji.glb',
+  aya: '/assets/park-v2/npcs/npc-2-walk.glb',
+  sora: '/assets/park-v2/npcs/npc-1-walk.glb',
+}
+
+/** Subtle warm tint per look so all 6 park visitors feel visually varied without any dark silhouettes. */
+const NPC_TINT: Partial<Record<CharacterLookId, string>> = {
+  aya: '#f8e6f0',
+  sora: '#e2f2e8',
+  hana: '#fff4dc',
 }
 
 const TARGET_NPC_HEIGHT = 1.52
@@ -44,6 +51,7 @@ export function ParkCharacter3D({ actor }: { actor: ParkActor }) {
     const root = new THREE.Group()
     const cloned = cloneSkinned(gltf.scene)
     const mats: THREE.Material[] = []
+    const tint = NPC_TINT[actor.look] ? new THREE.Color(NPC_TINT[actor.look]) : null
     let hasSkinned = false
     cloned.traverse((node) => {
       const mesh = node as THREE.SkinnedMesh
@@ -52,25 +60,17 @@ export function ParkCharacter3D({ actor }: { actor: ParkActor }) {
       mesh.castShadow = true
       mesh.receiveShadow = true
       mesh.frustumCulled = false
-      if (Array.isArray(mesh.material)) {
-        mesh.material = mesh.material.map((m) => {
-          const u = upgradeParkMaterial(m, 'cloth')
-          u.side = THREE.DoubleSide
-          u.transparent = false
-          u.alphaTest = 0
-          u.depthWrite = true
-          mats.push(u)
-          return u
-        })
-      } else {
-        const u = upgradeParkMaterial(mesh.material, 'cloth')
+      const tune = (m: THREE.Material) => {
+        const u = upgradeParkMaterial(m, 'cloth') as THREE.MeshStandardMaterial
         u.side = THREE.DoubleSide
         u.transparent = false
         u.alphaTest = 0
         u.depthWrite = true
+        if (tint) u.color.multiply(tint)
         mats.push(u)
-        mesh.material = u
+        return u
       }
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(tune) : tune(mesh.material)
     })
     if (hasSkinned) {
       // Rigged FAL NPCs are authored at 1.70m tall with feet at y = 0

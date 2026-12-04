@@ -77,3 +77,19 @@ kbd{display:inline-grid;place-items:center;background:#fff6e2;color:#68472f;bord
 @media(max-width:700px){.topbar{top:12px;left:12px;right:12px;gap:5px}.title-pill,.coin-pill{font-size:12px;gap:4px;padding-right:8px}.title-pill span,.coin-pill span{width:30px;height:30px;font-size:17px}.leave-button{font-size:11px;padding:10px 6px}.notice{top:64px;width:max-content;max-width:85%;font-size:12px}.bottom-bar{left:12px;right:12px;bottom:18px;gap:8px}.cart-area{width:43%}.cart-button{font-size:15px;padding:13px 10px}.controls{gap:0;padding:5px}.controls button{font-size:13px;padding:5px}.controls kbd{min-width:24px;height:24px}.movement-hint{display:none}.dpad{right:12px;bottom:95px}.desktop-add-icon,.desktop-add-label{display:none}.mobile-tap-icon,.mobile-add-label{display:block}.add-cart-button img{width:24px;height:24px}}
 @media(max-width:700px){.park-actions{bottom:96px;left:12px;transform:none;flex-direction:column}.park-actions button{font-size:14px;padding:9px 12px}.dev-tools{left:12px;bottom:64px}.dpad-eight{bottom:75px}}
 @media(prefers-reduced-motion:reduce){.coin-spent{animation-duration:.01ms}.leave-button-near{animation:none;box-shadow:0 0 15px #ffd25a}}
+
+:root{
+  --cozy-honey:#d7a85a;
+}
+button:focus-visible,[role=button]:focus-visible{outline:3px solid var(--cozy-honey);outline-offset:3px}
+@media(max-height:620px) and (min-width:701px){
+  .topbar{top:10px;left:14px;right:14px}
+  .title-pill,.coin-pill{font-size:14px;padding:4px 11px 4px 4px;gap:7px}
+  .title-pill span,.coin-pill span{width:34px;height:34px;font-size:19px}
+  .leave-button{padding:8px 10px;font-size:13px}
+  .park-actions{bottom:12px}
+  .park-actions button{min-height:38px;padding:7px 12px;font-size:13px}
+  .dpad{right:12px;bottom:10px;grid-template-columns:repeat(3,29px);grid-template-rows:repeat(2,29px);gap:3px}
+  .dpad button{font-size:12px}
+  .dpad-eight{grid-template-rows:repeat(3,29px);bottom:8px}
+}

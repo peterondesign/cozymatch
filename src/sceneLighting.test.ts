@@ -47,7 +47,7 @@ it('persists edits across reloads and resets only the active profile', async () 
 })
 
 it('reports a malformed saved profile and preserves other valid edits', async () => {
-  localStorage.setItem('cozymatch-scene-lighting', JSON.stringify({
+  localStorage.setItem('cozymatch-scene-lighting-v2', JSON.stringify({
     state: { profiles: { park: { day: { exposure: 'invalid' }, night: { lamps: 1.8 } } } }, version: 0,
   }))
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})

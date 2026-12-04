@@ -9,9 +9,12 @@ import { GARDEN_PLANTS, stageIndex, type GardenPlantId } from './gardenCatalog'
 import { getPlantStatus, type PlantProgress } from './gardenLogic'
 
 const BED_X: Record<GardenPlantId, number> = {
-  strawberry: -4.4,
-  matcha: 0,
-  honey: 4.4,
+  strawberry: -9.5,
+  matcha: -5.7,
+  honey: -1.9,
+  blueberry: 1.9,
+  peach: 5.7,
+  tea: 9.5,
 }
 
 export type GardenFxEvent = {
@@ -62,17 +65,49 @@ function makeSignTexture(text: string, tone: 'good' | 'bad' | 'neutral') {
   return tex
 }
 
-/** Smoothly pans camera horizontally across the 3 adjacent garden beds. */
+/** Smoothly pans camera horizontally across all 6 garden beds AND supports click-and-drag look around. */
 function GardenCamera({ selectedId }: { selectedId: GardenPlantId }) {
-  const { camera } = useThree()
+  const { camera, gl } = useThree()
   const focusX = useRef(BED_X[selectedId])
+  const lookYaw = useRef(0)
+  const lookPitch = useRef(0)
+  const goalYaw = useRef(0)
+  const goalPitch = useRef(0)
+
+  useEffect(() => {
+    const el = gl.domElement
+    let dragging = false
+    let lx = 0
+    let ly = 0
+    const down = (e: PointerEvent) => { if (e.button === 0) { dragging = true; lx = e.clientX; ly = e.clientY } }
+    const move = (e: PointerEvent) => {
+      if (!dragging) return
+      const dx = e.clientX - lx
+      const dy = e.clientY - ly
+      lx = e.clientX
+      ly = e.clientY
+      goalYaw.current = THREE.MathUtils.clamp(goalYaw.current - dx * 0.004, -0.75, 0.75)
+      goalPitch.current = THREE.MathUtils.clamp(goalPitch.current + dy * 0.003, -0.35, 0.45)
+    }
+    const up = () => { dragging = false }
+    el.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    return () => {
+      el.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+  }, [gl])
 
   useFrame((_, dt) => {
     const targetX = BED_X[selectedId]
     focusX.current += (targetX - focusX.current) * Math.min(1, dt * 5.5)
-    // Shift camera slightly right so the right-side HUD panel never overlaps the hero plant
-    camera.position.set(focusX.current + 0.55, 2.55, 5.25)
-    camera.lookAt(focusX.current + 0.45, 0.85, 0)
+    lookYaw.current += (goalYaw.current - lookYaw.current) * Math.min(1, dt * 7)
+    lookPitch.current += (goalPitch.current - lookPitch.current) * Math.min(1, dt * 7)
+    const cx = focusX.current + 0.55
+    camera.position.set(cx + Math.sin(lookYaw.current) * 1.4, 2.4 + lookPitch.current * 1.2, 4.85)
+    camera.lookAt(focusX.current + 0.45 + Math.sin(lookYaw.current) * 3.2, 0.82 - lookPitch.current * 1.1, 0)
   })
   return null
 }
@@ -99,7 +134,7 @@ function GardenBackdrop({ night }: { night: boolean }) {
       </mesh>
       <mesh position={[10, -0.3, -17]} scale={[22, 5.2, 7]}>
         <sphereGeometry args={[1, 20, 12]} />
-        <meshStandardMaterial color={night ? '#1f2b46' : '#a8b7d0'} roughness={0.95} />
+        <meshStandardMaterial color={night ? '#1f2b46' : '#b0b989'} roughness={0.95} />
       </mesh>
 
       {/* Wooden garden fence behind all 3 raised beds */}
@@ -186,7 +221,7 @@ function StrawberryPlant3D({ stage, sway }: { stage: number; sway: number }) {
     })
     return c
   }, [scene])
-  const scale = 0.42 + stage * 0.16
+  const scale = 0.52 + stage * 0.16
   return (
     <group scale={scale} rotation={[0, 0, sway]}>
       <primitive object={model} />
@@ -215,7 +250,7 @@ function MatchaPlant3D({ stage, sway }: { stage: number; sway: number }) {
     })
     return c
   }, [scene])
-  const scale = 0.42 + stage * 0.16
+  const scale = 0.52 + stage * 0.16
   return (
     <group scale={scale} rotation={[0, 0, sway]}>
       <primitive object={model} />
@@ -263,6 +298,30 @@ function HoneyHive3D({ stage }: { stage: number }) {
       </group>
     </group>
   )
+}
+
+/** Reusable normalized GLB plant prop for grocer-sourced ingredients (blueberries, peaches, tea leaves). */
+function GrocerPlantGlb({ url, stage, targetHeight = 1.15 }: { url: string; stage: number; targetHeight?: number }) {
+  const { scene } = useGLTF(url)
+  const model = useMemo(() => {
+    const c = scene.clone(true)
+    const box = new THREE.Box3().setFromObject(c)
+    const sz = new THREE.Vector3()
+    const ctr = new THREE.Vector3()
+    box.getSize(sz)
+    box.getCenter(ctr)
+    const s = sz.y > 0.001 ? targetHeight / sz.y : 1
+    c.scale.setScalar(s)
+    c.position.set(-ctr.x * s, -box.min.y * s, -ctr.z * s)
+    c.traverse((n) => {
+      if ((n as THREE.Mesh).isMesh) {
+        n.castShadow = true
+        n.receiveShadow = true
+      }
+    })
+    return c
+  }, [scene, targetHeight])
+  return <primitive object={model} scale={0.48 + stage * 0.14} />
 }
 
 /** One raised cedar bed + soil + 5-stage plant/hive + 3D picket sign + action FX. */
@@ -316,12 +375,12 @@ function GardenBed3D({
       {/* Raised cedar bed frame */}
       <mesh position={[0, 0.28, 0]} castShadow receiveShadow>
         <boxGeometry args={[2.55, 0.56, 1.95]} />
-        <meshStandardMaterial color="#b87e48" roughness={0.62} />
+        <meshStandardMaterial color="#a16b43" roughness={0.68} />
       </mesh>
       {/* Top chamfered rim planks */}
       <mesh position={[0, 0.58, 0]} castShadow receiveShadow>
         <boxGeometry args={[2.72, 0.1, 2.12]} />
-        <meshStandardMaterial color="#c98e55" roughness={0.58} />
+        <meshStandardMaterial color="#bd8958" roughness={0.62} />
       </mesh>
       {/* Soil mound (darker & richer when freshly watered) */}
       <mesh position={[0, 0.59, 0]} receiveShadow>
@@ -337,12 +396,15 @@ function GardenBed3D({
           </mesh>
         ))}
 
-      {/* Hero 5-stage plant / beehive */}
+      {/* Hero 5-stage plant / beehive using real 3D GLB assets */}
       <group ref={plantRef} position={[0, 0.64, 0]}>
         <Suspense fallback={null}>
           {id === 'strawberry' && <StrawberryPlant3D stage={stage} sway={0} />}
           {id === 'matcha' && <MatchaPlant3D stage={stage} sway={0} />}
           {id === 'honey' && <HoneyHive3D stage={stage} />}
+          {id === 'blueberry' && <GrocerPlantGlb url="/assets/grocer/blueberries.glb" stage={stage} targetHeight={1.05} />}
+          {id === 'peach' && <GrocerPlantGlb url="/assets/grocer/peach.glb" stage={stage} targetHeight={1.1} />}
+          {id === 'tea' && <GrocerPlantGlb url="/assets/grocer/tea-leaves.glb" stage={stage} targetHeight={1.1} />}
         </Suspense>
       </group>
 
@@ -385,21 +447,22 @@ export function Garden3DScene({
     <Canvas
       shadows
       dpr={[1, 1.5]}
-      camera={{ fov: 38, position: [BED_X[selectedId] + 0.55, 2.55, 5.25], near: 0.2, far: 140 }}
+      camera={{ fov: 38, position: [BED_X[selectedId] + 0.55, 2.4, 4.85], near: 0.2, far: 140 }}
       gl={{ antialias: true, toneMapping: THREE.NoToneMapping, toneMappingExposure: settings.exposure }}
     >
-      <color attach="background" args={[night ? '#1d2747' : '#e8d8e0']} />
-      <fogExp2 attach="fog" args={[night ? '#222d52' : '#ecd9cf', 0.018]} />
+      <color attach="background" args={[night ? '#2e3c68' : '#f2dfc8']} />
+      <fogExp2 attach="fog" args={[night ? '#364675' : '#f1dfd0', 0.015]} />
       <GardenCamera selectedId={selectedId} />
-      <hemisphereLight args={[settings.ambientColor, '#8c9252', (night ? 0.65 : 1.25) * settings.ambient]} />
+      <hemisphereLight args={[night ? '#b8ccf5' : settings.ambientColor, night ? '#525f45' : '#8c9252', (night ? 1.25 : 1.35) * settings.ambient]} />
       <directionalLight
         position={[10, 14, 9]}
-        intensity={(night ? 0.7 : 1.85) * settings.sun}
-        color={settings.sunColor}
+        intensity={(night ? 1.35 : 1.85) * settings.sun}
+        color={night ? '#d8e4ff' : settings.sunColor}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0004}
       />
+      {night && <pointLight position={[BED_X[selectedId], 2.6, 2.2]} color="#ffe2a8" intensity={3.8} distance={10} decay={2} />}
       <Suspense fallback={null}>
         <GardenBackdrop night={night} />
       </Suspense>
@@ -407,9 +470,9 @@ export function Garden3DScene({
         <GardenBed3D key={def.id} id={def.id} plant={plants[def.id]} now={now} fx={fx} />
       ))}
       <EffectComposer multisampling={0}>
-        <Bloom mipmapBlur luminanceThreshold={1.05} intensity={night ? 0.45 : 0.22} />
+        <Bloom mipmapBlur luminanceThreshold={1.05} intensity={night ? 0.4 : 0.2} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
-        <Vignette eskil={false} offset={0.28} darkness={0.28} />
+        <Vignette eskil={false} offset={0.3} darkness={0.2} />
       </EffectComposer>
     </Canvas>
   )

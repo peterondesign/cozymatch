@@ -1327,3 +1327,9 @@
   .cozy-modal-backdrop { padding: 10px; }
   .cozy-menu-body { padding: 14px 14px 18px; }
 }
+
+@media (max-height: 620px) and (min-width: 761px) {
+  .cozy-hud-cluster { flex-wrap: nowrap; gap: 4px; }
+  .cozy-hud-pill { height: 34px; padding: 0 8px; font-size: 12px; gap: 4px; border-radius: 11px; }
+  .cozy-coin-dot { width: 16px; height: 16px; }
+}

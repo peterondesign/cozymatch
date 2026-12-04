@@ -1,4 +1,4 @@
-export type GardenPlantId = 'strawberry' | 'matcha' | 'honey'
+export type GardenPlantId = 'strawberry' | 'matcha' | 'honey' | 'blueberry' | 'peach' | 'tea'
 
 export type MaintenanceAction = {
   id: string
@@ -49,6 +49,33 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     maintenance: [
       { id: 'inspect', verb: 'Inspect hive', done: 'Inspected hive' },
       { id: 'maintain', verb: 'Maintain hive', done: 'Maintained hive' },
+    ],
+  },
+  {
+    id: 'blueberry', name: 'Blueberries', icon: '🫐', pantryId: 'blueberry', rewardName: 'blueberries', harvestYield: 5,
+    needs: 'Your blueberry bush needs watering', missed: 'watering',
+    maintenance: [
+      { id: 'water', verb: 'Water', done: 'Watered' },
+      { id: 'fertilise', verb: 'Fertilise', done: 'Fertilised' },
+      { id: 'weeds', verb: 'Remove weeds', done: 'Removed weeds' },
+    ],
+  },
+  {
+    id: 'peach', name: 'Peaches', icon: '🍑', pantryId: 'peach', rewardName: 'peaches', harvestYield: 5,
+    needs: 'Your peach sapling needs watering', missed: 'watering',
+    maintenance: [
+      { id: 'water', verb: 'Water', done: 'Watered' },
+      { id: 'prune', verb: 'Prune', done: 'Pruned' },
+      { id: 'fertilise', verb: 'Fertilise', done: 'Fertilised' },
+    ],
+  },
+  {
+    id: 'tea', name: 'Tea Leaves', icon: '🌿', pantryId: 'tea', rewardName: 'green tea leaves', harvestYield: 5,
+    needs: 'Your tea leaves need misting', missed: 'misting',
+    maintenance: [
+      { id: 'water', verb: 'Water', done: 'Watered' },
+      { id: 'prune', verb: 'Prune', done: 'Pruned' },
+      { id: 'fertilise', verb: 'Fertilise', done: 'Fertilised' },
     ],
   },
 ]

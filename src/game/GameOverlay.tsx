@@ -68,15 +68,15 @@ export function GameOverlay() {
     }
   }, [])
 
-  // In-game clock moves 40x faster than real time (40 game minutes per real minute = 40/60 game min per sec)
-  // and smoothly drives the global day/night transition around dusk (18:30) and dawn (06:30).
+  // In-game clock moves 50x faster than real time (25% faster than 40x)
+  // and smoothly drives the global day/night transition around sunset (19:00) and sunrise (06:30).
   useEffect(() => {
     if (!onboarded || menuOpen) return
     const id = window.setInterval(() => {
       if (document.hidden) return
-      tickClock(40 / 60)
+      tickClock(50 / 60)
       const mins = useGameStore.getState().inGameMinutes
-      const shouldBeNight = mins >= 18 * 60 + 30 || mins < 6 * 60 + 30
+      const shouldBeNight = mins >= 19 * 60 || mins < 6 * 60 + 30
       if (shouldBeNight !== isNight()) saveNight(shouldBeNight)
     }, 1000)
     return () => window.clearInterval(id)

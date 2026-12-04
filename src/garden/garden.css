@@ -72,21 +72,71 @@
   .garden-stage{left:calc(50% - 140px);width:min(40vw,420px)}
 }
 @media(max-width:700px){
-  .garden-tabs{top:78px;gap:6px;max-width:94vw}
-  .garden-tab{padding:7px 10px;font-size:12px}
-  .garden-stage{left:50%;top:27%;width:min(72vw,340px);height:min(18vh,160px)}
-  .garden-arrow{top:24%;width:38px;height:38px;font-size:22px}
+  .garden-tabs{top:68px;left:10px;right:10px;transform:none;max-width:none;overflow-x:auto;justify-content:flex-start;gap:6px;padding:2px 4px;scrollbar-width:none}
+  .garden-tabs::-webkit-scrollbar{display:none}
+  .garden-tab{padding:6px 10px;font-size:12px;white-space:nowrap;flex-shrink:0}
+  .garden-arrow{top:42%;width:34px;height:34px;font-size:20px}
   .garden-arrow-left{left:8px}
   .garden-arrow-right{right:8px}
-  .garden-panel{left:12px;right:12px;top:47vh;bottom:auto;width:auto;max-height:calc(100vh - 47vh - 200px);padding:12px}
-  .garden-panel-icon,.garden-inventory{display:none}
-  .garden-actions{left:12px;right:12px;bottom:12px;flex-wrap:wrap;justify-content:center;gap:8px}
-  .garden-primary{flex-basis:100%;order:-1}
-  .garden-ad{padding:8px 12px}
-  .garden-ad small{display:none}
-  .garden-chip{display:none}
-  .garden-primary-button{font-size:20px;padding:12px}
+  /* Compact bottom strip so the 3D plant in the middle of the viewport stays 100% unobstructed */
+  .garden-panel{left:10px;right:10px;top:auto;bottom:108px;width:auto;max-height:112px;padding:10px 14px;border-radius:16px}
+  .garden-panel-head{padding-bottom:4px;border-bottom:0}
+  .garden-panel-head h2{font-size:16px}
+  .garden-percent{font-size:18px}
+  .garden-row{margin-top:4px}
+  .garden-panel-icon,.garden-inventory,.garden-history,.garden-next{display:none}
+  .garden-actions{left:10px;right:10px;bottom:10px;flex-wrap:nowrap;justify-content:space-between;gap:8px}
+  .garden-primary{flex:1 1 auto;order:0}
+  .garden-ad{padding:8px 10px;border-radius:14px}
+  .garden-ad small,.garden-chip,.garden-support{display:none}
+  .garden-primary-button{font-size:16px;padding:11px 12px;border-radius:14px}
   .garden-sim{display:none}
-  .garden-sign{font-size:13px;white-space:normal;width:max-content;max-width:90%}
 }
 @media(prefers-reduced-motion:reduce){.garden-progress span{transition:none}}
+
+@media(min-width:701px) and (max-height:620px){
+  .garden-tabs{
+    top:60px;
+    gap:6px;
+    max-width:calc(100% - 28px);
+  }
+  .garden-tab{padding:6px 11px;font-size:13px}
+  .garden-arrow{top:50%;width:36px;height:36px;font-size:21px}
+  .garden-arrow-left{left:10px}
+  .garden-arrow-right{right:300px}
+  .garden-stage{
+    left:calc((100% - 320px)/2);
+    top:50%;
+    width:min(42vw,380px);
+    height:min(48vh,300px);
+  }
+  .garden-panel{
+    top:104px;
+    right:14px;
+    bottom:78px;
+    width:min(280px,calc(100vw - 440px));
+    padding:12px;
+    border-radius:18px;
+  }
+  .garden-panel-head{gap:8px;padding-bottom:8px}
+  .garden-panel-head h2{font-size:18px}
+  .garden-panel-icon{width:34px;height:34px;font-size:19px}
+  .garden-row{margin-top:8px;font-size:13px}
+  .garden-row h3{font-size:14px}
+  .garden-percent{font-size:22px}
+  .garden-progress{height:10px}
+  .garden-muted,.garden-next,.garden-history li{font-size:12px}
+  .garden-actions{
+    left:18px;
+    right:312px;
+    bottom:10px;
+    gap:8px;
+  }
+  .garden-ad{gap:7px;padding:7px 10px;border-radius:14px}
+  .garden-ad small{font-size:11px}
+  .garden-ad-icon{width:28px;height:28px}
+  .garden-primary{flex-basis:240px;gap:4px}
+  .garden-primary-button{padding:9px 12px;border-radius:14px;font-size:17px}
+  .garden-support{font-size:11px}
+  .garden-chip{padding:5px 9px;font-size:12px}
+}
