@@ -32,20 +32,22 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const WEEK_MS = 7 * DAY_MS
 
 type MenuNavItem = {
-  id: MenuScreen | 'contact'
+  id: MenuScreen | 'contact' | 'resume'
   title: string
   subtitle: string
   icon: string
+  group: 'primary' | 'utility'
 }
 
 const MAIN_NAV: MenuNavItem[] = [
-  { id: 'levels', title: 'Resume game', subtitle: 'Continue your café journey', icon: '🍵' },
-  { id: 'inventory', title: 'Inventory', subtitle: 'Manage your ingredients', icon: '🧺' },
-  { id: 'upgrades', title: 'Café upgrades', subtitle: 'Make your café your own', icon: '🏡' },
-  { id: 'leaderboard', title: 'Leaderboard', subtitle: 'See how other players are doing', icon: '🏆' },
-  { id: 'settings', title: 'Settings', subtitle: 'Personalise your experience', icon: '⚙️' },
-  { id: 'account', title: 'Account', subtitle: 'Manage and sync your progress', icon: '☁️' },
-  { id: 'contact', title: 'Contact us', subtitle: 'Get help or share feedback', icon: '💌' },
+  { id: 'resume', title: 'Resume', subtitle: 'Continue your café journey', icon: '▶', group: 'primary' },
+  { id: 'upgrades', title: 'Café upgrades', subtitle: 'Make your café your own', icon: '🍵', group: 'primary' },
+  { id: 'levels', title: 'Level journey', subtitle: 'Choose your next chapter', icon: '📖', group: 'primary' },
+  { id: 'settings', title: 'Settings', subtitle: 'Personalise your experience', icon: '⚙', group: 'primary' },
+  { id: 'inventory', title: 'Inventory', subtitle: 'Manage your ingredients', icon: '🧺', group: 'utility' },
+  { id: 'leaderboard', title: 'Leaderboard', subtitle: 'See how other players are doing', icon: '🏆', group: 'utility' },
+  { id: 'account', title: 'Account', subtitle: 'Manage and sync your progress', icon: '☁', group: 'utility' },
+  { id: 'contact', title: 'Contact us', subtitle: 'Get help or share feedback', icon: '✉', group: 'utility' },
 ]
 
 export function PauseMenu() {
@@ -183,6 +185,10 @@ export function PauseMenu() {
 
   const handleNavClick = (item: MenuNavItem) => {
     playSfx('menuSelect')
+    if (item.id === 'resume') {
+      handleClose()
+      return
+    }
     if (item.id === 'contact') {
       window.open(CONTACT_US_URL, '_blank', 'noopener,noreferrer')
       return
@@ -290,13 +296,13 @@ export function PauseMenu() {
 
   return (
     <div
-      className="cozy-modal-backdrop cozy-menu-backdrop"
+      className={`cozy-modal-backdrop cozy-menu-backdrop screen-${screen}`}
       role="dialog"
       aria-modal="true"
       aria-label="Cozy Matcha Café Menu"
       onClick={(e) => { if (e.target === e.currentTarget) handleClose() }}
     >
-      <div className={`cozy-menu-shell${screen === 'main' ? ' is-main' : ' is-sub'}`}>
+      <div className={`cozy-menu-shell screen-${screen}${screen === 'main' ? ' is-main' : ' is-sub'}`}>
         {/* Top bar */}
         <header className="cozy-menu-header">
           {screen !== 'main' ? (
@@ -309,12 +315,9 @@ export function PauseMenu() {
               ← Menu
             </button>
           ) : (
-            <div className="cozy-player-badge">
-              <img src={avatarSrc(avatarId)} alt={playerName} />
-              <div>
-                <strong>{playerName}</strong>
-                <span>Level {currentLevel} · ✦ {coins.toLocaleString()}</span>
-              </div>
+            <div className="cozy-menu-main-label">
+              <span aria-hidden="true">🍵</span>
+              <strong>Main Menu</strong>
             </div>
           )}
 
@@ -333,29 +336,53 @@ export function PauseMenu() {
         {screen === 'main' && (
           <div className="cozy-menu-body">
             <div className="cozy-menu-title">
-              <h1>Matcha Café</h1>
+              <span className="cozy-menu-mark" aria-hidden="true">🍃</span>
+              <h1><span>Cozy</span><span>Matcha</span><span>Café</span></h1>
               <p>Take a little break.</p>
             </div>
 
             <nav className="cozy-main-nav" aria-label="Main menu navigation">
-              {MAIN_NAV.map(item => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`cozy-nav-card${item.id === 'levels' ? ' is-featured' : ''}`}
-                  onMouseEnter={() => playSfx('menuHover')}
-                  onClick={() => handleNavClick(item)}
-                >
-                  <span className="cozy-nav-ico" aria-hidden="true">{item.icon}</span>
-                  <span className="cozy-nav-text">
-                    <strong>{item.title}</strong>
-                    <small>{item.subtitle}</small>
-                  </span>
-                  <span className="cozy-nav-arrow" aria-hidden="true">
-                    {item.id === 'contact' ? '↗' : '›'}
-                  </span>
-                </button>
-              ))}
+              <div className="cozy-primary-nav">
+                {MAIN_NAV.filter(item => item.group === 'primary').map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`cozy-nav-card is-${item.group}${item.id === 'resume' ? ' is-featured' : ''}`}
+                    onMouseEnter={() => playSfx('menuHover')}
+                    onClick={() => handleNavClick(item)}
+                  >
+                    <span className="cozy-nav-ico" aria-hidden="true">{item.icon}</span>
+                    <span className="cozy-nav-text">
+                      <strong>{item.title}</strong>
+                      <small>{item.subtitle}</small>
+                    </span>
+                    <span className="cozy-nav-arrow" aria-hidden="true">
+                      {item.id === 'contact' ? '↗' : item.id === 'resume' ? '' : '›'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="cozy-utility-nav">
+                {MAIN_NAV.filter(item => item.group === 'utility').map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-label={item.title}
+                    className={`cozy-nav-card is-${item.group}`}
+                    onMouseEnter={() => playSfx('menuHover')}
+                    onClick={() => handleNavClick(item)}
+                  >
+                    <span className="cozy-nav-ico" aria-hidden="true">{item.icon}</span>
+                    <span className="cozy-nav-text">
+                      <strong>{item.title}</strong>
+                      <small>{item.subtitle}</small>
+                    </span>
+                    <span className="cozy-nav-arrow" aria-hidden="true">
+                      {item.id === 'contact' ? '↗' : '›'}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </nav>
           </div>
         )}

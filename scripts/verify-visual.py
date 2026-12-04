@@ -6,6 +6,7 @@ Captures live Playwright screenshots of /park and /cafe, checks invariants
 and scores similarity against Park_v2.webp and Counter_v2.webp.
 """
 import os
+import re
 import sys
 import numpy as np
 from PIL import Image
@@ -18,6 +19,7 @@ REFS = {
     "park": "/Users/peteriyitor/Downloads/Cozy Matcha Cafe/Park_v2.webp",
     "cafe": "/Users/peteriyitor/Downloads/Cozy Matcha Cafe/Counter_v2.webp",
 }
+MENU_BOARD = "/Users/peteriyitor/Downloads/Cozy Matcha Cafe/visual language/visual language 3.webp"
 
 def similarity_score(live_path: str, ref_path: str) -> float:
     if not os.path.exists(ref_path):
@@ -32,6 +34,28 @@ def main():
     failed = False
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--use-gl=angle", "--use-angle=metal"])
+        menu_page = browser.new_page(viewport={"width": 1024, "height": 768})
+        menu_errors = []
+        menu_page.add_init_script("localStorage.setItem('cozymatch-game', JSON.stringify({state:{onboarded:true,inGameMinutes:630},version:0}));")
+        menu_page.on("console", lambda m: menu_errors.append(m.text) if m.type == "error" else None)
+        menu_page.on("pageerror", lambda e: menu_errors.append(str(e)))
+        menu_page.goto(base + "/park?noloader", wait_until="load")
+        menu_page.wait_for_timeout(1800)
+        menu_page.get_by_role("button", name=re.compile("Open pause menu")).click()
+        menu_page.wait_for_timeout(300)
+        menu_shot = os.path.join(OUT_DIR, "menu.png")
+        menu_page.screenshot(path=menu_shot)
+        menu_ref = None
+        if os.path.exists(MENU_BOARD):
+            menu_ref = os.path.join(OUT_DIR, "menu-reference.webp")
+            Image.open(MENU_BOARD).crop((768, 0, 1536, 576)).save(menu_ref)
+        menu_sim = similarity_score(menu_shot, menu_ref) if menu_ref else -1.0
+        print(f"[MENU] similarity={menu_sim:.1f}% | console_errors={len(menu_errors)}")
+        if menu_errors:
+            print("  ERRORS:", menu_errors)
+            failed = True
+        menu_page.close()
+
         for route, name in [("/park?noloader", "park"), ("/cafe?noloader", "cafe"), ("/garden?noloader", "garden")]:
             errors = []
             page = browser.new_page(viewport={"width": 1280, "height": 720})
