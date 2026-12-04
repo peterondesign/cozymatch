@@ -12,6 +12,8 @@ const NPC_GLBS: Record<CharacterLookId, string> = {
   ren: '/assets/park-v2/npcs/npc-1-walk.glb',
   kenji: '/assets/park-v2/npcs/npc-4-walk.glb',
   hana: '/assets/park-v2/npcs/npc-3-walk.glb',
+  aya: '/assets/cafe/customer-aya.glb',
+  sora: '/assets/cafe/customer-kenji.glb',
 }
 
 Object.values(NPC_GLBS).forEach((url) => useGLTF.preload(url))
@@ -111,55 +113,46 @@ export function ParkCharacter3D({ actor }: { actor: ParkActor }) {
 
   const rootRef = useRef<THREE.Group>(null)
   const rightArmRef = useMemo(() => model.getObjectByName('RightArm') ?? model.getObjectByName('upper_arm.R') ?? null, [model])
-  const leftUpLeg = useMemo(() => model.getObjectByName('LeftUpLeg') ?? null, [model])
-  const rightUpLeg = useMemo(() => model.getObjectByName('RightUpLeg') ?? null, [model])
-  const leftLeg = useMemo(() => model.getObjectByName('LeftLeg') ?? null, [model])
-  const rightLeg = useMemo(() => model.getObjectByName('RightLeg') ?? null, [model])
+  const rightArmRest = useMemo(() => (rightArmRef ? rightArmRef.rotation.clone() : null), [rightArmRef, mixer])
 
   useFrame(({ clock }, dt) => {
     const g = rootRef.current
     if (!g) return
-    g.visible = actor.visible !== false
+    const op = actor.opacity ?? (actor.visible === false ? 0 : 1)
+    g.visible = op > 0.02
     if (!g.visible) return
+    for (const m of owned) {
+      const mat = m as THREE.MeshStandardMaterial
+      const fading = op < 0.99
+      if (mat.transparent !== fading) {
+        mat.transparent = fading
+        mat.needsUpdate = true
+      }
+      mat.opacity = op
+    }
     const t = clock.getElapsedTime()
     // Calm, unhurried stroll bob + lively stride swing for static Tripo3D NPCs
     const bob = actor.walk > 0.05 ? Math.abs(Math.sin(actor.phase * 1.15)) * 0.045 * actor.walk : Math.sin(t * 1.4) * 0.005
-    // Keep feet resting on ground while sitting squarely on the bench seat (in front of backrest)
-    const sitDrop = actor.sit * 0.16
+    // Settle cleanly on the bench seat without contorting Mixamo leg bones
+    const sitDrop = actor.sit * 0.22
     g.position.set(actor.x, actor.y + bob - sitDrop, actor.z)
     g.rotation.y = actor.yaw
 
     const stepDt = actor.walk > 0.05 ? Math.min(dt, 0.1) * (0.42 + actor.walk * 0.35) : 0
     mixer.update(stepDt)
 
-    // Procedural walk cycle (arm/shoulder sway + forward lean) & wave for unrigged Tripo3D NPCs
-    if (!rightArmRef) {
-      const stride = Math.sin(actor.phase * 1.15) * actor.walk
-      model.rotation.z = stride * 0.085
-      model.rotation.x = actor.walk * 0.06
-      model.rotation.y = stride * 0.12
+    // Assign (never accumulate) relative to rest pose so waving never spins the arm
+    if (rightArmRef && rightArmRest) {
       if (actor.wave > 0.05) {
         const w = actor.wave * actor.wave * (3 - 2 * actor.wave)
-        model.rotation.z += Math.sin(t * 6.5) * 0.18 * w
-        model.position.y = Math.abs(Math.sin(t * 6.5)) * 0.06 * w
-      } else {
-        model.position.y = 0
+        rightArmRef.rotation.set(
+          rightArmRest.x - 1.35 * w,
+          rightArmRest.y,
+          rightArmRest.z + Math.sin(t * 6.0) * 0.22 * w,
+        )
+      } else if (actor.walk <= 0.05) {
+        rightArmRef.rotation.copy(rightArmRest)
       }
-    }
-
-    if (actor.sit > 0.05) {
-      const s = actor.sit * actor.sit * (3 - 2 * actor.sit)
-      if (leftUpLeg) leftUpLeg.rotation.x = 1.18 * s
-      if (rightUpLeg) rightUpLeg.rotation.x = 1.18 * s
-      if (leftLeg) leftLeg.rotation.x = -1.18 * s
-      if (rightLeg) rightLeg.rotation.x = -1.18 * s
-    }
-
-    // Calm, gentle wave back when the player waves nearby
-    if (rightArmRef && actor.wave > 0.05) {
-      const w = actor.wave * actor.wave * (3 - 2 * actor.wave)
-      rightArmRef.rotation.x -= 1.25 * w
-      rightArmRef.rotation.z += Math.sin(t * 5.5) * 0.16 * w
     }
   })
 

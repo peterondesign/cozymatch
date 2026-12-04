@@ -1,6 +1,6 @@
 import type { Movement } from '../Hud'
 
-export type CharacterLookId = 'player' | 'mina' | 'ren' | 'kenji' | 'hana'
+export type CharacterLookId = 'player' | 'mina' | 'ren' | 'kenji' | 'hana' | 'aya' | 'sora'
 
 export type ParkActor = {
   id: string
@@ -14,6 +14,7 @@ export type ParkActor = {
   wave: number
   phase: number
   visible?: boolean
+  opacity?: number
 }
 
 export type PortalId = 'grocer' | 'tea' | 'garden'
@@ -36,7 +37,7 @@ export const BENCH_SPOTS = [
 export const PORTAL_SPOTS: { id: PortalId; x: number; z: number; radius: number; label: string }[] = [
   { id: 'grocer', x: -11.4, z: -10.8, radius: 2.8, label: '🛒 Enter Grocer' },
   { id: 'tea', x: 13.4, z: -6.8, radius: 2.6, label: '🍵 Enter Matcha Café' },
-  { id: 'garden', x: -10.86, z: 3.0, radius: 2.9, label: '🌱 Inspect Garden' },
+  { id: 'garden', x: -8.5, z: 3.6, radius: 2.8, label: '🌱 Inspect Garden' },
 ]
 
 // Bridge centerline & dimensions matching Park_v2.webp (generous ramps for effortless climbing)
@@ -50,9 +51,9 @@ export const BRIDGE = {
 }
 
 const OBSTACLES: { x: number; z: number; rx: number; rz: number }[] = [
-  { x: -13.78, z: -13.76, rx: 2.6, rz: 1.8 }, // Grocer building
-  { x: 14.5, z: -8.99, rx: 1.5, rz: 1.2 },    // Matcha kiosk
-  { x: -10.86, z: 3.0, rx: 1.4, rz: 1.1 },    // Garden fence
+  { x: -13.78, z: -13.76, rx: 3.0, rz: 2.1 }, // Grocer building
+  { x: 14.5, z: -8.99, rx: 2.8, rz: 2.2 },    // Matcha kiosk + chalkboard (prevents clipping into cafe)
+  { x: -10.86, z: 3.0, rx: 1.8, rz: 1.4 },    // Garden fence
   { x: -3.06, z: -4.15, rx: 0.65, rz: 0.55 }, // Central island boulder
   { x: -8.21, z: 9.0, rx: 0.6, rz: 0.5 },     // Bottom-left boulder
   { x: 5.1, z: 13.19, rx: 0.65, rz: 0.55 },   // Bottom-right boulder
@@ -91,6 +92,16 @@ export function groundElevation(x: number, z: number): number {
     return Math.max(0, BRIDGE.archHeight * (1 - u * u))
   }
   return 0
+}
+
+export function surfaceAt(x: number, z: number): 'bridge' | 'road' | 'grass' {
+  if (isOnBridge(x, z)) return 'bridge'
+  // Central plaza ring around (-3.0, -4.1) and main connecting dirt paths
+  const distPlaza = Math.hypot(x + 3.0, z + 4.1)
+  if (distPlaza > 3.6 && distPlaza < 6.4) return 'road'
+  if (Math.abs(z + 10.2) < 1.3 && x > -12 && x < 12) return 'road'
+  if (Math.abs(z + 6.8) < 1.3 && x > 4 && x < 14) return 'road'
+  return 'grass'
 }
 
 export function isWalkable(x: number, z: number): boolean {
@@ -144,6 +155,8 @@ const NPC_SEEDS: { id: string; look: CharacterLookId; speed: number; startInside
   { id: 'ren', look: 'ren', speed: 1.05, startInside: false },
   { id: 'kenji', look: 'kenji', speed: 1.1, startInside: false },
   { id: 'hana', look: 'hana', speed: 1.2, startInside: true },
+  { id: 'aya', look: 'aya', speed: 1.12, startInside: true },
+  { id: 'sora', look: 'sora', speed: 1.08, startInside: true },
 ]
 
 const PLAYER_SPEED = 3.4
@@ -170,8 +183,12 @@ export class ParkV2Sim {
       phase: 0,
       visible: true,
     }
-    this.npcs = NPC_SEEDS.map((r, idx) => {
+    // Randomize which 2–3 NPCs appear on screen initially
+    const shuffled = [...NPC_SEEDS].sort(() => Math.random() - 0.5)
+    const initialVisible = Math.random() < 0.5 ? 2 : 3
+    this.npcs = shuffled.map((r, idx) => {
       const waypoints = makeRandomRoute(idx + 1)
+      const startInside = idx >= initialVisible
       return {
         actor: {
           id: r.id,
@@ -184,24 +201,34 @@ export class ParkV2Sim {
           sit: 0,
           wave: 0,
           phase: Math.random() * 6,
-          visible: !r.startInside,
+          visible: !startInside,
+          opacity: startInside ? 0 : 1,
         },
         routeIndex: 1 % waypoints.length,
         speed: r.speed,
         waypoints,
-        waitTimer: r.startInside ? 7.5 : 0,
-        goalState: r.startInside ? 'inside' : 'walk',
+        waitTimer: startInside ? 5 + idx * 2.5 : 0,
+        goalState: startInside ? 'inside' : 'walk',
       }
     })
   }
 
   public wave() {
     this.waveTimer = 1.6
+    // Only the single nearest visible NPC waves back at a time
+    let nearest: (typeof this.npcs)[number] | null = null
+    let bestDist = 6.5
     for (const npc of this.npcs) {
-      if (Math.hypot(npc.actor.x - this.player.x, npc.actor.z - this.player.z) < 6.5) {
-        npc.actor.wave = 1
-        npc.waitTimer = Math.max(npc.waitTimer, 1.4)
+      if (npc.actor.visible === false) continue
+      const d = Math.hypot(npc.actor.x - this.player.x, npc.actor.z - this.player.z)
+      if (d < bestDist) {
+        bestDist = d
+        nearest = npc
       }
+    }
+    if (nearest) {
+      nearest.actor.wave = 1
+      nearest.waitTimer = Math.max(nearest.waitTimer, 1.5)
     }
   }
 
@@ -311,11 +338,16 @@ export class ParkV2Sim {
       this.player.wave = Math.max(0, this.player.wave - clampedDt * 6)
     }
 
-    // Update goal-driven NPCs (strolling, sitting on benches, entering/leaving shops)
+    // Update goal-driven NPCs (strolling, sitting on benches, smoothly fading in/out of stores)
     let canWave = false
     for (const npc of this.npcs) {
+      const targetOp = npc.goalState === 'inside' ? 0 : 1
+      const curOp = npc.actor.opacity ?? (npc.actor.visible === false ? 0 : 1)
+      npc.actor.opacity = curOp + (targetOp - curOp) * Math.min(1, clampedDt * 3.5)
+      npc.actor.visible = npc.actor.opacity > 0.02
+
       const distToPlayer = Math.hypot(npc.actor.x - this.player.x, npc.actor.z - this.player.z)
-      if (npc.actor.visible !== false && distToPlayer < 5.5) canWave = true
+      if (npc.actor.visible && distToPlayer < 5.5) canWave = true
 
       if (npc.waitTimer > 0) {
         npc.waitTimer = Math.max(0, npc.waitTimer - clampedDt)

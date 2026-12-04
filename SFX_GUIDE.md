@@ -13,9 +13,11 @@ All gameplay sound effects are synthesized procedurally via the Web Audio API in
 | 5 | `wave` | Pressing `F` or clicking **Wave** near park NPCs | Park | Cheerful two-note greeting (`D5→E5`, `G5→A5`) |
 | 6 | `sitBench` | Pressing `E` or clicking a bench to sit down | Park | Warm low wooden settle (`190 → 115 Hz` triangle + `320 → 240 Hz` sine) |
 | 7 | `standUp` | Pressing `E` or moving to stand up from a bench | Park | Light upward cloth rise (`220 → 390 Hz`, `120ms`) |
-| 8 | `footstep` | Walking across grass or the wooden bridge (throttled `260ms`) | Park | Randomized soft low triangle tap (`140–185 Hz`, `55ms`) |
-| 9 | `portalEnter` | Entering the Grocer, Matcha Café, or Garden portal (`E`) | Park | 3-note warm door windbell (`C5 → E5 → G5`, `280ms` decay) |
-| 10 | `uiClick` | Toggling cart drawer, dev controls, or modal buttons | Park & Grocer | Crisp tactile triangle click (`680 → 520 Hz`, `40ms`) |
+| 8 | `footstepGrass` | Walking on park grass (throttled `270ms`) | Park | Soft muffled low sine brush (`115–145 Hz`, `60ms`) |
+| 9 | `footstepBridge` | Walking across the wooden arched bridge | Park | Warm hollow wooden plank knock (`215–255 Hz` triangle + harmonic overtone) |
+| 10 | `footstepRoad` | Walking on the dirt plaza & park paths | Park | Crisp light gravel/dirt tap (`310–385 Hz`, `45ms`) |
+| 11 | `portalEnter` | Entering the Grocer, Matcha Café, or Garden portal (`E`) | Park | 3-note warm door windbell (`C5 → E5 → G5`, `280ms` decay) |
+| 12 | `uiClick` | Toggling cart drawer, dev controls, or modal buttons | Park & Grocer | Crisp tactile triangle click (`680 → 520 Hz`, `40ms`) |
 
 ## Usage
 

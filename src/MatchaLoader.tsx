@@ -5,7 +5,7 @@ import './matchaLoader.css'
 
 export function MatchaLoader({ children }: { children: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [visible, setVisible] = useState(true)
+  const [visible, setVisible] = useState(() => !new URLSearchParams(location.search).has('noloader'))
   const [fading, setFading] = useState(false)
   const [night, setNight] = useState(isNight)
   const [step, setStep] = useState(0)

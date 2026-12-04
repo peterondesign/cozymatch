@@ -149,7 +149,7 @@ export const RECIPES: Recipe[] = [
     basePay: 28,
     patienceSec: 75,
     steps: [
-      { id: 'sift', label: 'Sift', minigame: 'tapRush', visual: 'sift', icon: 'sifter', hint: 'Tap to sift silky matcha powder', ingredientId: 'matcha' },
+      { id: 'sift', label: 'Sift', minigame: 'timingTap', visual: 'sift', icon: 'sifter', hint: 'Tap once in the emerald arc to sift matcha', ingredientId: 'matcha' },
       { id: 'water', label: 'Add Water', minigame: 'timingTap', visual: 'hotWater', icon: 'kettle', hint: 'Pour 80°C water right on the mark', ingredientId: 'water' },
       { id: 'whisk', label: 'Whisk', minigame: 'holdRelease', visual: 'whisk', icon: 'whisk', hint: 'Hold to briskly whisk the matcha' },
       { id: 'foam', label: 'Whisk to Foam', minigame: 'tapFill', visual: 'foam', icon: 'bowl', hint: 'Build velvety jade microfoam' },
@@ -167,7 +167,7 @@ export const RECIPES: Recipe[] = [
     basePay: 34,
     patienceSec: 78,
     steps: [
-      { id: 'honey', label: 'Dissolve Honey', minigame: 'tapRush', visual: 'dissolveHoney', icon: 'honey', hint: 'Swirl golden blossom honey', ingredientId: 'honey' },
+      { id: 'honey', label: 'Dissolve Honey', minigame: 'holdRelease', visual: 'dissolveHoney', icon: 'honey', hint: 'Hold & release to swirl golden honey', ingredientId: 'honey' },
       { id: 'whisk', label: 'Whisk Matcha', minigame: 'followBall', visual: 'whisk', icon: 'whisk', hint: 'Follow the W-whisk rhythm', ingredientId: 'matcha' },
       { id: 'milk', label: 'Add Milk', minigame: 'tapFill', visual: 'addMilk', icon: 'milk', hint: 'Pour chilled milk to the rim line', ingredientId: 'milk' },
       { id: 'ice', label: 'Add Ice', minigame: 'dodgeTap', visual: 'addIce', icon: 'ice', hint: 'Drop crisp cubes without splashing', ingredientId: 'ice' },
@@ -185,7 +185,7 @@ export const RECIPES: Recipe[] = [
     basePay: 38,
     patienceSec: 80,
     steps: [
-      { id: 'mash', label: 'Mash Strawberry', minigame: 'tapRush', visual: 'mashStrawberry', icon: 'strawberry', hint: 'Muddle sweet garden strawberries', ingredientId: 'strawberry' },
+      { id: 'mash', label: 'Mash Strawberry', minigame: 'holdRelease', visual: 'mashStrawberry', icon: 'strawberry', hint: 'Hold & release to muddle garden strawberries', ingredientId: 'strawberry' },
       { id: 'base', label: 'Strawberry Base', minigame: 'tapFill', visual: 'strawberryBase', icon: 'strawberry', hint: 'Spoon ruby compote into the glass', ingredientId: 'sugar' },
       { id: 'ice', label: 'Add Ice', minigame: 'dodgeTap', visual: 'addIce', icon: 'ice', hint: 'Catch clear ice cubes cleanly', ingredientId: 'ice' },
       { id: 'whisk', label: 'Whisk Matcha', minigame: 'followBall', visual: 'whisk', icon: 'whisk', hint: 'Whisk a vibrant ceremonial shot', ingredientId: 'matcha' },
@@ -203,7 +203,7 @@ export const RECIPES: Recipe[] = [
     basePay: 36,
     patienceSec: 78,
     steps: [
-      { id: 'crush', label: 'Crush Berries', minigame: 'tapRush', visual: 'mashBlueberry', icon: 'blueberry', hint: 'Press juicy wild blueberries', ingredientId: 'blueberry' },
+      { id: 'crush', label: 'Crush Berries', minigame: 'holdRelease', visual: 'mashBlueberry', icon: 'blueberry', hint: 'Hold & release to press juicy blueberries', ingredientId: 'blueberry' },
       { id: 'cream', label: 'Pour Cream', minigame: 'holdRelease', visual: 'addMilk', icon: 'milk', hint: 'Hold to pour silky cream', ingredientId: 'milk' },
       { id: 'ice', label: 'Add Ice', minigame: 'dodgeTap', visual: 'addIce', icon: 'ice', hint: 'Drop frosty cubes cleanly', ingredientId: 'ice' },
       { id: 'whisk', label: 'Whisk Matcha', minigame: 'followBall', visual: 'whisk', icon: 'whisk', hint: 'Trace the smooth whisk curve', ingredientId: 'matcha' },

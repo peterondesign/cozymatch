@@ -12,6 +12,9 @@ export type SfxName =
   | 'sitBench'
   | 'standUp'
   | 'footstep'
+  | 'footstepGrass'
+  | 'footstepBridge'
+  | 'footstepRoad'
   | 'portalEnter'
   | 'uiClick'
 
@@ -87,12 +90,33 @@ export function playSfx(name: SfxName) {
       // Light upward cloth whoosh
       tone(c, 220, 390, 0, 0.12, 0.06, 'sine')
       break
-    case 'footstep': {
+    case 'footstep':
+    case 'footstepGrass': {
+      const now = performance.now()
+      if (now - lastFootstep < 270) return
+      lastFootstep = now
+      // Soft muffled brush on grass
+      const pitch = 115 + Math.random() * 30
+      tone(c, pitch, pitch * 0.6, 0, 0.06, 0.028, 'sine')
+      break
+    }
+    case 'footstepBridge': {
       const now = performance.now()
       if (now - lastFootstep < 260) return
       lastFootstep = now
-      const pitch = 140 + Math.random() * 45
-      tone(c, pitch, pitch * 0.65, 0, 0.055, 0.035, 'triangle')
+      // Warm hollow wooden plank knock
+      const pitch = 215 + Math.random() * 40
+      tone(c, pitch, pitch * 0.58, 0, 0.075, 0.055, 'triangle')
+      tone(c, pitch * 1.9, pitch * 1.4, 0, 0.035, 0.02, 'sine')
+      break
+    }
+    case 'footstepRoad': {
+      const now = performance.now()
+      if (now - lastFootstep < 260) return
+      lastFootstep = now
+      // Crisp light dirt/gravel tap
+      const pitch = 310 + Math.random() * 75
+      tone(c, pitch, pitch * 0.72, 0, 0.045, 0.035, 'triangle')
       break
     }
     case 'portalEnter':

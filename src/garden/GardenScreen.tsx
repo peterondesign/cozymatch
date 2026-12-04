@@ -128,7 +128,7 @@ export function GardenScreen() {
     <div className="garden-backdrop" aria-hidden="true" />
     <div className="topbar">
       <div className="garden-topbar-left">
-        <a className="leave-button" href="/grocer">← Back to Shop</a>
+        <a className="leave-button" href="/park">← Back to Park</a>
         <div className="title-pill"><span>🌿</span> Matcha Garden</div>
       </div>
       <div className="coin-pill"><span>✦</span> {coins}<small className="garden-pantry">{pantryTotal} in pantry</small></div>

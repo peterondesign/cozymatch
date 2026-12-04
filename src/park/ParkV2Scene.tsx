@@ -15,7 +15,7 @@ import { PlanarReflection } from './parkPlanarReflection'
 import { ParkCharacter3D } from './ParkV2Figures'
 import { ParkOwnerCharacter } from './ParkOwnerCharacter'
 import { ParkClickMarker, createGroundClick, recordGroundClick } from './ParkClickMarker'
-import { ParkV2Sim, type ParkContext, type PortalId } from './parkV2Sim'
+import { ParkV2Sim, surfaceAt, type ParkContext, type PortalId } from './parkV2Sim'
 
 export type ParkV2Controls = { interact: () => void; wave: () => void }
 
@@ -320,8 +320,8 @@ function BlenderTerrainAndHorizon({ night }: { night: boolean }) {
     <>
       <primitive object={terrain.scene} />
       <primitive object={horizon.scene} />
-      {/* Infinite grass skirt extending below the terrain so mobile/panning never shows a white bottom cutoff */}
-      <mesh position={[0, -0.06, 10]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      {/* Grass skirt starting strictly south of the park edge (z >= 16) so it never covers the river */}
+      <mesh position={[0, -0.06, 106]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[180, 180]} />
         <meshStandardMaterial color="#9aa65e" roughness={0.94} metalness={0} />
       </mesh>
@@ -587,7 +587,10 @@ function SimulationRunner({
 
   useFrame((_, dt) => {
     const ctx = sim.step(dt, movement.current, playerSpeed, npcSpeed / 1.6)
-    if (sim.player.walk > 0.35) playSfx('footstep')
+    if (sim.player.walk > 0.35) {
+      const surf = surfaceAt(sim.player.x, sim.player.z)
+      playSfx(surf === 'bridge' ? 'footstepBridge' : surf === 'road' ? 'footstepRoad' : 'footstepGrass')
+    }
     const key = `${ctx.action}|${ctx.portalId ?? ''}|${ctx.benchIndex ?? ''}|${ctx.canWave}`
     if (key !== lastKeyRef.current) {
       lastKeyRef.current = key
@@ -656,6 +659,8 @@ export function ParkV2Scene({
           <BlenderTerrainAndHorizon night={night} />
         </group>
         <ReflectiveRiver night={night} />
+      </Suspense>
+      <Suspense fallback={null}>
         <ParkV2Props night={night} cafeLight={settings.cafeLight} grocerLight={settings.grocerLight} />
       </Suspense>
       <SimulationRunner

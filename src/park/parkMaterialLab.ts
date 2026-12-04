@@ -164,16 +164,12 @@ function applyClayLightWrapShader(mat: THREE.MeshStandardMaterial, kind: ParkSur
       ${
         isTerrain
           ? `
-      // Lamina-style Fresnel velvet rim + TextureSplat-style multi-tone grass/moss/dirt micro-variation + fine noise grain
+      // Apply subtle grass blade texture strictly to green grass pixels (leave dirt paths untouched)
       vec3 viewDirT = normalize(vViewPosition);
       float fresT = 1.0 - max(dot(normalize(normal), viewDirT), 0.0);
-      float splatMottle = sin(vViewPosition.x * 1.3 + vViewPosition.z * 0.9) * cos(vViewPosition.x * 0.7 - vViewPosition.z * 1.1);
-      float grassGrain = fract(sin(dot(floor(gl_FragCoord.xy * 0.5), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-      vec3 mossTint = vec3(0.90, 0.98, 0.82);
-      vec3 sunGrassTint = vec3(1.07, 1.04, 0.89);
-      gl_FragColor.rgb *= mix(mossTint, sunGrassTint, splatMottle * 0.5 + 0.5);
-      gl_FragColor.rgb += grassGrain * 0.032;
-      gl_FragColor.rgb += vec3(0.98, 0.94, 0.82) * (fresT * fresT * 0.12);
+      float isGreen = smoothstep(0.01, 0.10, gl_FragColor.g - gl_FragColor.r * 0.92);
+      float dayScale = smoothstep(0.08, 0.45, lum);
+      gl_FragColor.rgb += vec3(0.98, 0.95, 0.84) * (fresT * fresT * 0.08 * isGreen * dayScale);
       `
           : ''
       }
@@ -221,9 +217,14 @@ export function upgradeParkMaterial(material: THREE.Material, slotHint?: string)
   if (!(material instanceof THREE.MeshStandardMaterial)) return material
   if (material.name === 'LeafNeon') {
     const c = material.clone()
-    c.color.set('#f4efd8')
-    c.emissive.set('#ffecc2')
-    c.emissiveIntensity = 0.55
+    c.color.set('#d8f0a8')
+    c.emissive.set('#c4e88a')
+    c.emissiveIntensity = 0.28
+    return c
+  }
+  if ((slotHint === 'kiosk' || slotHint === 'grocer') && material.emissiveIntensity > 0.3) {
+    const c = material.clone()
+    c.emissiveIntensity = 0.28
     return c
   }
   if (material.name === 'GrocerGlass') {

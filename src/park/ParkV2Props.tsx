@@ -235,11 +235,11 @@ export function ParkV2Props({ night, cafeLight = 0.4, grocerLight = 0.45 }: { ni
       <HeroProp slot="bush" url="/assets/park-v2/park-bush.glb" position={[-8.6, 0, 4.9]} scale={0.68} />
       <HeroProp slot="bush" url="/assets/park-v2/park-bush.glb" position={[-15.2, 0, -9.2]} scale={0.92} />
 
-      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[-3.06, -0.04, -4.15]} rotation={[0, 0.3, 0]} scale={1.15} />
-      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[-8.21, -0.04, 9.0]} rotation={[0, 1.1, 0]} scale={1.02} />
-      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[5.1, -0.04, 12.6]} rotation={[0, 2.2, 0]} scale={1.08} />
-      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[9.27, -0.04, 5.38]} rotation={[0, 0.7, 0]} scale={1.05} />
-      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[-13.4, -0.04, -2.5]} rotation={[0, 1.7, 0]} scale={0.78} />
+      <HeroProp slot="boulder" url="/assets/park-v2/fal-glossy-rock.glb" position={[-3.06, -0.06, -4.15]} rotation={[0, 0.3, 0]} targetHeight={1.15} />
+      <HeroProp slot="boulder" url="/assets/park-v2/fal-glossy-rock.glb" position={[-8.21, -0.06, 9.0]} rotation={[0, 1.1, 0]} targetHeight={1.02} />
+      <HeroProp slot="boulder" url="/assets/park-v2/fal-glossy-rock.glb" position={[5.1, -0.06, 12.6]} rotation={[0, 2.2, 0]} targetHeight={1.08} />
+      <HeroProp slot="boulder" url="/assets/park-v2/fal-glossy-rock.glb" position={[9.27, -0.06, 5.38]} rotation={[0, 0.7, 0]} targetHeight={1.05} />
+      <HeroProp slot="boulder" url="/assets/park-v2/fal-glossy-rock.glb" position={[-13.4, -0.06, -2.5]} rotation={[0, 1.7, 0]} targetHeight={0.78} />
 
       {/* 9. Vintage Streetlamps with warm glowing pools */}
       {lampPositions.map(([x, z], i) => (

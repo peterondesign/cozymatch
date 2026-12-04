@@ -43,6 +43,7 @@ export function Park() {
     playSfx('portalEnter')
     if (id === 'grocer') window.location.assign('/grocer')
     else if (id === 'tea') window.location.assign('/cafe')
+    else if (id === 'garden') window.location.assign('/garden')
     else say('Fresh matcha leaves & herbs are thriving in the garden!')
   }, [say])
 
