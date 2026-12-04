@@ -94,10 +94,8 @@ function PortalRing({ x, z }: { x: number; z: number }) {
   )
 }
 
-/** Smooth rounded stones lining the curved riverbank + lily pads + cattails + wildflowers. */
+/** Smooth rounded stones lining the curved riverbank + lily pads + wildflowers. */
 function RiverAndGroundDressing() {
-  const reedsRef = useRef<THREE.Group>(null)
-
   const riverStones: [number, number, number][] = useMemo(
     () => [
       [1.2, 4.4, 0.52], [0.5, 5.2, 0.45], [-0.2, 6.2, 0.55], [-1.2, 7.1, 0.62], [-2.2, 7.8, 0.48],
@@ -114,11 +112,6 @@ function RiverAndGroundDressing() {
     [],
   )
 
-  const reedClusters: [number, number][] = useMemo(
-    () => [[-0.9, 5.6], [4.5, 6.3], [11.8, 8.2], [7.5, 1.4]],
-    [],
-  )
-
   const flowerTufts: [number, number, string][] = useMemo(
     () => [
       [-1.8, -4.4, '#fff8e8'], [-4.2, -4.2, '#ffe57e'], [-2.6, -3.4, '#fff8e8'],
@@ -129,12 +122,6 @@ function RiverAndGroundDressing() {
     ],
     [],
   )
-
-  useFrame(({ clock }) => {
-    if (reedsRef.current) {
-      reedsRef.current.rotation.z = Math.sin(clock.getElapsedTime() * 1.4) * 0.035
-    }
-  })
 
   return (
     <group>
@@ -154,41 +141,29 @@ function RiverAndGroundDressing() {
         </mesh>
       ))}
 
-      {/* Swaying cattails / reeds */}
-      <group ref={reedsRef}>
-        {reedClusters.map(([x, z], ci) => (
-          <group key={`rc-${ci}`} position={[x, -0.08, z]}>
-            {[-0.18, 0, 0.16].map((ox, k) => (
-              <group key={k} position={[ox, 0, (k - 1) * 0.12]} rotation={[0, 0, (k - 1) * 0.12]}>
-                <mesh position={[0, 0.42, 0]} castShadow>
-                  <cylinderGeometry args={[0.025, 0.035, 0.85, 6]} />
-                  <meshStandardMaterial color="#6e8d3d" roughness={0.85} />
-                </mesh>
-                {k === 1 && (
-                  <mesh position={[0, 0.72, 0]} castShadow>
-                    <capsuleGeometry args={[0.055, 0.16, 6, 8]} />
-                    <meshStandardMaterial color="#7b5231" roughness={0.9} />
-                  </mesh>
-                )}
-              </group>
-            ))}
-          </group>
-        ))}
-      </group>
-
-      {/* Delicate white & yellow wildflower tufts */}
+      {/* Layered short grass tufts + multi-petal wildflowers matching Park_v2.webp */}
       {flowerTufts.map(([x, z, col], i) => (
-        <group key={`fl-${i}`} position={[x, 0.05, z]}>
-          {[-0.14, 0, 0.15].map((ox, k) => (
-            <group key={k} position={[ox, 0, (k % 2 ? 0.1 : -0.08)]}>
-              <mesh position={[0, 0.05, 0]}>
-                <coneGeometry args={[0.08, 0.12, 5]} />
-                <meshStandardMaterial color="#718c3c" roughness={0.9} />
+        <group key={`fl-${i}`} position={[x, 0.02, z]} rotation={[0, i * 1.3, 0]}>
+          {/* Short grass blades */}
+          {[-0.22, -0.09, 0.04, 0.18].map((ox, k) => (
+            <mesh key={`g-${k}`} position={[ox, 0.08, (k % 2 ? 0.11 : -0.09)]} rotation={[0.12 * (k - 1.5), k * 0.9, 0.15 * (k % 2 ? 1 : -1)]}>
+              <coneGeometry args={[0.045, 0.2, 4]} />
+              <meshStandardMaterial color={k % 2 === 0 ? '#799941' : '#8ea84c'} roughness={0.9} />
+            </mesh>
+          ))}
+          {/* Multi-petal flower heads */}
+          {[-0.14, 0.02, 0.15].map((ox, k) => (
+            <group key={`p-${k}`} position={[ox, 0.14 + (k % 2) * 0.04, (k % 2 ? 0.1 : -0.08)]}>
+              <mesh position={[0, 0, 0]}>
+                <sphereGeometry args={[0.042, 7, 6]} />
+                <meshStandardMaterial color="#f5c84c" roughness={0.75} />
               </mesh>
-              <mesh position={[0, 0.13, 0]}>
-                <sphereGeometry args={[0.055, 8, 8]} />
-                <meshStandardMaterial color={col} roughness={0.7} />
-              </mesh>
+              {[0, 1.26, 2.51, 3.77, 5.03].map((a, pi) => (
+                <mesh key={pi} position={[Math.cos(a) * 0.048, 0, Math.sin(a) * 0.048]} scale={[1, 0.45, 1]}>
+                  <sphereGeometry args={[0.032, 6, 5]} />
+                  <meshStandardMaterial color={col} roughness={0.78} />
+                </mesh>
+              ))}
             </group>
           ))}
         </group>
@@ -216,11 +191,11 @@ export function ParkV2Props({ night }: { night: boolean }) {
       {/* 1. Arched-Roof Grocer Pavilion (top-left) + Parked Shopping Cart */}
       <HeroProp slot="grocer" url="/assets/park-v2/park-grocer.glb" position={[-13.78, 0, -13.76]} rotation={[0, 0.24, 0]} scale={1.12} />
       <PropInstance url="/assets/grocer/shopping-cart.glb" position={[-6.45, 0, -12.8]} rotation={[0, -0.55, 0]} targetHeight={0.95} />
-      <pointLight position={[-13.2, 2.2, -11.5]} color="#ffcb74" intensity={night ? 9.0 : 3.2} distance={10} decay={2} />
+      <pointLight position={[-13.2, 2.2, -11.5]} color="#ffe3b5" intensity={night ? 1.8 : 0.45} distance={8} decay={2} />
 
       {/* 2. Compact Wooden Matcha Tea Kiosk (top-right) */}
       <HeroProp slot="kiosk" url="/assets/park-v2/park-kiosk.glb" position={[14.5, 0, -8.99]} rotation={[0, -0.22, 0]} scale={1.08} />
-      <pointLight position={[14.2, 1.9, -7.2]} color="#ffca70" intensity={night ? 8.0 : 2.8} distance={9} decay={2} />
+      <pointLight position={[14.2, 1.9, -7.2]} color="#ffe3b5" intensity={night ? 1.6 : 0.4} distance={7.5} decay={2} />
 
       {/* 3. 4-Lantern Arched Wooden Bridge spanning the river */}
       <HeroProp slot="bridge" url="/assets/park-v2/park-bridge.glb" position={[BRIDGE.cx, -0.16, BRIDGE.cz]} rotation={[0, BRIDGE.yaw, 0]} scale={1.08} />
@@ -245,8 +220,8 @@ export function ParkV2Props({ night }: { night: boolean }) {
       <HeroProp slot="cherryTree" url="/assets/park-v2/fal-tree-1.glb" position={[11.2, 0, -16.2]} rotation={[0, 2.3, 0]} targetHeight={5.1} />
       <HeroProp slot="cherryTree" url="/assets/park-v2/fal-tree-1.glb" position={[17.5, 0, -4.8]} rotation={[0, 0.9, 0]} targetHeight={5.5} />
 
-      {/* 7. Plump Olive Oak Trees (FAL sculpted GLB) */}
-      <HeroProp slot="oakTree" url="/assets/park-v2/fal-tree-2.glb" position={[11.9, 0, 4.0]} rotation={[0, 0.4, 0]} targetHeight={5.8} />
+      {/* 7. Plump Olive Oak Trees (FAL sculpted GLB) — shifted right so Matcha Café is unobstructed */}
+      <HeroProp slot="oakTree" url="/assets/park-v2/fal-tree-2.glb" position={[16.2, 0, 5.8]} rotation={[0, 0.4, 0]} targetHeight={4.6} />
       <HeroProp slot="oakTree" url="/assets/park-v2/fal-tree-2.glb" position={[-9.8, 0, -23.2]} rotation={[0, 1.8, 0]} targetHeight={4.4} />
 
       {/* 8. Multi-Puff Bushes & Smooth Stylized Boulders */}

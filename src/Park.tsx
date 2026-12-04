@@ -6,6 +6,7 @@ import { ParkV2Scene, type ParkV2Controls } from './park/ParkV2Scene'
 import { IDLE_CONTEXT, type ParkContext, type PortalId } from './park/parkV2Sim'
 import { useGrocerStore } from './store'
 import { isNight, saveNight } from './sceneLifecycle'
+import { playSfx } from './sfx'
 
 const keyMap: Record<string, 'up' | 'down' | 'left' | 'right'> = {
   w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down',
@@ -39,6 +40,7 @@ export function Park() {
   }, [])
 
   const enterPortal = useCallback((id: PortalId) => {
+    playSfx('portalEnter')
     if (id === 'grocer') window.location.assign('/grocer')
     else if (id === 'tea') window.location.assign('/cafe')
     else say('Fresh matcha leaves & herbs are thriving in the garden!')
@@ -75,11 +77,11 @@ export function Park() {
     </div>
     {overlay !== 'off' && <img className={`park-reference park-reference-${overlay}`} src="/assets/reference/park.webp" alt="" aria-hidden="true" />}
     <SceneHud scene="park" coins={coins} notice={notice} movement={movement}>
-      <a className="scene-navigation" href="/grocer">← Grocer</a>
       <div className="park-actions">
-        {context.canWave && <button onClick={() => controls.current?.wave()}>👋 Wave</button>}
-        {context.action && <button className="park-action-main" onClick={() => controls.current?.interact()}>{context.label}</button>}
+        {context.canWave && <button onClick={() => { playSfx('wave'); controls.current?.wave() }}><kbd>F</kbd> 👋 Wave</button>}
+        {context.action && <button className="park-action-main" onClick={() => { playSfx(context.action === 'sit' ? 'sitBench' : context.action === 'stand' ? 'standUp' : 'uiClick'); controls.current?.interact() }}><kbd>E</kbd> {context.label}</button>}
       </div>
+      <div className="movement-hint"><kbd>WASD</kbd> Move · <kbd>E</kbd> Interact / Sit · <kbd>F</kbd> Wave</div>
     </SceneHud>
     <SceneDevPanel scene="park">
       <button onClick={() => setOverlay(mode => overlayModes[(overlayModes.indexOf(mode) + 1) % overlayModes.length])}>Reference: {overlay}</button>

@@ -5,6 +5,7 @@ export type ParkSurfaceKind = 'foliage' | 'wood' | 'stucco' | 'roof' | 'stone' |
 let cachedClayRoughness: THREE.CanvasTexture | null = null
 let cachedClayBump: THREE.CanvasTexture | null = null
 let cachedWoodBump: THREE.CanvasTexture | null = null
+let cachedGrassBump: THREE.CanvasTexture | null = null
 let cachedMottleMap: THREE.CanvasTexture | null = null
 
 function seededNoise(x: number, y: number, seed: number) {
@@ -31,7 +32,6 @@ function getClayMicroGrainTextures() {
       const fine = seededNoise(x, y, 1)
       const med = seededNoise(Math.floor(x / 3), Math.floor(y / 3), 2)
       const grain = fine * 0.55 + med * 0.45
-      // Roughness in 0.78–0.92 range (200–236) for velvety polymer clay
       const rv = Math.round(200 + grain * 36)
       const bv = Math.round(96 + grain * 64)
       const idx = (y * size + x) * 4
@@ -80,6 +80,34 @@ function getWoodGrainBumpMap() {
   cachedWoodBump.wrapS = cachedWoodBump.wrapT = THREE.RepeatWrapping
   cachedWoodBump.repeat.set(4, 4)
   return cachedWoodBump
+}
+
+function getGrassBumpMap() {
+  if (cachedGrassBump) return cachedGrassBump
+  const size = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#808080'
+  ctx.fillRect(0, 0, size, size)
+  // Tactile short grass blades + soft soil micro-clumps
+  for (let i = 0; i < 650; i++) {
+    const x = seededNoise(i, 1, 23) * size
+    const y = seededNoise(i, 2, 29) * size
+    const h = 4 + seededNoise(i, 3, 31) * 9
+    const tilt = (seededNoise(i, 4, 37) - 0.5) * 5
+    const bright = Math.round(135 + seededNoise(i, 5, 41) * 95)
+    ctx.strokeStyle = `rgb(${bright},${bright},${bright})`
+    ctx.lineWidth = 1.4
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + tilt, y - h)
+    ctx.stroke()
+  }
+  cachedGrassBump = new THREE.CanvasTexture(canvas)
+  cachedGrassBump.wrapS = cachedGrassBump.wrapT = THREE.RepeatWrapping
+  cachedGrassBump.repeat.set(24, 24)
+  return cachedGrassBump
 }
 
 export function getPainterlyMottleTexture() {
@@ -176,8 +204,8 @@ export function upgradeParkMaterial(material: THREE.Material, slotHint?: string)
   if (material.name === 'LeafNeon') {
     const c = material.clone()
     c.color.set('#f4efd8')
-    c.emissive.set('#fff3cf')
-    c.emissiveIntensity = 1.2
+    c.emissive.set('#ffecc2')
+    c.emissiveIntensity = 0.55
     return c
   }
   if (material.name === 'GrocerGlass') {
@@ -211,8 +239,8 @@ export function upgradeParkMaterial(material: THREE.Material, slotHint?: string)
 
   if (!phys.roughnessMap) phys.roughnessMap = roughnessMap
   if (!phys.bumpMap && !phys.normalMap) {
-    phys.bumpMap = kind === 'wood' ? getWoodGrainBumpMap() : bumpMap
-    phys.bumpScale = kind === 'wood' ? 0.014 : 0.008
+    phys.bumpMap = kind === 'wood' ? getWoodGrainBumpMap() : kind === 'terrain' ? getGrassBumpMap() : bumpMap
+    phys.bumpScale = kind === 'wood' ? 0.024 : kind === 'terrain' ? 0.036 : 0.012
   }
 
   switch (kind) {

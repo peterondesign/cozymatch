@@ -33,6 +33,7 @@ export function Grocer3D() {
   return <div id="app">
     <div dangerouslySetInnerHTML={{ __html: shell }} />
     <SceneHud scene="grocer" />
+    <div className="movement-hint"><kbd>WASD</kbd> Move · <kbd>E</kbd> Checkout · <kbd>C</kbd> Cart · <kbd>L</kbd> Leave</div>
     <SceneDevPanel scene="grocer" />
   </div>
 }

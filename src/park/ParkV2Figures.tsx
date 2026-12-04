@@ -8,10 +8,10 @@ import { upgradeParkMaterial } from './parkMaterialLab'
 
 const NPC_GLBS: Record<CharacterLookId, string> = {
   player: '/assets/park-v2/npcs/npc-3-walk.glb',
-  mina: '/assets/park-v2/npcs/npc-2-walk.glb',
+  mina: '/assets/park-v2/npcs/park-npc-a.glb',
   ren: '/assets/park-v2/npcs/npc-1-walk.glb',
-  kenji: '/assets/park-v2/npcs/npc-4-walk.glb',
-  hana: '/assets/park-v2/npcs/npc-3-walk.glb',
+  kenji: '/assets/park-v2/npcs/park-npc-b.glb',
+  hana: '/assets/park-v2/npcs/park-npc-c.glb',
 }
 
 Object.values(NPC_GLBS).forEach((url) => useGLTF.preload(url))
@@ -44,26 +44,48 @@ export function ParkCharacter3D({ actor }: { actor: ParkActor }) {
     const root = new THREE.Group()
     const cloned = cloneSkinned(gltf.scene)
     const mats: THREE.Material[] = []
+    let hasSkinned = false
     cloned.traverse((node) => {
       const mesh = node as THREE.SkinnedMesh
       if (!mesh.isMesh) return
+      if (mesh.isSkinnedMesh) hasSkinned = true
       mesh.castShadow = true
       mesh.receiveShadow = true
       mesh.frustumCulled = false
       if (Array.isArray(mesh.material)) {
         mesh.material = mesh.material.map((m) => {
           const u = upgradeParkMaterial(m, 'cloth')
+          u.side = THREE.DoubleSide
+          u.transparent = false
+          u.alphaTest = 0
+          u.depthWrite = true
           mats.push(u)
           return u
         })
       } else {
         const u = upgradeParkMaterial(mesh.material, 'cloth')
+        u.side = THREE.DoubleSide
+        u.transparent = false
+        u.alphaTest = 0
+        u.depthWrite = true
         mats.push(u)
         mesh.material = u
       }
     })
-    // All FAL NPCs are authored at 1.70m tall with feet at y = 0; scale directly without Box3 on SkinnedMesh
-    cloned.scale.setScalar(TARGET_NPC_HEIGHT / 1.7)
+    if (hasSkinned) {
+      // Rigged FAL NPCs are authored at 1.70m tall with feet at y = 0
+      cloned.scale.setScalar(TARGET_NPC_HEIGHT / 1.7)
+    } else {
+      // Static Tripo3D NPCs: normalize via Box3 so feet touch y = 0 at exact TARGET_NPC_HEIGHT
+      const box = new THREE.Box3().setFromObject(cloned)
+      const size = new THREE.Vector3()
+      const center = new THREE.Vector3()
+      box.getSize(size)
+      box.getCenter(center)
+      const s = size.y > 0.001 ? TARGET_NPC_HEIGHT / size.y : 1
+      cloned.scale.setScalar(s)
+      cloned.position.set(-center.x * s, -box.min.y * s, -center.z * s)
+    }
     root.add(cloned)
     return { model: root, owned: mats }
   }, [gltf.scene])
@@ -85,6 +107,11 @@ export function ParkCharacter3D({ actor }: { actor: ParkActor }) {
   }, [mixer, model, owned])
 
   const rootRef = useRef<THREE.Group>(null)
+  const rightArmRef = useMemo(() => model.getObjectByName('RightArm') ?? model.getObjectByName('upper_arm.R') ?? null, [model])
+  const leftUpLeg = useMemo(() => model.getObjectByName('LeftUpLeg') ?? null, [model])
+  const rightUpLeg = useMemo(() => model.getObjectByName('RightUpLeg') ?? null, [model])
+  const leftLeg = useMemo(() => model.getObjectByName('LeftLeg') ?? null, [model])
+  const rightLeg = useMemo(() => model.getObjectByName('RightLeg') ?? null, [model])
 
   useFrame(({ clock }, dt) => {
     const g = rootRef.current
@@ -92,13 +119,30 @@ export function ParkCharacter3D({ actor }: { actor: ParkActor }) {
     g.visible = actor.visible !== false
     if (!g.visible) return
     const t = clock.getElapsedTime()
-    const bob = actor.walk > 0.05 ? Math.abs(Math.sin(actor.phase)) * 0.04 * actor.walk : Math.sin(t * 2.0) * 0.008
-    const sitDrop = actor.sit * 0.28
+    // Calm, unhurried stroll bob
+    const bob = actor.walk > 0.05 ? Math.abs(Math.sin(actor.phase)) * 0.016 * actor.walk : Math.sin(t * 1.4) * 0.005
+    // Keep feet planted on ground (y=0) while bending hips/knees onto the 0.42m bench seat
+    const sitDrop = actor.sit * 0.04
     g.position.set(actor.x, actor.y + bob - sitDrop, actor.z)
     g.rotation.y = actor.yaw
 
-    const stepDt = actor.walk > 0.05 ? Math.min(dt, 0.1) * (0.7 + actor.walk * 0.65) : 0
+    const stepDt = actor.walk > 0.05 ? Math.min(dt, 0.1) * (0.42 + actor.walk * 0.35) : 0
     mixer.update(stepDt)
+
+    if (actor.sit > 0.05) {
+      const s = actor.sit * actor.sit * (3 - 2 * actor.sit)
+      if (leftUpLeg) leftUpLeg.rotation.x = -1.28 * s
+      if (rightUpLeg) rightUpLeg.rotation.x = -1.28 * s
+      if (leftLeg) leftLeg.rotation.x = 1.28 * s
+      if (rightLeg) rightLeg.rotation.x = 1.28 * s
+    }
+
+    // Calm, gentle wave back when the player waves nearby
+    if (rightArmRef && actor.wave > 0.05) {
+      const w = actor.wave * actor.wave * (3 - 2 * actor.wave)
+      rightArmRef.rotation.x -= 1.25 * w
+      rightArmRef.rotation.z += Math.sin(t * 5.5) * 0.16 * w
+    }
   })
 
   return (

@@ -29,8 +29,8 @@ export type ParkContext = {
 export const IDLE_CONTEXT: ParkContext = { action: null, label: '', canWave: false }
 
 export const BENCH_SPOTS = [
-  { x: 2.31, z: -6.92, yaw: 0.35, seatX: 2.31, seatZ: -6.82 },
-  { x: 10.53, z: 6.53, yaw: -0.45, seatX: 10.45, seatZ: 6.45 },
+  { x: 2.31, z: -6.92, yaw: 0.35, seatX: 2.31, seatZ: -6.78 },
+  { x: 10.53, z: 6.53, yaw: -0.45, seatX: 10.42, seatZ: 6.40 },
 ] as const
 
 export const PORTAL_SPOTS: { id: PortalId; x: number; z: number; radius: number; label: string }[] = [
@@ -111,65 +111,49 @@ export function isWalkable(x: number, z: number): boolean {
 
 type NpcWaypoint = { x: number; z: number; goal?: 'sit0' | 'sit1' | 'enterGrocer' | 'enterCafe' }
 
-const NPC_ROUTES: { id: string; look: CharacterLookId; speed: number; waypoints: NpcWaypoint[] }[] = [
-  {
-    id: 'mina',
-    look: 'mina',
-    speed: 1.65,
-    waypoints: [
-      { x: -11.2, z: -10.6, goal: 'enterGrocer' },
-      { x: -5.2, z: -9.8 },
-      { x: 2.31, z: -6.82, goal: 'sit0' },
-      { x: -3.8, z: -0.5 },
-      { x: -8.6, z: -5.8 },
-    ],
-  },
-  {
-    id: 'ren',
-    look: 'ren',
-    speed: 1.45,
-    waypoints: [
-      { x: -1.5, z: -13.2 },
-      { x: 3.5, z: -11.5 },
-      { x: 13.2, z: -6.8, goal: 'enterCafe' },
-      { x: 0.5, z: -9.8 },
-      { x: -5.2, z: -11.2 },
-    ],
-  },
-  {
-    id: 'kenji',
-    look: 'kenji',
-    speed: 1.55,
-    waypoints: [
-      { x: 4.5, z: -10.8 },
-      { x: 9.2, z: -8.5 },
-      { x: 4.14, z: 3.19 },
-      { x: 10.45, z: 6.45, goal: 'sit1' },
-      { x: 4.14, z: 3.19 },
-      { x: 2.4, z: -8.2 },
-    ],
-  },
-  {
-    id: 'hana',
-    look: 'hana',
-    speed: 1.7,
-    waypoints: [
-      { x: 9.6, z: -6.5 },
-      { x: 13.2, z: -6.8, goal: 'enterCafe' },
-      { x: 8.8, z: -4.5 },
-      { x: -11.2, z: -10.6, goal: 'enterGrocer' },
-      { x: 6.4, z: -7.8 },
-    ],
-  },
+// Natural park destinations (none starting on the bridge)
+const PARK_DESTINATIONS: NpcWaypoint[] = [
+  { x: -11.2, z: -10.6, goal: 'enterGrocer' },
+  { x: 13.2, z: -6.8, goal: 'enterCafe' },
+  { x: 2.31, z: -6.78, goal: 'sit0' },
+  { x: 10.42, z: 6.40, goal: 'sit1' },
+  { x: -5.2, z: -9.8 },
+  { x: -3.8, z: -0.5 },
+  { x: -8.6, z: -5.8 },
+  { x: -1.5, z: -13.2 },
+  { x: 3.5, z: -11.5 },
+  { x: 0.5, z: -9.8 },
+  { x: 4.5, z: -10.8 },
+  { x: 9.2, z: -8.5 },
+  { x: 8.8, z: -4.5 },
+  { x: 6.4, z: -7.8 },
 ]
 
-const PLAYER_SPEED = 4.6
+function makeRandomRoute(seed: number): NpcWaypoint[] {
+  const pool = [...PARK_DESTINATIONS]
+  // Deterministic-ish shuffle mixed with Math.random() so each visit feels alive
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(((Math.random() + seed * 0.13) % 1) * (i + 1))
+    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+  }
+  return pool.slice(0, 6)
+}
+
+const NPC_SEEDS: { id: string; look: CharacterLookId; speed: number; startInside: boolean }[] = [
+  { id: 'mina', look: 'mina', speed: 1.15, startInside: false },
+  { id: 'ren', look: 'ren', speed: 1.05, startInside: false },
+  { id: 'kenji', look: 'kenji', speed: 1.1, startInside: false },
+  { id: 'hana', look: 'hana', speed: 1.2, startInside: true },
+]
+
+const PLAYER_SPEED = 3.4
 
 export class ParkV2Sim {
   public player: ParkActor
   public npcs: { actor: ParkActor; routeIndex: number; speed: number; waypoints: NpcWaypoint[]; waitTimer: number; goalState: 'walk' | 'sit' | 'inside' }[]
   public clickTarget: { x: number; z: number; benchIndex?: number } | null = null
   public seatedBench: number | null = null
+  public benchOccupants: (string | null)[] = BENCH_SPOTS.map(() => null)
   private waveTimer = 0
 
   constructor() {
@@ -186,26 +170,29 @@ export class ParkV2Sim {
       phase: 0,
       visible: true,
     }
-    this.npcs = NPC_ROUTES.map((r) => ({
-      actor: {
-        id: r.id,
-        look: r.look,
-        x: r.waypoints[0].x,
-        y: 0,
-        z: r.waypoints[0].z,
-        yaw: 0,
-        walk: 0,
-        sit: 0,
-        wave: 0,
-        phase: Math.random() * 6,
-        visible: true,
-      },
-      routeIndex: 1 % r.waypoints.length,
-      speed: r.speed,
-      waypoints: r.waypoints,
-      waitTimer: 0,
-      goalState: 'walk',
-    }))
+    this.npcs = NPC_SEEDS.map((r, idx) => {
+      const waypoints = makeRandomRoute(idx + 1)
+      return {
+        actor: {
+          id: r.id,
+          look: r.look,
+          x: waypoints[0].x,
+          y: 0,
+          z: waypoints[0].z,
+          yaw: 0,
+          walk: 0,
+          sit: 0,
+          wave: 0,
+          phase: Math.random() * 6,
+          visible: !r.startInside,
+        },
+        routeIndex: 1 % waypoints.length,
+        speed: r.speed,
+        waypoints,
+        waitTimer: r.startInside ? 7.5 : 0,
+        goalState: r.startInside ? 'inside' : 'walk',
+      }
+    })
   }
 
   public wave() {
@@ -236,15 +223,19 @@ export class ParkV2Sim {
 
   public sitOrStand(benchIndex?: number) {
     if (this.seatedBench !== null) {
+      if (this.benchOccupants[this.seatedBench] === 'player') this.benchOccupants[this.seatedBench] = null
       this.seatedBench = null
       return
     }
     if (benchIndex !== undefined && BENCH_SPOTS[benchIndex]) {
+      // Never allow two characters to sit on top of each other on the same bench
+      if (this.benchOccupants[benchIndex] !== null) return
       const b = BENCH_SPOTS[benchIndex]
       this.player.x = b.seatX
       this.player.z = b.seatZ
       this.player.yaw = b.yaw
       this.seatedBench = benchIndex
+      this.benchOccupants[benchIndex] = 'player'
       this.clickTarget = null
     }
   }
@@ -256,7 +247,10 @@ export class ParkV2Sim {
 
     if (dx !== 0 || dz !== 0) {
       this.clickTarget = null
-      this.seatedBench = null
+      if (this.seatedBench !== null) {
+        if (this.benchOccupants[this.seatedBench] === 'player') this.benchOccupants[this.seatedBench] = null
+        this.seatedBench = null
+      }
       const len = Math.hypot(dx, dz)
       dx /= len
       dz /= len
@@ -332,30 +326,46 @@ export class ParkV2Sim {
         }
         if (npc.waitTimer === 0) {
           npc.actor.wave = 0
+          // Keep 1–3 NPCs visible on screen at a time
+          const visibleCount = this.npcs.filter((n) => n.actor.visible !== false).length
+          if (npc.goalState === 'inside' && visibleCount >= 3) {
+            npc.waitTimer = 3.0
+            continue
+          }
           npc.actor.visible = true
+          if (npc.goalState === 'sit') {
+            for (let bi = 0; bi < this.benchOccupants.length; bi++) {
+              if (this.benchOccupants[bi] === npc.actor.id) this.benchOccupants[bi] = null
+            }
+          }
           npc.goalState = 'walk'
         }
         continue
       }
 
-      npc.actor.sit = Math.max(0, npc.actor.sit - clampedDt * 8)
-      npc.actor.wave = Math.max(0, npc.actor.wave - clampedDt * 5)
+      npc.actor.sit = Math.max(0, npc.actor.sit - clampedDt * 5)
+      npc.actor.wave = Math.max(0, npc.actor.wave - clampedDt * 3)
       const wp = npc.waypoints[npc.routeIndex]
       const ndx = wp.x - npc.actor.x
       const ndz = wp.z - npc.actor.z
       const ndist = Math.hypot(ndx, ndz)
       if (ndist < 0.45) {
+        const visibleCount = this.npcs.filter((n) => n.actor.visible !== false).length
         if (wp.goal === 'sit0' || wp.goal === 'sit1') {
-          const bench = BENCH_SPOTS[wp.goal === 'sit0' ? 0 : 1]
-          npc.actor.x = bench.seatX
-          npc.actor.z = bench.seatZ
-          npc.actor.yaw = bench.yaw
-          npc.goalState = 'sit'
-          npc.waitTimer = 6.5
-        } else if (wp.goal === 'enterGrocer' || wp.goal === 'enterCafe') {
+          const bi = wp.goal === 'sit0' ? 0 : 1
+          if (this.benchOccupants[bi] === null) {
+            const bench = BENCH_SPOTS[bi]
+            npc.actor.x = bench.seatX
+            npc.actor.z = bench.seatZ
+            npc.actor.yaw = bench.yaw
+            npc.goalState = 'sit'
+            this.benchOccupants[bi] = npc.actor.id
+            npc.waitTimer = 7.5
+          }
+        } else if ((wp.goal === 'enterGrocer' || wp.goal === 'enterCafe') && visibleCount > 1) {
           npc.actor.visible = false
           npc.goalState = 'inside'
-          npc.waitTimer = 4.5
+          npc.waitTimer = 6.0
         }
         npc.routeIndex = (npc.routeIndex + 1) % npc.waypoints.length
       } else {
@@ -384,6 +394,7 @@ export class ParkV2Sim {
       }
     }
     for (let i = 0; i < BENCH_SPOTS.length; i++) {
+      if (this.benchOccupants[i] !== null) continue
       const b = BENCH_SPOTS[i]
       if (Math.hypot(this.player.x - b.x, this.player.z - b.z) <= 2.2) {
         return { action: 'sit', benchIndex: i, label: '🪑 Sit on Bench', canWave }

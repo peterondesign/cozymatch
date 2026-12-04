@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
+import { playSfx } from '../sfx'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 import { Merger, canvas, contactShadow, drawIcon, floorTexture, glowSprite, mats, mulberry, PLAQUE, rbox, tex, xf } from './kit'
 import { createProduce, type ProduceId } from './produce'
@@ -27,9 +28,9 @@ if (!app || !loading || !coinsEl || !cartButton || !cartLabel || !cartTotal || !
 const params = new URLSearchParams(location.search)
 const DEV = import.meta.env.DEV || params.has('dev')
 
-const resolution = new ResolutionBudget(devicePixelRatio)
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
-renderer.setPixelRatio(resolution.ratio)
+const resolution = new ResolutionBudget(Math.min(3, devicePixelRatio * 2))
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+renderer.setPixelRatio(Math.min(3, resolution.ratio * 2))
 renderer.setSize(innerWidth, innerHeight)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -414,8 +415,8 @@ function buildStore() {
   root.add(clerk)
   animated.clerk = clerk
 
-  // Swap in the FAL NPC-4 (dapper burgundy-vest shopkeeper) as the grocery store clerk
-  new GLTFLoader().load('/assets/park-v2/npcs/npc-4.glb', (gltf) => {
+  // Swap in the FAL NPC-4 (dapper burgundy-vest shopkeeper) from his animated rig so arms rest naturally down
+  new GLTFLoader().load('/assets/park-v2/npcs/npc-4-walk.glb', (gltf) => {
     const npc = gltf.scene
     npc.traverse((n) => {
       if ((n as THREE.Mesh).isMesh) {
@@ -427,18 +428,20 @@ function buildStore() {
     })
     const holder = new THREE.Group()
     holder.name = 'Shopkeeper (NPC-4)'
-    // Authored at 1.70m tall with feet at y = 0
     npc.scale.setScalar(3.55 / 1.7)
-    // Pose arms out of T-pose into a relaxed friendly counter stance
-    const leftArm = npc.getObjectByName('LeftArm')
+    // Sample a natural arms-down frame from the walk animation so he never T-poses
+    if (gltf.animations[0]) {
+      const mixer = new THREE.AnimationMixer(npc)
+      const action = mixer.clipAction(gltf.animations[0])
+      action.play()
+      mixer.setTime(0.18)
+      mixer.update(0)
+    }
     const rightArm = npc.getObjectByName('RightArm')
-    const leftForeArm = npc.getObjectByName('LeftForeArm')
-    const rightForeArm = npc.getObjectByName('RightForeArm')
-    if (leftArm) leftArm.rotation.set(0.22, 0, -1.18)
-    if (rightArm) rightArm.rotation.set(0.22, 0, 1.18)
-    if (leftForeArm) leftForeArm.rotation.set(0.35, 0, -0.18)
-    if (rightForeArm) rightForeArm.rotation.set(0.35, 0, 0.18)
-    if (rightArm) holder.userData.rightArmBone = rightArm
+    if (rightArm) {
+      holder.userData.rightArmBone = rightArm
+      holder.userData.rightArmRest = rightArm.rotation.clone()
+    }
     holder.add(npc)
     holder.position.set(0, CLERK_BASE_Y, COUNTER_Z - 0.9)
     root.remove(clerk)
@@ -649,6 +652,7 @@ function restockAll() {
 /* ---------- checkout: walk to the counter, confirm, pay ---------- */
 let coinAnim = 0
 function pay() {
+  playSfx('checkout')
   const total = cartSum()
   const result = useGrocerStore.getState().checkout()
   if (!result.ok) { say(result.message); return }
@@ -719,6 +723,8 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && confirming) { closeConfirm(); return }
   if (e.target instanceof HTMLElement && e.target.closest('input, select, textarea, button, summary, [contenteditable="true"], .scene-dev') || e.metaKey || e.ctrlKey || e.altKey) return
   if (e.code === 'KeyE' && !e.repeat) { requestCheckout(); return }
+  if (e.code === 'KeyC' && !e.repeat) { playSfx('uiClick'); document.getElementById('cart-toggle')?.click(); return }
+  if (e.code === 'KeyL' && !e.repeat) { playSfx('portalEnter'); window.location.assign('/park'); return }
   if (e.code === 'Enter' && confirming) { closeConfirm(); pay(); return }
   if (e.code === 'KeyN' && DEV && !e.repeat) { saveNight(!night); return }
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault()
@@ -941,7 +947,14 @@ function frame() {
     }
     if (arm) arm.rotation.set(THREE.MathUtils.lerp(0.9, 0.05, raise), 0, THREE.MathUtils.lerp(-0.35, -2.55, raise) + wag)
     const rightArmBone = clerk.userData.rightArmBone as THREE.Object3D | undefined
-    if (rightArmBone) rightArmBone.rotation.set(THREE.MathUtils.lerp(0.22, -0.45, raise), 0, THREE.MathUtils.lerp(1.18, -0.85, raise) + wag)
+    const rightArmRest = clerk.userData.rightArmRest as THREE.Euler | undefined
+    if (rightArmBone && rightArmRest) {
+      rightArmBone.rotation.set(
+        THREE.MathUtils.lerp(rightArmRest.x, rightArmRest.x - 1.8, raise),
+        rightArmRest.y,
+        THREE.MathUtils.lerp(rightArmRest.z, rightArmRest.z - 0.6, raise) + wag,
+      )
+    }
     clerk.position.y = CLERK_BASE_Y + Math.sin(t * 1.7) * 0.012
     clerk.rotation.z = Math.sin(t * 0.9) * 0.012
     clerk.rotation.y = Math.sin(t * 0.6) * 0.04 + (raise ? Math.sin(wave.t * 3) * 0.04 : 0)

@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import type { Movement } from '../Hud'
 import { markSceneReady } from '../sceneLifecycle'
 import { useSceneLighting, type LightingSettings } from '../sceneLighting'
+import { playSfx } from '../sfx'
 import { PARK_V2_BOUNDS, PARK_V2_CAMERA } from './parkV2Config'
 import { ParkV2Props } from './ParkV2Props'
 import { upgradeParkMaterial } from './parkMaterialLab'
@@ -301,7 +302,6 @@ function ReflectiveRiver({ night }: { night: boolean }) {
   const waterMask = useTexture('/assets/park-v2/park-water-mask.png')
   const reflection = useMemo(() => new PlanarReflection(0.35), [])
   const meshRef = useRef<THREE.Mesh>(null)
-  const reflTick = useRef(0)
 
   useEffect(() => () => reflection.dispose(), [reflection])
 
@@ -309,6 +309,10 @@ function ReflectiveRiver({ night }: { night: boolean }) {
     () =>
       new THREE.ShaderMaterial({
         transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
         uniforms: {
           uTime: { value: 0 },
           uNight: { value: 0 },
@@ -450,7 +454,7 @@ function ReflectiveRiver({ night }: { night: boolean }) {
       rotation={[-Math.PI / 2, 0, 0]}
       material={mat}
       onBeforeRender={(renderer, scene, camera) => {
-        if (meshRef.current && (reflTick.current++ % 3 === 0)) reflection.render(renderer, scene, camera, meshRef.current)
+        if (meshRef.current) reflection.render(renderer, scene, camera, meshRef.current)
       }}
     >
       <planeGeometry args={[w, h]} />
@@ -476,11 +480,11 @@ function Lighting({ night, settings }: { night: boolean; settings: LightingSetti
     const n = blendRef.current
     gl.toneMappingExposure = settings.exposure
     if (sunRef.current) {
-      sunRef.current.intensity = (2.3 - 1.3 * n) * settings.sun
+      sunRef.current.intensity = (1.85 - 1.0 * n) * settings.sun
       sunRef.current.color.set(settings.sunColor)
     }
     if (hemiRef.current) {
-      hemiRef.current.intensity = (1.25 - 0.55 * n) * settings.ambient
+      hemiRef.current.intensity = (1.35 - 0.55 * n) * settings.ambient
       hemiRef.current.color.set(settings.ambientColor)
     }
     if (scene.fog) {
@@ -494,11 +498,11 @@ function Lighting({ night, settings }: { night: boolean; settings: LightingSetti
       <directionalLight
         ref={sunRef}
         position={[-18, 15, 10]}
-        intensity={2.3}
+        intensity={1.85}
         color={settings.sunColor}
         castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0004}
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0003}
         shadow-camera-left={-26}
         shadow-camera-right={26}
         shadow-camera-top={20}
@@ -529,12 +533,12 @@ function SimulationRunner({
 
   useEffect(() => {
     controls.current = {
-      wave: () => sim.wave(),
+      wave: () => { playSfx('wave'); sim.wave() },
       interact: () => {
         const ctx = sim.getContext()
         if (ctx.action === 'portal' && ctx.portalId) onPortal(ctx.portalId)
-        else if (ctx.action === 'sit') sim.sitOrStand(ctx.benchIndex)
-        else if (ctx.action === 'stand') sim.sitOrStand()
+        else if (ctx.action === 'sit') { playSfx('sitBench'); sim.sitOrStand(ctx.benchIndex) }
+        else if (ctx.action === 'stand') { playSfx('standUp'); sim.sitOrStand() }
       },
     }
     return () => {
@@ -544,6 +548,7 @@ function SimulationRunner({
 
   useFrame((_, dt) => {
     const ctx = sim.step(dt, movement.current, playerSpeed, npcSpeed / 1.6)
+    if (sim.player.walk > 0.35) playSfx('footstep')
     const key = `${ctx.action}|${ctx.portalId ?? ''}|${ctx.benchIndex ?? ''}|${ctx.canWave}`
     if (key !== lastKeyRef.current) {
       lastKeyRef.current = key
@@ -599,7 +604,7 @@ export function ParkV2Scene({
   return (
     <Canvas
       shadows
-      dpr={[1, 1.35]}
+      dpr={[2, 2.5]}
       camera={{ fov: PARK_V2_CAMERA.fov, position: [...PARK_V2_CAMERA.position], near: 0.2, far: 240 }}
       gl={{ antialias: true, toneMapping: THREE.NoToneMapping, toneMappingExposure: settings.exposure, alpha: false }}
       onCreated={() => {}}
@@ -624,7 +629,7 @@ export function ParkV2Scene({
         npcSpeed={settings.npcSpeed}
       />
       <ParkClickMarker click={groundClick} sim={sim} />
-      <EffectComposer multisampling={0}>
+      <EffectComposer multisampling={4}>
         <N8AO aoRadius={0.45} intensity={1.15} color="#3d2817" quality="performance" halfRes />
         <Bloom mipmapBlur luminanceThreshold={1.0} intensity={night ? 0.5 : 0.26} />
         <HueSaturation saturation={(settings.saturation - 1) * 0.6 + 0.05} />
