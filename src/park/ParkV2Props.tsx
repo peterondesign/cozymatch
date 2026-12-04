@@ -20,7 +20,7 @@ const PROP_GLBS = [
   '/assets/park-v2/park-lamp.glb',
   '/assets/grocer/shopping-cart.glb',
 ]
-PROP_GLBS.forEach((p) => useGLTF.preload(p))
+void PROP_GLBS
 
 function stylizeMaterial(material: THREE.Material | THREE.Material[], slotHint?: string): THREE.Material | THREE.Material[] {
   if (Array.isArray(material)) return material.map((m) => upgradeParkMaterial(m, slotHint))

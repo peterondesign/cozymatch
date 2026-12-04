@@ -65,7 +65,7 @@ export const useSceneLighting = create<LightingStore>()(persist((set) => ({
     profiles: { ...state.profiles, [scene]: { ...state.profiles[scene], [theme]: defaultLighting(scene, theme) } },
   })),
 }), {
-  name: 'cozymatch-scene-lighting',
+  name: 'cozymatch-scene-lighting-v2',
   partialize: ({ profiles }) => ({ profiles }),
   merge: (saved, current) => {
     if (saved === undefined) return current

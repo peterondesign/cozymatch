@@ -165,46 +165,31 @@ function PicketSign3D({ text, tone }: { text: string; tone: 'good' | 'bad' | 'ne
   )
 }
 
-/** 5-stage 3D Strawberry Plant. */
+/** 5-stage 3D Strawberry Plant using FAL Tripo3D GLB scaled smoothly by growth stage. */
 function StrawberryPlant3D({ stage, sway }: { stage: number; sway: number }) {
+  const { scene } = useGLTF('/assets/garden/fal-strawberry-plant.glb')
+  const model = useMemo(() => {
+    const c = scene.clone(true)
+    const box = new THREE.Box3().setFromObject(c)
+    const sz = new THREE.Vector3()
+    const ctr = new THREE.Vector3()
+    box.getSize(sz)
+    box.getCenter(ctr)
+    const s = sz.y > 0.001 ? 1.25 / sz.y : 1
+    c.scale.setScalar(s)
+    c.position.set(-ctr.x * s, -box.min.y * s, -ctr.z * s)
+    c.traverse((n) => {
+      if ((n as THREE.Mesh).isMesh) {
+        n.castShadow = true
+        n.receiveShadow = true
+      }
+    })
+    return c
+  }, [scene])
   const scale = 0.42 + stage * 0.16
   return (
     <group scale={scale} rotation={[0, 0, sway]}>
-      {/* Leafy bush lobes */}
-      {[
-        [0, 0.35, 0, 0.48],
-        [-0.36, 0.28, 0.15, 0.36],
-        [0.36, 0.28, 0.12, 0.36],
-        [0, 0.3, -0.32, 0.38],
-        [-0.22, 0.5, -0.1, 0.32],
-        [0.24, 0.48, -0.08, 0.32],
-      ].map(([x, y, z, r], i) => (
-        <mesh key={i} position={[x, y, z]} castShadow receiveShadow>
-          <dodecahedronGeometry args={[r, 1]} />
-          <meshStandardMaterial color={i % 2 === 0 ? '#5c9436' : '#6ea842'} roughness={0.82} />
-        </mesh>
-      ))}
-      {/* Stage 2+: white strawberry blossoms */}
-      {stage >= 2 &&
-        [[-0.34, 0.55, 0.32], [0.32, 0.58, 0.28], [0, 0.72, 0.22]].map(([x, y, z], i) => (
-          <mesh key={`bl-${i}`} position={[x, y, z]} castShadow>
-            <sphereGeometry args={[0.085, 8, 8]} />
-            <meshStandardMaterial color="#fff9eb" roughness={0.7} />
-          </mesh>
-        ))}
-      {/* Stage 3–4: ripe ruby strawberries */}
-      {stage >= 3 &&
-        [
-          [-0.42, 0.38, 0.42],
-          [0.38, 0.42, 0.4],
-          [0.05, 0.52, 0.46],
-          ...(stage >= 4 ? [[-0.18, 0.26, 0.48], [0.22, 0.28, 0.46]] : []),
-        ].map(([x, y, z], i) => (
-          <mesh key={`sb-${i}`} position={[x, y, z]} rotation={[0.2, 0, i % 2 ? -0.2 : 0.2]} castShadow>
-            <coneGeometry args={[0.12, 0.24, 10]} />
-            <meshStandardMaterial color="#e03a34" roughness={0.48} />
-          </mesh>
-        ))}
+      <primitive object={model} />
     </group>
   )
 }

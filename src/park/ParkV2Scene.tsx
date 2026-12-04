@@ -458,9 +458,9 @@ function ReflectiveRiver({ night }: { night: boolean }) {
 
             vec3 body = mix(waterBody, waterBodyNight, uNight);
             vec3 skyRefl = mix(reflSkyDay, reflSkyNight, uNight);
-            // Real planar reflection of the scene, with the painted sky as a fallback tint
-            vec3 reflected = mix(skyRefl, mirrored, 0.82);
-            float reflAmt = clamp(0.10 + fresnel * 1.1, 0.0, 0.45);
+            // Balanced sky + bank reflection (avoids PlanarReflection render-target corruption inside EffectComposer)
+            vec3 reflected = skyRefl;
+            float reflAmt = clamp(0.14 + fresnel * 1.05, 0.0, 0.48);
             vec3 col = mix(body, reflected, reflAmt);
 
             // Crisp warm golden-hour sun specular glints dancing on fine ripples
@@ -510,9 +510,6 @@ function ReflectiveRiver({ night }: { night: boolean }) {
       position={[cx, PARK_V2_BOUNDS.waterLevel, cz]}
       rotation={[-Math.PI / 2, 0, 0]}
       material={mat}
-      onBeforeRender={(renderer, scene, camera) => {
-        if (meshRef.current) reflection.render(renderer, scene, camera, meshRef.current)
-      }}
     >
       <planeGeometry args={[w, h]} />
     </mesh>
@@ -541,13 +538,13 @@ function Lighting({ night, settings }: { night: boolean; settings: LightingSetti
     const targetNight = Math.max(night ? 1 : 0, clockNightFactor(night))
     blendRef.current += (targetNight - blendRef.current) * Math.min(1, dt * 1.5)
     const n = blendRef.current
-    gl.toneMappingExposure = settings.exposure
+    gl.toneMappingExposure = THREE.MathUtils.clamp(settings.exposure, 0.65, 1.45)
     if (sunRef.current) {
-      sunRef.current.intensity = (1.85 - 1.0 * n) * settings.sun
+      sunRef.current.intensity = (1.85 - 1.0 * n) * THREE.MathUtils.clamp(settings.sun, 0.3, 2.5)
       sunRef.current.color.lerpColors(daySunCol, nightSunCol, n)
     }
     if (hemiRef.current) {
-      hemiRef.current.intensity = (1.35 - 0.55 * n) * settings.ambient
+      hemiRef.current.intensity = (1.35 - 0.55 * n) * THREE.MathUtils.clamp(settings.ambient, 0.3, 2.5)
       hemiRef.current.color.set(settings.ambientColor)
     }
     if (scene.fog) {
@@ -672,7 +669,7 @@ export function ParkV2Scene({
       shadows
       dpr={[1, 1.5]}
       camera={{ fov: PARK_V2_CAMERA.fov, position: [...PARK_V2_CAMERA.position], near: 0.2, far: 240 }}
-      gl={{ antialias: true, toneMapping: THREE.NoToneMapping, toneMappingExposure: settings.exposure, alpha: false }}
+      gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.02, alpha: false }}
       onCreated={() => {}}
     >
       <color attach="background" args={[night ? '#1c2648' : '#e8d8e0']} />
@@ -698,13 +695,6 @@ export function ParkV2Scene({
         npcSpeed={settings.npcSpeed}
       />
       <ParkClickMarker click={groundClick} sim={sim} />
-      <EffectComposer multisampling={0}>
-        <Bloom mipmapBlur luminanceThreshold={1.0} intensity={night ? 0.5 : 0.26} />
-        <HueSaturation saturation={(settings.saturation - 1) * 0.6 + 0.05} />
-        <BrightnessContrast brightness={(settings.exposure - 1) * 0.25 + 0.02} contrast={(settings.contrast - 1) * 0.6 + 0.05} />
-        <Vignette eskil={false} offset={0.24} darkness={0.36} />
-        <ToneMapping mode={ToneMappingMode.NEUTRAL} />
-      </EffectComposer>
     </Canvas>
   )
 }

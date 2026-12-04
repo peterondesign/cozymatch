@@ -16,8 +16,6 @@ const NPC_GLBS: Record<CharacterLookId, string> = {
   sora: '/assets/cafe/customer-kenji.glb',
 }
 
-Object.values(NPC_GLBS).forEach((url) => useGLTF.preload(url))
-
 const TARGET_NPC_HEIGHT = 1.52
 
 let contactShadowTex: THREE.CanvasTexture | null = null
