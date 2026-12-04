@@ -5,14 +5,17 @@ import './matchaLoader.css'
 
 export function MatchaLoader({ children }: { children: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [visible, setVisible] = useState(() => !new URLSearchParams(location.search).has('noloader'))
+  const pathname = location.pathname.toLowerCase()
+  const [visible, setVisible] = useState(() => !new URLSearchParams(location.search).has('noloader') && !pathname.startsWith('/visual-system'))
   const [fading, setFading] = useState(false)
   const [night, setNight] = useState(isNight)
   const [step, setStep] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const destination = location.pathname.toLowerCase().startsWith('/park') ? 'park'
-    : location.pathname.toLowerCase().startsWith('/cafe') ? 'cafe'
-      : location.pathname.toLowerCase().startsWith('/garden') ? 'garden' : 'grocer'
+  const destination = pathname.startsWith('/park') ? 'park'
+    : pathname.startsWith('/cafe') ? 'cafe'
+      : pathname.startsWith('/garden') ? 'garden'
+        : pathname.startsWith('/visual-system') ? 'visual-system'
+          : 'grocer'
 
   useEffect(() => {
     const theme = () => setNight(isNight())
@@ -77,7 +80,7 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
           <h1>Preparing your matcha…</h1>
           <p>{error ?? matchaSteps[step]}</p>
           <div className="matcha-loader-steps" aria-hidden="true">{matchaSteps.map((label, index) => <span key={label} className={index <= step ? 'active' : ''} />)}</div>
-          <span className="matcha-loader-destination">Next stop · {destination === 'cafe' ? 'Café' : destination === 'park' ? 'Cozy Park' : destination === 'garden' ? 'Garden' : 'Grocer'}</span>
+          <span className="matcha-loader-destination">Next stop · {destination === 'cafe' ? 'Café' : destination === 'park' ? 'Cozy Park' : destination === 'garden' ? 'Garden' : destination === 'visual-system' ? 'Visual system' : 'Grocer'}</span>
           {error && <button onClick={() => location.reload()}>Reload scene</button>}
         </div>
       </div>
