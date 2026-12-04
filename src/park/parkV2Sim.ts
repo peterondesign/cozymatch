@@ -13,6 +13,7 @@ export type ParkActor = {
   sit: number
   wave: number
   phase: number
+  visible?: boolean
 }
 
 export type PortalId = 'grocer' | 'tea' | 'garden'
@@ -38,24 +39,24 @@ export const PORTAL_SPOTS: { id: PortalId; x: number; z: number; radius: number;
   { id: 'garden', x: -10.86, z: 3.0, radius: 2.9, label: '🌱 Inspect Garden' },
 ]
 
-// Bridge centerline & dimensions matching Park_v2.webp
+// Bridge centerline & dimensions matching Park_v2.webp (generous ramps for effortless climbing)
 export const BRIDGE = {
   cx: 4.14,
   cz: 3.19,
   yaw: -0.34,
-  halfSpan: 2.8,
-  halfWidth: 1.15,
+  halfSpan: 3.8,
+  halfWidth: 1.7,
   archHeight: 0.94,
 }
 
 const OBSTACLES: { x: number; z: number; rx: number; rz: number }[] = [
-  { x: -13.78, z: -13.76, rx: 3.8, rz: 2.5 }, // Grocer building
-  { x: 14.5, z: -8.99, rx: 2.2, rz: 1.8 },    // Matcha kiosk
-  { x: -10.86, z: 3.0, rx: 2.1, rz: 1.6 },    // Garden fence
-  { x: -3.06, z: -4.15, rx: 1.0, rz: 0.8 },   // Central island boulder
-  { x: -8.21, z: 9.0, rx: 0.9, rz: 0.7 },     // Bottom-left boulder
-  { x: 5.1, z: 13.19, rx: 1.0, rz: 0.8 },     // Bottom-right boulder
-  { x: 9.27, z: 5.38, rx: 0.9, rz: 0.7 },     // Riverbank boulder
+  { x: -13.78, z: -13.76, rx: 2.6, rz: 1.8 }, // Grocer building
+  { x: 14.5, z: -8.99, rx: 1.5, rz: 1.2 },    // Matcha kiosk
+  { x: -10.86, z: 3.0, rx: 1.4, rz: 1.1 },    // Garden fence
+  { x: -3.06, z: -4.15, rx: 0.65, rz: 0.55 }, // Central island boulder
+  { x: -8.21, z: 9.0, rx: 0.6, rz: 0.5 },     // Bottom-left boulder
+  { x: 5.1, z: 13.19, rx: 0.65, rz: 0.55 },   // Bottom-right boulder
+  { x: 9.27, z: 5.38, rx: 0.6, rz: 0.5 },     // Riverbank boulder
 ]
 
 // Approximate river polygon capsules for fast deterministic walkability checks
@@ -93,7 +94,7 @@ export function groundElevation(x: number, z: number): number {
 }
 
 export function isWalkable(x: number, z: number): boolean {
-  if (x < -19 || x > 19 || z < -18 || z > 14.5) return false
+  if (x < -21 || x > 21 || z < -19 || z > 15.5) return false
   if (isOnBridge(x, z)) return true
   for (const obs of OBSTACLES) {
     const nx = (x - obs.x) / obs.rx
@@ -108,30 +109,57 @@ export function isWalkable(x: number, z: number): boolean {
   return true
 }
 
-const NPC_ROUTES: { id: string; look: CharacterLookId; speed: number; waypoints: [number, number][] }[] = [
+type NpcWaypoint = { x: number; z: number; goal?: 'sit0' | 'sit1' | 'enterGrocer' | 'enterCafe' }
+
+const NPC_ROUTES: { id: string; look: CharacterLookId; speed: number; waypoints: NpcWaypoint[] }[] = [
   {
     id: 'mina',
     look: 'mina',
     speed: 1.65,
-    waypoints: [[-8.6, -5.8], [-5.2, -9.8], [-1.0, -9.2], [-3.8, -0.5], [-8.8, -1.8]],
+    waypoints: [
+      { x: -11.2, z: -10.6, goal: 'enterGrocer' },
+      { x: -5.2, z: -9.8 },
+      { x: 2.31, z: -6.82, goal: 'sit0' },
+      { x: -3.8, z: -0.5 },
+      { x: -8.6, z: -5.8 },
+    ],
   },
   {
     id: 'ren',
     look: 'ren',
     speed: 1.45,
-    waypoints: [[-1.5, -13.2], [3.5, -11.5], [0.5, -9.8], [-5.2, -11.2]],
+    waypoints: [
+      { x: -1.5, z: -13.2 },
+      { x: 3.5, z: -11.5 },
+      { x: 13.2, z: -6.8, goal: 'enterCafe' },
+      { x: 0.5, z: -9.8 },
+      { x: -5.2, z: -11.2 },
+    ],
   },
   {
     id: 'kenji',
     look: 'kenji',
     speed: 1.55,
-    waypoints: [[4.5, -10.8], [9.2, -8.5], [5.8, -5.2], [2.4, -8.2]],
+    waypoints: [
+      { x: 4.5, z: -10.8 },
+      { x: 9.2, z: -8.5 },
+      { x: 4.14, z: 3.19 },
+      { x: 10.45, z: 6.45, goal: 'sit1' },
+      { x: 4.14, z: 3.19 },
+      { x: 2.4, z: -8.2 },
+    ],
   },
   {
     id: 'hana',
     look: 'hana',
     speed: 1.7,
-    waypoints: [[9.6, -6.5], [12.8, -6.8], [8.8, -4.5], [5.2, -4.2], [6.4, -7.8]],
+    waypoints: [
+      { x: 9.6, z: -6.5 },
+      { x: 13.2, z: -6.8, goal: 'enterCafe' },
+      { x: 8.8, z: -4.5 },
+      { x: -11.2, z: -10.6, goal: 'enterGrocer' },
+      { x: 6.4, z: -7.8 },
+    ],
   },
 ]
 
@@ -139,7 +167,7 @@ const PLAYER_SPEED = 4.6
 
 export class ParkV2Sim {
   public player: ParkActor
-  public npcs: { actor: ParkActor; routeIndex: number; speed: number; waypoints: [number, number][]; waitTimer: number }[]
+  public npcs: { actor: ParkActor; routeIndex: number; speed: number; waypoints: NpcWaypoint[]; waitTimer: number; goalState: 'walk' | 'sit' | 'inside' }[]
   public clickTarget: { x: number; z: number; benchIndex?: number } | null = null
   public seatedBench: number | null = null
   private waveTimer = 0
@@ -156,24 +184,27 @@ export class ParkV2Sim {
       sit: 0,
       wave: 0,
       phase: 0,
+      visible: true,
     }
     this.npcs = NPC_ROUTES.map((r) => ({
       actor: {
         id: r.id,
         look: r.look,
-        x: r.waypoints[0][0],
+        x: r.waypoints[0].x,
         y: 0,
-        z: r.waypoints[0][1],
+        z: r.waypoints[0].z,
         yaw: 0,
         walk: 0,
         sit: 0,
         wave: 0,
         phase: Math.random() * 6,
+        visible: true,
       },
       routeIndex: 1 % r.waypoints.length,
       speed: r.speed,
       waypoints: r.waypoints,
       waitTimer: 0,
+      goalState: 'walk',
     }))
   }
 
@@ -218,7 +249,7 @@ export class ParkV2Sim {
     }
   }
 
-  public step(dt: number, movement: Movement): ParkContext {
+  public step(dt: number, movement: Movement, playerSpeed = PLAYER_SPEED, npcSpeedScale = 1): ParkContext {
     const clampedDt = Math.min(0.05, dt)
     let dx = (movement.right ? 1 : 0) - (movement.left ? 1 : 0)
     let dz = (movement.down ? 1 : 0) - (movement.up ? 1 : 0)
@@ -246,20 +277,34 @@ export class ParkV2Sim {
 
     const moving = dx !== 0 || dz !== 0
     if (moving) {
-      const nx = this.player.x + dx * PLAYER_SPEED * clampedDt
-      const nz = this.player.z + dz * PLAYER_SPEED * clampedDt
+      const stepDist = playerSpeed * clampedDt
+      const nx = this.player.x + dx * stepDist
+      const nz = this.player.z + dz * stepDist
+      let moved = false
       if (isWalkable(nx, nz)) {
         this.player.x = nx
         this.player.z = nz
-      } else if (isWalkable(nx, this.player.z)) {
-        this.player.x = nx
-      } else if (isWalkable(this.player.x, nz)) {
-        this.player.z = nz
+        moved = true
       } else {
-        this.clickTarget = null
+        // Gentle tangent slide-guidance around boulders, banks, and onto the bridge
+        const baseAngle = Math.atan2(dz, dx)
+        for (const deg of [25, -25, 50, -50, 75, -75, 90, -90]) {
+          const a = baseAngle + (deg * Math.PI) / 180
+          const tx = this.player.x + Math.cos(a) * stepDist * 0.85
+          const tz = this.player.z + Math.sin(a) * stepDist * 0.85
+          if (isWalkable(tx, tz)) {
+            this.player.x = tx
+            this.player.z = tz
+            dx = Math.cos(a)
+            dz = Math.sin(a)
+            moved = true
+            break
+          }
+        }
       }
+      if (!moved) this.clickTarget = null
       this.player.yaw = Math.atan2(dx, dz)
-      this.player.phase += clampedDt * 9.5
+      this.player.phase += clampedDt * (playerSpeed * 2.05)
     }
 
     this.player.y = groundElevation(this.player.x, this.player.z)
@@ -272,36 +317,57 @@ export class ParkV2Sim {
       this.player.wave = Math.max(0, this.player.wave - clampedDt * 6)
     }
 
-    // Update strolling NPCs
+    // Update goal-driven NPCs (strolling, sitting on benches, entering/leaving shops)
     let canWave = false
     for (const npc of this.npcs) {
       const distToPlayer = Math.hypot(npc.actor.x - this.player.x, npc.actor.z - this.player.z)
-      if (distToPlayer < 5.5) canWave = true
+      if (npc.actor.visible !== false && distToPlayer < 5.5) canWave = true
 
       if (npc.waitTimer > 0) {
         npc.waitTimer = Math.max(0, npc.waitTimer - clampedDt)
         npc.actor.walk = Math.max(0, npc.actor.walk - clampedDt * 8)
-        npc.actor.yaw = Math.atan2(this.player.x - npc.actor.x, this.player.z - npc.actor.z)
-        if (npc.waitTimer === 0) npc.actor.wave = 0
+        npc.actor.sit += ((npc.goalState === 'sit' ? 1 : 0) - npc.actor.sit) * Math.min(1, clampedDt * 8)
+        if (npc.goalState === 'walk') {
+          npc.actor.yaw = Math.atan2(this.player.x - npc.actor.x, this.player.z - npc.actor.z)
+        }
+        if (npc.waitTimer === 0) {
+          npc.actor.wave = 0
+          npc.actor.visible = true
+          npc.goalState = 'walk'
+        }
         continue
       }
 
+      npc.actor.sit = Math.max(0, npc.actor.sit - clampedDt * 8)
       npc.actor.wave = Math.max(0, npc.actor.wave - clampedDt * 5)
-      const [wx, wz] = npc.waypoints[npc.routeIndex]
-      const ndx = wx - npc.actor.x
-      const ndz = wz - npc.actor.z
+      const wp = npc.waypoints[npc.routeIndex]
+      const ndx = wp.x - npc.actor.x
+      const ndz = wp.z - npc.actor.z
       const ndist = Math.hypot(ndx, ndz)
-      if (ndist < 0.35) {
+      if (ndist < 0.45) {
+        if (wp.goal === 'sit0' || wp.goal === 'sit1') {
+          const bench = BENCH_SPOTS[wp.goal === 'sit0' ? 0 : 1]
+          npc.actor.x = bench.seatX
+          npc.actor.z = bench.seatZ
+          npc.actor.yaw = bench.yaw
+          npc.goalState = 'sit'
+          npc.waitTimer = 6.5
+        } else if (wp.goal === 'enterGrocer' || wp.goal === 'enterCafe') {
+          npc.actor.visible = false
+          npc.goalState = 'inside'
+          npc.waitTimer = 4.5
+        }
         npc.routeIndex = (npc.routeIndex + 1) % npc.waypoints.length
       } else {
-        const vx = (ndx / ndist) * npc.speed * clampedDt
-        const vz = (ndz / ndist) * npc.speed * clampedDt
+        const speed = npc.speed * npcSpeedScale
+        const vx = (ndx / ndist) * speed * clampedDt
+        const vz = (ndz / ndist) * speed * clampedDt
         npc.actor.x += vx
         npc.actor.z += vz
         npc.actor.y = groundElevation(npc.actor.x, npc.actor.z)
         npc.actor.yaw = Math.atan2(ndx, ndz)
         npc.actor.walk = Math.min(1, npc.actor.walk + clampedDt * 8)
-        npc.actor.phase += clampedDt * 7.2
+        npc.actor.phase += clampedDt * (speed * 4.4)
       }
     }
 

@@ -212,13 +212,13 @@ def pose_walk(s):
     rot("head", Z_AXIS, 3.0 * swing)
     # Legs: forward swing is a negative rotation about +X; knees flex while the leg swings through
     for side, sign, flex in (("L", -1.0, max(0.0, math.cos(s))), ("R", 1.0, max(0.0, -math.cos(s)))):
-        rot(f"thigh.{side}", X_AXIS, sign * 22.0 * swing)
-        rot(f"shin.{side}", X_AXIS, 6.0 + 32.0 * flex)
-        rot(f"foot.{side}", X_AXIS, -0.5 * (sign * 22.0 * swing + 6.0 + 32.0 * flex))
+        rot(f"thigh.{side}", X_AXIS, sign * 27.0 * swing)
+        rot(f"shin.{side}", X_AXIS, 6.0 + 38.0 * flex)
+        rot(f"foot.{side}", X_AXIS, -0.5 * (sign * 27.0 * swing + 6.0 + 38.0 * flex))
     # Arms swing opposite to the legs
     arms_down(74.0, 74.0)
-    rot("upper_arm.L", X_AXIS, 20.0 * swing)
-    rot("upper_arm.R", X_AXIS, -20.0 * swing)
+    rot("upper_arm.L", X_AXIS, 24.0 * swing)
+    rot("upper_arm.R", X_AXIS, -24.0 * swing)
     rot("forearm.L", X_AXIS, -14.0 - 12.0 * max(0.0, -swing))
     rot("forearm.R", X_AXIS, -14.0 - 12.0 * max(0.0, swing))
 

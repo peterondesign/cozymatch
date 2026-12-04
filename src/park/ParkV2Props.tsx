@@ -4,14 +4,15 @@ import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { BENCH_SPOTS, BRIDGE, PORTAL_SPOTS } from './parkV2Sim'
 import { useHeroAsset, type HeroSlot } from './parkHeroAssets'
+import { upgradeParkMaterial } from './parkMaterialLab'
 
 const PROP_GLBS = [
   '/assets/park-v2/park-grocer.glb',
   '/assets/park-v2/park-kiosk.glb',
   '/assets/park-v2/park-bridge.glb',
   '/assets/park-v2/park-garden.glb',
-  '/assets/park-v2/park-cherry-tree.glb',
-  '/assets/park-v2/park-oak-tree.glb',
+  '/assets/park-v2/fal-tree-1.glb',
+  '/assets/park-v2/fal-tree-2.glb',
   '/assets/park-v2/park-bush.glb',
   '/assets/park-v2/park-boulder.glb',
   '/assets/park-v2/park-bench.glb',
@@ -20,25 +21,9 @@ const PROP_GLBS = [
 ]
 PROP_GLBS.forEach((p) => useGLTF.preload(p))
 
-function stylizeMaterial(material: THREE.Material | THREE.Material[]): THREE.Material | THREE.Material[] {
-  if (Array.isArray(material)) return material.map(stylizeMaterial) as THREE.Material[]
-  const m = material as THREE.MeshStandardMaterial
-  if (m.name === 'LeafNeon') {
-    const c = m.clone() as THREE.MeshStandardMaterial
-    c.color.set('#f4efd8')
-    c.emissive.set('#fff3cf')
-    c.emissiveIntensity = 1.2
-    return c
-  }
-  if (m.name === 'GrocerGlass') {
-    const c = m.clone() as THREE.MeshStandardMaterial
-    c.transparent = true
-    c.opacity = 0.55
-    c.depthWrite = false
-    c.roughness = 0.12
-    return c
-  }
-  return material
+function stylizeMaterial(material: THREE.Material | THREE.Material[], slotHint?: string): THREE.Material | THREE.Material[] {
+  if (Array.isArray(material)) return material.map((m) => upgradeParkMaterial(m, slotHint))
+  return upgradeParkMaterial(material, slotHint)
 }
 
 function PropInstance({
@@ -47,12 +32,14 @@ function PropInstance({
   rotation = [0, 0, 0],
   scale = 1,
   targetHeight,
+  slotHint,
 }: {
   url: string
   position: [number, number, number]
   rotation?: [number, number, number]
   scale?: number | [number, number, number]
   targetHeight?: number
+  slotHint?: string
 }) {
   const { scene } = useGLTF(url)
   const obj = useMemo(() => {
@@ -63,7 +50,7 @@ function PropInstance({
         const mesh = child as THREE.Mesh
         mesh.castShadow = true
         mesh.receiveShadow = true
-        mesh.material = stylizeMaterial(mesh.material)
+        mesh.material = stylizeMaterial(mesh.material, slotHint)
       }
     })
     if (targetHeight) {
@@ -78,7 +65,7 @@ function PropInstance({
     }
     root.add(cloned)
     return root
-  }, [scene, targetHeight])
+  }, [scene, targetHeight, slotHint])
 
   return <primitive object={obj} position={position} rotation={rotation} scale={scale} />
 }
@@ -86,7 +73,7 @@ function PropInstance({
 /** Uses a hand-made hero GLB when listed in hero/manifest.json, else the procedural placeholder. */
 function HeroProp({ slot, url, ...rest }: { slot: HeroSlot } & Parameters<typeof PropInstance>[0]) {
   const asset = useHeroAsset(slot, url)
-  return <PropInstance {...rest} url={asset.url} targetHeight={asset.targetHeight ?? rest.targetHeight} />
+  return <PropInstance {...rest} url={asset.url} slotHint={slot} targetHeight={asset.targetHeight ?? rest.targetHeight} />
 }
 
 /** Pulsing golden ground ring highlighting interactive portals. */
@@ -151,11 +138,11 @@ function RiverAndGroundDressing() {
 
   return (
     <group>
-      {/* Riverbank stones */}
+      {/* Riverbank chiseled stones */}
       {riverStones.map(([x, z, s], i) => (
         <mesh key={`rs-${i}`} position={[x, -0.06, z]} scale={[s * 1.35, s * 0.65, s]} rotation={[0, i * 0.9, 0]} castShadow receiveShadow>
-          <dodecahedronGeometry args={[0.6, 1]} />
-          <meshStandardMaterial color={i % 2 === 0 ? '#a99e92' : '#968d83'} roughness={0.9} />
+          <dodecahedronGeometry args={[0.6, 0]} />
+          <meshPhysicalMaterial color={i % 2 === 0 ? '#a99e92' : '#968d83'} roughness={0.9} specularIntensity={0.2} />
         </mesh>
       ))}
 
@@ -252,15 +239,15 @@ export function ParkV2Props({ night }: { night: boolean }) {
         <meshStandardMaterial color="#676a6e" roughness={0.75} />
       </mesh>
 
-      {/* 6. Stylized Pink Cherry Blossom Trees (exact Park_v2.webp placements) */}
-      <HeroProp slot="cherryTree" url="/assets/park-v2/park-cherry-tree.glb" position={[-14.6, 0, 1.8]} rotation={[0, 0.5, 0]} scale={1.25} />
-      <HeroProp slot="cherryTree" url="/assets/park-v2/park-cherry-tree.glb" position={[-4.6, 0, -21.2]} rotation={[0, 1.4, 0]} scale={1.08} />
-      <HeroProp slot="cherryTree" url="/assets/park-v2/park-cherry-tree.glb" position={[11.2, 0, -16.2]} rotation={[0, 2.3, 0]} scale={1.12} />
-      <HeroProp slot="cherryTree" url="/assets/park-v2/park-cherry-tree.glb" position={[17.5, 0, -4.8]} rotation={[0, 0.9, 0]} scale={1.22} />
+      {/* 6. Stylized Pink Cherry Blossom Trees (FAL sculpted GLB) */}
+      <HeroProp slot="cherryTree" url="/assets/park-v2/fal-tree-1.glb" position={[-14.6, 0, 1.8]} rotation={[0, 0.5, 0]} targetHeight={5.6} />
+      <HeroProp slot="cherryTree" url="/assets/park-v2/fal-tree-1.glb" position={[-4.6, 0, -21.2]} rotation={[0, 1.4, 0]} targetHeight={4.9} />
+      <HeroProp slot="cherryTree" url="/assets/park-v2/fal-tree-1.glb" position={[11.2, 0, -16.2]} rotation={[0, 2.3, 0]} targetHeight={5.1} />
+      <HeroProp slot="cherryTree" url="/assets/park-v2/fal-tree-1.glb" position={[17.5, 0, -4.8]} rotation={[0, 0.9, 0]} targetHeight={5.5} />
 
-      {/* 7. Plump Olive Oak Trees */}
-      <HeroProp slot="oakTree" url="/assets/park-v2/park-oak-tree.glb" position={[11.9, 0, 4.0]} rotation={[0, 0.4, 0]} scale={1.28} />
-      <HeroProp slot="oakTree" url="/assets/park-v2/park-oak-tree.glb" position={[-9.8, 0, -23.2]} rotation={[0, 1.8, 0]} scale={0.95} />
+      {/* 7. Plump Olive Oak Trees (FAL sculpted GLB) */}
+      <HeroProp slot="oakTree" url="/assets/park-v2/fal-tree-2.glb" position={[11.9, 0, 4.0]} rotation={[0, 0.4, 0]} targetHeight={5.8} />
+      <HeroProp slot="oakTree" url="/assets/park-v2/fal-tree-2.glb" position={[-9.8, 0, -23.2]} rotation={[0, 1.8, 0]} targetHeight={4.4} />
 
       {/* 8. Multi-Puff Bushes & Smooth Stylized Boulders */}
       <HeroProp slot="bush" url="/assets/park-v2/park-bush.glb" position={[8.6, 0, 12.6]} scale={1.75} />

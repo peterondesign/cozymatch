@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 import { Merger, canvas, contactShadow, drawIcon, floorTexture, glowSprite, mats, mulberry, PLAQUE, rbox, tex, xf } from './kit'
@@ -412,6 +413,39 @@ function buildStore() {
   clerk.scale.setScalar(1.3)
   root.add(clerk)
   animated.clerk = clerk
+
+  // Swap in the FAL NPC-4 (dapper burgundy-vest shopkeeper) as the grocery store clerk
+  new GLTFLoader().load('/assets/park-v2/npcs/npc-4.glb', (gltf) => {
+    const npc = gltf.scene
+    npc.traverse((n) => {
+      if ((n as THREE.Mesh).isMesh) {
+        const mesh = n as THREE.Mesh
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+        mesh.frustumCulled = false
+      }
+    })
+    const holder = new THREE.Group()
+    holder.name = 'Shopkeeper (NPC-4)'
+    // Authored at 1.70m tall with feet at y = 0
+    npc.scale.setScalar(3.55 / 1.7)
+    // Pose arms out of T-pose into a relaxed friendly counter stance
+    const leftArm = npc.getObjectByName('LeftArm')
+    const rightArm = npc.getObjectByName('RightArm')
+    const leftForeArm = npc.getObjectByName('LeftForeArm')
+    const rightForeArm = npc.getObjectByName('RightForeArm')
+    if (leftArm) leftArm.rotation.set(0.22, 0, -1.18)
+    if (rightArm) rightArm.rotation.set(0.22, 0, 1.18)
+    if (leftForeArm) leftForeArm.rotation.set(0.35, 0, -0.18)
+    if (rightForeArm) rightForeArm.rotation.set(0.35, 0, 0.18)
+    if (rightArm) holder.userData.rightArmBone = rightArm
+    holder.add(npc)
+    holder.position.set(0, CLERK_BASE_Y, COUNTER_Z - 0.9)
+    root.remove(clerk)
+    root.add(holder)
+    animated.clerk = holder
+    renderer.shadowMap.needsUpdate = true
+  })
 
   for (const sx of [-1, 1]) {
     const shelf = buildBackShelf(sx > 0 ? 4 : 9)
@@ -896,7 +930,7 @@ function frame() {
     const looking = dist < 22 && gazeDir.dot(gazeTo.normalize()) > 0.985
     if (looking) { if (wave.state === 'idle') { wave.stare += dt; if (wave.stare > 2.2) { wave.state = 'waving'; wave.t = 0; wave.stare = 0 } } }
     else { wave.stare = Math.max(0, wave.stare - dt * 2); if (wave.state === 'done' && wave.stare === 0) wave.state = 'idle' }
-    const arm = clerk.userData.arm as THREE.Object3D
+    const arm = clerk.userData.arm as THREE.Object3D | undefined
     let raise = 0; let wag = 0
     if (wave.state === 'waving') {
       wave.t += dt
@@ -905,7 +939,9 @@ function frame() {
       wag = Math.sin(wave.t * 11) * 0.35 * raise
       if (wave.t > 2.6) wave.state = 'done'
     }
-    arm.rotation.set(THREE.MathUtils.lerp(0.9, 0.05, raise), 0, THREE.MathUtils.lerp(-0.35, -2.55, raise) + wag)
+    if (arm) arm.rotation.set(THREE.MathUtils.lerp(0.9, 0.05, raise), 0, THREE.MathUtils.lerp(-0.35, -2.55, raise) + wag)
+    const rightArmBone = clerk.userData.rightArmBone as THREE.Object3D | undefined
+    if (rightArmBone) rightArmBone.rotation.set(THREE.MathUtils.lerp(0.22, -0.45, raise), 0, THREE.MathUtils.lerp(1.18, -0.85, raise) + wag)
     clerk.position.y = CLERK_BASE_Y + Math.sin(t * 1.7) * 0.012
     clerk.rotation.z = Math.sin(t * 0.9) * 0.012
     clerk.rotation.y = Math.sin(t * 0.6) * 0.04 + (raise ? Math.sin(wave.t * 3) * 0.04 : 0)

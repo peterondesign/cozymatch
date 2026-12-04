@@ -6,10 +6,14 @@ import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import type { Movement } from '../Hud'
 import { markSceneReady } from '../sceneLifecycle'
+import { useSceneLighting, type LightingSettings } from '../sceneLighting'
 import { PARK_V2_BOUNDS, PARK_V2_CAMERA } from './parkV2Config'
 import { ParkV2Props } from './ParkV2Props'
+import { upgradeParkMaterial } from './parkMaterialLab'
 import { PlanarReflection } from './parkPlanarReflection'
 import { ParkCharacter3D } from './ParkV2Figures'
+import { ParkOwnerCharacter } from './ParkOwnerCharacter'
+import { ParkClickMarker, createGroundClick, recordGroundClick } from './ParkClickMarker'
 import { ParkV2Sim, type ParkContext, type PortalId } from './parkV2Sim'
 
 export type ParkV2Controls = { interact: () => void; wave: () => void }
@@ -17,7 +21,7 @@ export type ParkV2Controls = { interact: () => void; wave: () => void }
 useGLTF.preload('/assets/park-v2/park-terrain.glb')
 useGLTF.preload('/assets/park-v2/park-horizon.glb')
 
-/** Keeps exact 16:9 Park_v2.webp framing with subtle ~10% follow pan as the player strolls. */
+/** Keeps 16:9 Park_v2.webp framing on desktop and fills the entire viewport on mobile with stronger player follow. */
 function CalibratedCamera({ sim }: { sim: ParkV2Sim }) {
   const { camera, size } = useThree()
   const lookTarget = useRef(new THREE.Vector3(...PARK_V2_CAMERA.target))
@@ -26,9 +30,12 @@ function CalibratedCamera({ sim }: { sim: ParkV2Sim }) {
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera
     const aspect = size.width / Math.max(1, size.height)
-    if (aspect < PARK_V2_CAMERA.refAspect) {
+    if (aspect < 1.05) {
+      // Portrait / narrow mobile: fill viewport instead of zooming way out & letterboxing
+      cam.fov = Math.min(42, PARK_V2_CAMERA.fov * 1.18)
+    } else if (aspect < PARK_V2_CAMERA.refAspect) {
       const baseHalfH = Math.tan((PARK_V2_CAMERA.fov * Math.PI) / 360)
-      const adjustedHalfH = baseHalfH * (PARK_V2_CAMERA.refAspect / aspect)
+      const adjustedHalfH = baseHalfH * Math.min(1.22, PARK_V2_CAMERA.refAspect / aspect)
       cam.fov = (Math.atan(adjustedHalfH) * 360) / Math.PI
     } else {
       cam.fov = PARK_V2_CAMERA.fov
@@ -38,11 +45,14 @@ function CalibratedCamera({ sim }: { sim: ParkV2Sim }) {
 
   useFrame((_, dt) => {
     const cam = camera as THREE.PerspectiveCamera
-    const follow = 0.1
+    const aspect = size.width / Math.max(1, size.height)
+    const follow = aspect < 1.05 ? 0.65 : 0.1
+    const maxPanX = aspect < 1.05 ? 11.5 : 2.2
+    const maxPanZ = aspect < 1.05 ? 8.5 : 1.6
     goal.set(
-      THREE.MathUtils.clamp(sim.player.x * follow, -2.2, 2.2),
+      THREE.MathUtils.clamp(sim.player.x * follow, -maxPanX, maxPanX),
       0,
-      THREE.MathUtils.clamp(sim.player.z * follow, -1.6, 1.6),
+      THREE.MathUtils.clamp(sim.player.z * follow, -maxPanZ, maxPanZ),
     )
     lookTarget.current.lerp(goal, 1 - Math.exp(-dt * 4))
     cam.position.set(
@@ -244,13 +254,12 @@ function BlenderTerrainAndHorizon({ night }: { night: boolean }) {
         mesh.receiveShadow = true
         mesh.castShadow = false
         if (mesh.material instanceof THREE.MeshStandardMaterial) {
-          mesh.material.roughness = 0.92
-          mesh.material.metalness = 0.0
-          mesh.material.color.setRGB(1.2, 1.12, 1.2)
+          mesh.material.color.setRGB(1.16, 1.10, 1.14)
           if (mesh.material.map) {
             mesh.material.map.anisotropy = 16
             mesh.material.map.needsUpdate = true
           }
+          mesh.material = upgradeParkMaterial(mesh.material, 'terrain')
         }
       }
     })
@@ -290,8 +299,9 @@ function BlenderTerrainAndHorizon({ night }: { night: boolean }) {
  */
 function ReflectiveRiver({ night }: { night: boolean }) {
   const waterMask = useTexture('/assets/park-v2/park-water-mask.png')
-  const reflection = useMemo(() => new PlanarReflection(0.5), [])
+  const reflection = useMemo(() => new PlanarReflection(0.35), [])
   const meshRef = useRef<THREE.Mesh>(null)
+  const reflTick = useRef(0)
 
   useEffect(() => () => reflection.dispose(), [reflection])
 
@@ -365,10 +375,13 @@ function ReflectiveRiver({ night }: { night: boolean }) {
             float NdotV = max(dot(N, V), 0.0);
             float fresnel = 0.05 + 0.58 * pow(1.0 - NdotV, 3.8);
 
-            // Deep glassy lake-slate blue matching Park_v2.webp (calibrated for ACES Filmic!)
-            vec3 deepDay    = vec3(0.15, 0.27, 0.37);
-            vec3 shallowDay = vec3(0.22, 0.36, 0.43);
-            vec3 waterBody  = mix(shallowDay, deepDay, smoothstep(0.18, 0.70, mask));
+            // Beer-Lambert depth absorption: shallow water near stone banks turns translucent warm teal-beige
+            float waterDepth = smoothstep(0.06, 0.78, mask) * 2.4;
+            vec3 absorption = vec3(1.15, 0.55, 0.38);
+            vec3 transmittance = exp(-waterDepth * absorption);
+            vec3 shallowBed = vec3(0.56, 0.54, 0.44);
+            vec3 deepDay    = vec3(0.14, 0.27, 0.37);
+            vec3 waterBody  = mix(deepDay, shallowBed, transmittance * 0.65);
 
             // Reflected golden-hour pastel sky + warm bank foliage reflections near shore
             float reflElev = clamp(R.y * 1.45 + 0.08, 0.0, 1.0);
@@ -405,15 +418,15 @@ function ReflectiveRiver({ night }: { night: boolean }) {
             vec3 lanternGlow = vec3(1.0, 0.78, 0.42) * (lantern1 + lantern2 + bankLamp * 0.75) * streakMod;
             col += lanternGlow * (0.65 + uNight * 0.80) * smoothstep(0.18, 0.48, mask);
 
-            // Deepened shoreline contact shadow & delicate broken water meniscus along bank
-            float bankShade = smoothstep(0.18, 0.54, mask);
-            col *= (0.62 + 0.38 * bankShade);
-            float foamLine = smoothstep(0.26, 0.33, mask) * (1.0 - smoothstep(0.33, 0.42, mask));
-            float foamBreak = smoothstep(0.22, 0.78, sin(vWorldPos.x * 4.8 - vWorldPos.z * 3.6 + uTime * 1.15) * 0.5 + 0.5);
-            col = mix(col, vec3(0.92, 0.95, 0.94), foamLine * foamBreak * 0.24 * (1.0 - uNight * 0.5));
+            // Deepened shoreline contact shadow & thin soft specular meniscus hugging bank & stones
+            float bankShade = smoothstep(0.14, 0.52, mask);
+            col *= (0.68 + 0.32 * bankShade);
+            float meniscus = smoothstep(0.16, 0.20, mask) * (1.0 - smoothstep(0.20, 0.25, mask));
+            col += vec3(0.96, 0.94, 0.88) * meniscus * 0.32 * (1.0 - uNight * 0.55);
 
             if (mask < 0.02) discard;
-            gl_FragColor = vec4(col, smoothstep(0.02, 0.2, mask) * 0.96);
+            float alpha = mix(0.68, 0.97, smoothstep(0.08, 0.55, mask)) * smoothstep(0.02, 0.16, mask);
+            gl_FragColor = vec4(col, alpha);
           }
         `,
       }),
@@ -437,7 +450,7 @@ function ReflectiveRiver({ night }: { night: boolean }) {
       rotation={[-Math.PI / 2, 0, 0]}
       material={mat}
       onBeforeRender={(renderer, scene, camera) => {
-        if (meshRef.current) reflection.render(renderer, scene, camera, meshRef.current)
+        if (meshRef.current && (reflTick.current++ % 3 === 0)) reflection.render(renderer, scene, camera, meshRef.current)
       }}
     >
       <planeGeometry args={[w, h]} />
@@ -445,46 +458,44 @@ function ReflectiveRiver({ night }: { night: boolean }) {
   )
 }
 
-function Lighting({ night }: { night: boolean }) {
-  const { scene } = useThree()
+function Lighting({ night, settings }: { night: boolean; settings: LightingSettings }) {
+  const { scene, gl } = useThree()
   const sunRef = useRef<THREE.DirectionalLight>(null)
   const hemiRef = useRef<THREE.HemisphereLight>(null)
-  const dayFog = useMemo(() => new THREE.Color('#eedbe0'), [])
-  const nightFog = useMemo(() => new THREE.Color('#232c54'), [])
-  const daySun = useMemo(() => new THREE.Color('#ffe0ba'), [])
-  const nightSun = useMemo(() => new THREE.Color('#7f93d6'), [])
   const blendRef = useRef(night ? 1 : 0)
 
   useEffect(() => {
-    scene.fog = new THREE.FogExp2(dayFog.getHex(), 0.0072)
+    scene.fog = new THREE.FogExp2(settings.fogColor, 0.0072)
     return () => {
       scene.fog = null
     }
-  }, [scene, dayFog])
+  }, [scene])
 
   useFrame((_, dt) => {
     blendRef.current += ((night ? 1 : 0) - blendRef.current) * Math.min(1, dt * 3)
     const n = blendRef.current
+    gl.toneMappingExposure = settings.exposure
     if (sunRef.current) {
-      sunRef.current.intensity = 2.3 - 1.3 * n
-      sunRef.current.color.lerpColors(daySun, nightSun, n)
+      sunRef.current.intensity = (2.3 - 1.3 * n) * settings.sun
+      sunRef.current.color.set(settings.sunColor)
     }
     if (hemiRef.current) {
-      hemiRef.current.intensity = 1.25 - 0.55 * n
+      hemiRef.current.intensity = (1.25 - 0.55 * n) * settings.ambient
+      hemiRef.current.color.set(settings.ambientColor)
     }
     if (scene.fog) {
-      ;(scene.fog as THREE.FogExp2).color.lerpColors(dayFog, nightFog, n)
+      ;(scene.fog as THREE.FogExp2).color.set(settings.fogColor)
     }
   })
 
   return (
     <>
-      <hemisphereLight ref={hemiRef} args={['#fff0e6', '#a7a08a', 1.25]} />
+      <hemisphereLight ref={hemiRef} args={[settings.ambientColor, '#a7a08a', 1.25]} />
       <directionalLight
         ref={sunRef}
         position={[-18, 15, 10]}
         intensity={2.3}
-        color="#ffe6c8"
+        color={settings.sunColor}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0004}
@@ -503,12 +514,16 @@ function SimulationRunner({
   controls,
   onContext,
   onPortal,
+  playerSpeed,
+  npcSpeed,
 }: {
   sim: ParkV2Sim
   movement: RefObject<Movement>
   controls: RefObject<ParkV2Controls | null>
   onContext: (ctx: ParkContext) => void
   onPortal: (id: PortalId) => void
+  playerSpeed: number
+  npcSpeed: number
 }) {
   const lastKeyRef = useRef('')
 
@@ -528,7 +543,7 @@ function SimulationRunner({
   }, [sim, controls, onPortal])
 
   useFrame((_, dt) => {
-    const ctx = sim.step(dt, movement.current)
+    const ctx = sim.step(dt, movement.current, playerSpeed, npcSpeed / 1.6)
     const key = `${ctx.action}|${ctx.portalId ?? ''}|${ctx.benchIndex ?? ''}|${ctx.canWave}`
     if (key !== lastKeyRef.current) {
       lastKeyRef.current = key
@@ -536,15 +551,19 @@ function SimulationRunner({
     }
   })
 
+  // Characters suspend while their GLBs load; keep that boundary here so the sim keeps stepping
   return (
-    <>
-      <ParkCharacter3D actor={sim.player} />
+    <Suspense fallback={null}>
+      <ParkOwnerCharacter actor={sim.player} />
       {sim.npcs.map((n) => (
         <ParkCharacter3D key={n.actor.id} actor={n.actor} />
       ))}
-    </>
+    </Suspense>
   )
 }
+
+/** Horizontal plane at the river surface, used to resolve clicks that pass through the water. */
+const WATER_SURFACE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -PARK_V2_BOUNDS.waterLevel)
 
 export function ParkV2Scene({
   night,
@@ -560,22 +579,33 @@ export function ParkV2Scene({
   onPortal: (id: PortalId) => void
 }) {
   const sim = useMemo(() => new ParkV2Sim(), [])
+  const groundClick = useMemo(createGroundClick, [])
+  const settings = useSceneLighting((s) => s.profiles.park[night ? 'night' : 'day'])
 
   const onGroundClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
-    sim.setClickTarget(e.point.x, e.point.z)
+    const point = e.point.clone()
+    let normal = e.face ? e.face.normal.clone().transformDirection(e.object.matrixWorld) : new THREE.Vector3(0, 1, 0)
+    if (point.y < PARK_V2_BOUNDS.waterLevel && e.ray.intersectPlane(WATER_SURFACE, point)) {
+      // The ray passes through the water to the riverbed; the player clicked the water surface
+      normal = new THREE.Vector3(0, 1, 0)
+    }
+    const previousTarget = sim.clickTarget
+    sim.setClickTarget(point.x, point.z)
+    const accepted = sim.clickTarget !== null && sim.clickTarget !== previousTarget
+    recordGroundClick(groundClick, point, normal, accepted ? sim.clickTarget : null)
   }
 
   return (
     <Canvas
       shadows
-      dpr={[1, 2]}
+      dpr={[1, 1.35]}
       camera={{ fov: PARK_V2_CAMERA.fov, position: [...PARK_V2_CAMERA.position], near: 0.2, far: 240 }}
-      gl={{ antialias: true, toneMapping: THREE.NoToneMapping, toneMappingExposure: 1.0, alpha: false }}
+      gl={{ antialias: true, toneMapping: THREE.NoToneMapping, toneMappingExposure: settings.exposure, alpha: false }}
       onCreated={() => {}}
     >
       <CalibratedCamera sim={sim} />
-      <Lighting night={night} />
+      <Lighting night={night} settings={settings} />
       <VolumetricSkyDome night={night} />
       <Suspense fallback={null}>
         <group onClick={onGroundClick}>
@@ -590,13 +620,16 @@ export function ParkV2Scene({
         controls={controls}
         onContext={onContext}
         onPortal={onPortal}
+        playerSpeed={settings.playerSpeed}
+        npcSpeed={settings.npcSpeed}
       />
-      <EffectComposer>
-        <N8AO aoRadius={0.45} intensity={1.3} color="#3d2817" quality="medium" halfRes />
+      <ParkClickMarker click={groundClick} sim={sim} />
+      <EffectComposer multisampling={0}>
+        <N8AO aoRadius={0.45} intensity={1.15} color="#3d2817" quality="performance" halfRes />
         <Bloom mipmapBlur luminanceThreshold={1.0} intensity={night ? 0.5 : 0.26} />
-        <HueSaturation saturation={0.05} />
-        <BrightnessContrast brightness={0.02} contrast={0.05} />
-        <Vignette eskil={false} offset={0.24} darkness={0.4} />
+        <HueSaturation saturation={(settings.saturation - 1) * 0.6 + 0.05} />
+        <BrightnessContrast brightness={(settings.exposure - 1) * 0.25 + 0.02} contrast={(settings.contrast - 1) * 0.6 + 0.05} />
+        <Vignette eskil={false} offset={0.24} darkness={0.36} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
     </Canvas>

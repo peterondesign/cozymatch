@@ -6,12 +6,13 @@ export type LightingTheme = 'day' | 'night'
 export const lightingRanges = {
   exposure: [0.3, 2], sun: [0, 3], ambient: [0, 3], environment: [0, 3],
   lamps: [0, 3], saturation: [0, 2], contrast: [0.5, 1.5],
+  playerSpeed: [1, 10], npcSpeed: [0.5, 5],
 } as const
 export type LightingSettings = Record<keyof typeof lightingRanges, number> & {
   sunColor: string; ambientColor: string; fogColor: string
 }
 type Profiles = Record<LightingScene, Record<LightingTheme, LightingSettings>>
-const base = { exposure: 1, sun: 1, ambient: 1, environment: 1, lamps: 1, saturation: 1, contrast: 1 }
+const base = { exposure: 1, sun: 1, ambient: 1, environment: 1, lamps: 1, saturation: 1, contrast: 1, playerSpeed: 4.6, npcSpeed: 1.6 }
 export function defaultLighting(scene: LightingScene, theme: LightingTheme): LightingSettings {
   const night = theme === 'night'
   return {
