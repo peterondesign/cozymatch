@@ -32,7 +32,7 @@ def main():
     failed = False
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--use-gl=angle", "--use-angle=metal"])
-        for route, name in [("/park?noloader", "park"), ("/cafe?noloader", "cafe")]:
+        for route, name in [("/park?noloader", "park"), ("/cafe?noloader", "cafe"), ("/garden?noloader", "garden")]:
             errors = []
             page = browser.new_page(viewport={"width": 1280, "height": 720})
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
@@ -44,7 +44,7 @@ def main():
             page.close()
 
             img = np.array(Image.open(shot).convert("RGB"))
-            sim = similarity_score(shot, REFS[name])
+            sim = similarity_score(shot, REFS[name]) if name in REFS else -1.0
             print(f"[{name.upper()}] similarity={sim:.1f}% | console_errors={len(errors)}")
             if errors:
                 print("  ERRORS:", errors)

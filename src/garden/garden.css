@@ -1,4 +1,5 @@
 .garden{position:fixed;inset:0;overflow:hidden;background:#cfe3a5;color:#66472f;font-size:16px}
+.garden-canvas{position:absolute;inset:0;z-index:1}
 .garden-backdrop{position:absolute;inset:0;background-image:url(/assets/garden/background.webp),linear-gradient(180deg,#f7e9bd 0%,#d7e8a9 42%,#9fc26d 75%,#c9a06a 100%);background-size:cover;background-position:center}
 .garden-topbar-left{display:flex;align-items:center;gap:12px}
 .garden-pantry{font-size:.62em;opacity:.8;border-left:1px solid #fff9e977;padding-left:10px;margin-left:4px}

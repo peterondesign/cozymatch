@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
-import { markSceneReady } from '../sceneLifecycle'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { isNight, markSceneReady, saveNight } from '../sceneLifecycle'
+import { SceneDevPanel } from '../SceneDevPanel'
+import { playSfx } from '../sfx'
 import { useGrocerStore } from '../store'
-import { GARDEN_PLANTS, GARDEN_STAGES, plantStageUrl, stageIndex, type GardenPlantDef, type GardenPlantId } from './gardenCatalog'
+import { Garden3DScene, type GardenFxEvent } from './Garden3DScene'
+import { GARDEN_PLANTS, GARDEN_STAGES, stageIndex, type GardenPlantDef, type GardenPlantId } from './gardenCatalog'
 import { GARDEN_RULES, formatCountdown, formatGrowth, formatRemaining, getPlantStatus, type PlantStatus } from './gardenLogic'
 import { useGardenStore, type GardenResult } from './gardenStore'
 import './garden.css'
@@ -32,28 +35,30 @@ function timeAgo(ms: number) {
   return hours < 24 ? `${hours} h ago` : `${Math.floor(hours / 24)} d ago`
 }
 
-function PlantArt({ def, stage }: { def: GardenPlantDef; stage: number }) {
-  const src = plantStageUrl(def.id, stage)
-  const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  const label = `${def.name}, ${GARDEN_STAGES[stage]}`
-  if (failedSrc === src) {
-    return <div className="garden-plant-placeholder" role="img" aria-label={label}>
-      <span>{def.icon}</span><small>{GARDEN_STAGES[stage]}</small>
-    </div>
-  }
-  return <img key={src} className="garden-plant" src={src} alt={label} onError={() => setFailedSrc(src)} />
-}
-
 export function GardenScreen() {
   const plants = useGardenStore(state => state.plants)
   const coins = useGrocerStore(state => state.coins)
   const pantry = useGrocerStore(state => state.pantry)
   const [selectedId, setSelectedId] = useState<GardenPlantId>(GARDEN_PLANTS[0].id)
   const [now, setNow] = useState(() => useGardenStore.getState().now())
+  const [night, setNight] = useState(isNight)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [adFor, setAdFor] = useState<GardenPlantId | null>(null)
   const [adProgress, setAdProgress] = useState(0)
+  const [fx, setFx] = useState<GardenFxEvent | null>(null)
+  const fxSeq = useRef(0)
+
+  const triggerFx = useCallback((plantId: GardenPlantId, kind: GardenFxEvent['kind']) => {
+    setFx({ plantId, kind, seq: ++fxSeq.current })
+  }, [])
+
+  useEffect(() => { saveNight(night) }, [night])
+  useEffect(() => {
+    const sync = () => setNight(isNight())
+    window.addEventListener('cozy-theme-change', sync)
+    return () => window.removeEventListener('cozy-theme-change', sync)
+  }, [])
 
   const refresh = useCallback(() => {
     const garden = useGardenStore.getState()
@@ -77,12 +82,16 @@ export function GardenScreen() {
       if (progress < 1) return
       window.clearInterval(id)
       const result = useGardenStore.getState().watchAd(adFor)
+      if (result.ok) {
+        playSfx('addToCart')
+        triggerFx(adFor, 'sparkle')
+      }
       setNotice(result.ok ? null : result.reason ?? null)
       setAdFor(null)
       refresh()
     }, 50)
     return () => window.clearInterval(id)
-  }, [adFor, refresh])
+  }, [adFor, refresh, triggerFx])
 
   const index = Math.max(0, GARDEN_PLANTS.findIndex(plant => plant.id === selectedId))
   const def = GARDEN_PLANTS[index]
@@ -96,46 +105,73 @@ export function GardenScreen() {
   const adAvailable = !fullyGrown && adsLeft > 0
   const canMaintain = status === 'due' || status === 'missed'
   const pantryTotal = Object.values(pantry).reduce((sum, count) => sum + count, 0)
-  const lastActivity = plant.history[0]
-  const signText = notice ?? lastActivity?.text ?? 'Tend this plant to help it grow.'
-  const signTone = notice ? 'bad' : lastActivity?.tone ?? 'neutral'
   const nextLabel = status === 'waiting' ? formatCountdown(remaining)
     : status === 'due' || status === 'missed' ? (status === 'due' ? 'Now' : 'Overdue')
       : '—'
   const shownHistory = historyOpen ? plant.history : plant.history.slice(0, 3)
 
-  const select = (step: number) => {
+  const select = useCallback((step: number) => {
+    playSfx('uiClick')
     setSelectedId(GARDEN_PLANTS[(index + step + GARDEN_PLANTS.length) % GARDEN_PLANTS.length].id)
     setNotice(null)
     setHistoryOpen(false)
-  }
-  const report = (result: GardenResult) => {
+  }, [index])
+  const report = useCallback((result: GardenResult) => {
     setNotice(result.ok ? null : result.reason ?? 'Something went wrong.')
     refresh()
-  }
-  const onPrimary = () => {
+  }, [refresh])
+  const onPrimary = useCallback(() => {
     const garden = useGardenStore.getState()
-    if (status === 'harvested') return report(garden.growAgain(def.id))
+    if (status === 'harvested') {
+      playSfx('uiClick')
+      return report(garden.growAgain(def.id))
+    }
     if (status === 'ready') {
       const result = garden.harvest(def.id)
-      if (result.ok && result.quantity) useGrocerStore.getState().addToPantry(def.pantryId, result.quantity)
+      if (result.ok && result.quantity) {
+        useGrocerStore.getState().addToPantry(def.pantryId, result.quantity)
+        playSfx('checkout')
+        triggerFx(def.id, 'harvest')
+      }
       return report(result)
     }
-    report(garden.maintain(def.id, def.maintenance[0].id))
-  }
+    const res = garden.maintain(def.id, def.maintenance[0].id)
+    if (res.ok) {
+      playSfx('addToCart')
+      triggerFx(def.id, def.maintenance[0].id === 'water' ? 'water' : 'sparkle')
+    }
+    report(res)
+  }, [status, def, report, triggerFx])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, .scene-dev')) return
+      if (e.repeat) return
+      const k = e.key.toLowerCase()
+      if (e.key === 'ArrowLeft' || k === 'a') select(-1)
+      else if (e.key === 'ArrowRight' || k === 'd') select(1)
+      else if (k === 'e' && !copy.disabled) onPrimary()
+      else if (k === 'w' && adAvailable && !adFor) { setNotice(null); setAdProgress(0); setAdFor(def.id) }
+      else if (import.meta.env.DEV && k === 'n') setNight(n => !n)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [select, onPrimary, copy.disabled, adAvailable, adFor, def.id])
 
   return <main className="garden">
-    <div className="garden-backdrop" aria-hidden="true" />
+    <div className="garden-canvas">
+      <Garden3DScene selectedId={def.id} plants={plants} now={now} night={night} fx={fx} />
+    </div>
     <div className="topbar">
       <div className="garden-topbar-left">
-        <a className="leave-button" href="/park">← Back to Park</a>
+        <a className="leave-button" href="/park" onClick={() => playSfx('portalEnter')}>← Back to Park</a>
         <div className="title-pill"><span>🌿</span> Matcha Garden</div>
       </div>
       <div className="coin-pill"><span>✦</span> {coins}<small className="garden-pantry">{pantryTotal} in pantry</small></div>
     </div>
 
     <div className="garden-tabs" role="tablist" aria-label="Ingredients">
-      {GARDEN_PLANTS.map(entry => <button key={entry.id} role="tab" aria-selected={entry.id === def.id} className="garden-tab" onClick={() => { setSelectedId(entry.id); setNotice(null); setHistoryOpen(false) }}>
+      {GARDEN_PLANTS.map(entry => <button key={entry.id} role="tab" aria-selected={entry.id === def.id} className="garden-tab" onClick={() => { playSfx('uiClick'); setSelectedId(entry.id); setNotice(null); setHistoryOpen(false) }}>
         <span aria-hidden="true">{entry.icon}</span> {entry.name}
       </button>)}
     </div>
@@ -143,23 +179,20 @@ export function GardenScreen() {
     <button className="garden-arrow garden-arrow-left" aria-label="Previous ingredient" onClick={() => select(-1)}>‹</button>
     <button className="garden-arrow garden-arrow-right" aria-label="Next ingredient" onClick={() => select(1)}>›</button>
 
-    <section className="garden-stage" aria-label={`${def.name} plot`}>
-      <div className="garden-bed"><div className="garden-soil" /></div>
-      <PlantArt key={def.id} def={def} stage={stage} />
-      <div className={`garden-sign garden-sign-${signTone}`} role="status">{signText}</div>
-    </section>
+    {notice && <div className="notice" role="status">{notice}</div>}
 
     <div className="garden-actions">
       <button className="garden-ad" onClick={() => { setNotice(null); setAdProgress(0); setAdFor(def.id) }} disabled={!adAvailable}>
         <span className="garden-ad-icon" aria-hidden="true">▶</span>
-        <span><strong>Watch ad</strong><small>{adAvailable ? `+${GARDEN_RULES.adReward}% growth` : fullyGrown ? 'Fully grown' : 'Limit reached today'}</small></span>
+        <span><strong><kbd>W</kbd> Watch ad</strong><small>{adAvailable ? `+${GARDEN_RULES.adReward}% growth` : fullyGrown ? 'Fully grown' : 'Limit reached today'}</small></span>
       </button>
       <div className="garden-primary">
-        <button className="garden-primary-button" onClick={onPrimary} disabled={copy.disabled}>{copy.label}</button>
-        {canMaintain && def.maintenance.slice(1).map(action => <button key={action.id} className="garden-chip" onClick={() => report(useGardenStore.getState().maintain(def.id, action.id))}>{action.verb}</button>)}
+        <button className="garden-primary-button" onClick={onPrimary} disabled={copy.disabled}>{!copy.disabled && <kbd>E</kbd>} {copy.label}</button>
+        {canMaintain && def.maintenance.slice(1).map(action => <button key={action.id} className="garden-chip" onClick={() => { const res = useGardenStore.getState().maintain(def.id, action.id); if (res.ok) { playSfx('addToCart'); triggerFx(def.id, 'sparkle') } report(res) }}>{action.verb}</button>)}
         <p className="garden-support">{copy.support}</p>
       </div>
     </div>
+    <div className="movement-hint"><kbd>←</kbd> <kbd>→</kbd> Switch Bed · <kbd>E</kbd> Tend / Harvest · <kbd>W</kbd> Watch Ad</div>
 
     <aside className="garden-panel" aria-label={`${def.name} details`}>
       <header className="garden-panel-head">
@@ -201,5 +234,6 @@ export function GardenScreen() {
         <small>Granting +{GARDEN_RULES.adReward}% growth…</small>
       </div>
     </div>}
+    <SceneDevPanel scene="park" />
   </main>
 }
