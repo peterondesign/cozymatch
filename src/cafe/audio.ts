@@ -15,9 +15,10 @@ type SoundKind =
 class CafeAudio {
   private ctx: AudioContext | null = null
   public muted = false
+  public volume = 0.85
 
   private ensure(): AudioContext | null {
-    if (this.muted) return null
+    if (this.muted || this.volume <= 0.001) return null
     try {
       if (!this.ctx) {
         const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
@@ -40,7 +41,7 @@ class CafeAudio {
     osc.frequency.setValueAtTime(freq, now)
     if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration)
     gain.gain.setValueAtTime(0.0001, now)
-    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.015)
+    gain.gain.linearRampToValueAtTime(gainPeak * this.volume, now + 0.015)
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
     osc.connect(gain).connect(ctx.destination)
     osc.start(now)
@@ -63,7 +64,7 @@ class CafeAudio {
     const gain = ctx.createGain()
     const now = ctx.currentTime + delay
     gain.gain.setValueAtTime(0.0001, now)
-    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.02)
+    gain.gain.linearRampToValueAtTime(gainPeak * this.volume, now + 0.02)
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
     src.connect(filter).connect(gain).connect(ctx.destination)
     src.start(now)

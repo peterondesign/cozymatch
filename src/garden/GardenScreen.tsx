@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isNight, markSceneReady, saveNight } from '../sceneLifecycle'
 import { SceneDevPanel } from '../SceneDevPanel'
+import { useProgressionStore } from '../levels/progressionStore'
 import { playSfx } from '../sfx'
 import { useGrocerStore } from '../store'
+import { useGameStore } from '../game/gameStore'
+import { GameHudBar } from '../game/GameHudBar'
 import { Garden3DScene, type GardenFxEvent } from './Garden3DScene'
 import { GARDEN_PLANTS, GARDEN_STAGES, stageIndex, type GardenPlantDef, type GardenPlantId } from './gardenCatalog'
 import { GARDEN_RULES, formatCountdown, formatGrowth, formatRemaining, getPlantStatus, type PlantStatus } from './gardenLogic'
@@ -37,7 +40,6 @@ function timeAgo(ms: number) {
 
 export function GardenScreen() {
   const plants = useGardenStore(state => state.plants)
-  const coins = useGrocerStore(state => state.coins)
   const pantry = useGrocerStore(state => state.pantry)
   const [selectedId, setSelectedId] = useState<GardenPlantId>(GARDEN_PLANTS[0].id)
   const [now, setNow] = useState(() => useGardenStore.getState().now())
@@ -104,7 +106,6 @@ export function GardenScreen() {
   const fullyGrown = status === 'ready' || status === 'harvested'
   const adAvailable = !fullyGrown && adsLeft > 0
   const canMaintain = status === 'due' || status === 'missed'
-  const pantryTotal = Object.values(pantry).reduce((sum, count) => sum + count, 0)
   const nextLabel = status === 'waiting' ? formatCountdown(remaining)
     : status === 'due' || status === 'missed' ? (status === 'due' ? 'Now' : 'Overdue')
       : '—'
@@ -130,6 +131,8 @@ export function GardenScreen() {
       const result = garden.harvest(def.id)
       if (result.ok && result.quantity) {
         useGrocerStore.getState().addToPantry(def.pantryId, result.quantity)
+        useProgressionStore.getState().recordHarvest()
+        useGameStore.getState().recordEvent('harvest_garden', 1)
         playSfx('checkout')
         triggerFx(def.id, 'harvest')
       }
@@ -137,6 +140,7 @@ export function GardenScreen() {
     }
     const res = garden.maintain(def.id, def.maintenance[0].id)
     if (res.ok) {
+      useGameStore.getState().recordEvent('maintain_garden', 1)
       playSfx('addToCart')
       triggerFx(def.id, def.maintenance[0].id === 'water' ? 'water' : 'sparkle')
     }
@@ -145,6 +149,8 @@ export function GardenScreen() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const gs = useGameStore.getState()
+      if (gs.menuOpen || !gs.onboarded) return
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, .scene-dev')) return
       if (e.repeat) return
       const k = e.key.toLowerCase()
@@ -167,7 +173,7 @@ export function GardenScreen() {
         <a className="leave-button" href="/park" onClick={() => playSfx('portalEnter')}>← Back to Park</a>
         <div className="title-pill"><span>🌿</span> Matcha Garden</div>
       </div>
-      <div className="coin-pill"><span>✦</span> {coins}<small className="garden-pantry">{pantryTotal} in pantry</small></div>
+      <GameHudBar />
     </div>
 
     <div className="garden-tabs" role="tablist" aria-label="Ingredients">

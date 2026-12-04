@@ -32,7 +32,7 @@ export function SceneDevPanel({ scene, children }: { scene: LightingScene; child
     toastTimer.current = window.setTimeout(() => setToast(null), 1800)
   }
 
-  if (!import.meta.env.DEV && !new URLSearchParams(location.search).has('dev')) return null
+  if (!new URLSearchParams(location.search).has('dev')) return null
   return <details className="scene-dev" onKeyDown={event => event.stopPropagation()}>
     <summary>Dev · {scene === 'grocer' ? 'Grocer' : scene === 'cafe' ? 'Counter' : 'Park'}</summary>
     <div className="scene-dev-body" aria-label={`${scene} lighting controls`}>

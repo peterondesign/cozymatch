@@ -1,5 +1,6 @@
 import { memo, useRef, type ReactNode, type RefObject } from 'react'
-import { DPad, emptyMovement, useAnimatedNumber, type Movement } from './Hud'
+import { DPad, emptyMovement, type Movement } from './Hud'
+import { GameHudBar } from './game/GameHudBar'
 import './sceneHud.css'
 
 type Props = {
@@ -10,14 +11,13 @@ type Props = {
   children?: ReactNode
 }
 
-export const SceneHud = memo(function SceneHud({ scene, coins, movement, notice, children }: Props) {
+export const SceneHud = memo(function SceneHud({ scene, movement, notice, children }: Props) {
   const localMovement = useRef(emptyMovement())
-  const displayedCoins = useAnimatedNumber(coins ?? 500)
   const grocer = scene === 'grocer'
   // The imperative grocer owns the contents of its stable coin and receipt hosts.
   return <div className="scene-hud" data-scene={scene}>
     <header className="shop-hud">
-      <div className="coin-pill"><span className="coin" aria-hidden="true" /><b id="coins" aria-label="Coins">{displayedCoins}</b></div>
+      <GameHudBar grocerManaged={grocer} />
     </header>
     {notice && <div className="notice" role="status">{notice}</div>}
     <DPad movement={movement ?? localMovement} horizontalVerb={grocer ? 'Turn' : 'Move'} diagonals={!grocer} />

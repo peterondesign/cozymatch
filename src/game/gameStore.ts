@@ -1,0 +1,447 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import {
+  CAFE_UPGRADES,
+  LEVELS,
+  generateRecoveryCode,
+  getLevelDef,
+  type GameEventType,
+  type SceneId,
+  type UpgradeCategory,
+} from './gameData'
+import { useGrocerStore } from '../store'
+import { useGardenStore, type GardenProgress } from '../garden/gardenStore'
+
+export type MenuScreen =
+  | 'main'
+  | 'levels'
+  | 'inventory'
+  | 'upgrades'
+  | 'leaderboard'
+  | 'settings'
+  | 'account'
+
+export type AudioSettings = {
+  music: number
+  sfx: number
+  ambient: number
+}
+
+export type EquippedUpgrades = {
+  size: string
+  seating: string | null
+  lighting: string | null
+  greenery: string | null
+}
+
+export type GoldEarningEntry = {
+  amount: number
+  source: string
+  at: number
+}
+
+export type CloudSaveSnapshot = {
+  onboarded: boolean
+  playerName: string
+  avatarId: string
+  currentLevel: number
+  completedLevels: number[]
+  objectiveProgress: Record<string, number>
+  currentScene: SceneId
+  inGameMinutes: number
+  audio: AudioSettings
+  ownedUpgrades: string[]
+  equippedUpgrades: EquippedUpgrades
+  earningsHistory: GoldEarningEntry[]
+  grocer: {
+    coins: number
+    pantry: Record<string, number>
+  }
+  garden: {
+    clockOffsetMs: number
+    plants: GardenProgress
+  }
+}
+
+export function objectiveKey(level: number, objectiveId: string): string {
+  return `L${level}_${objectiveId}`
+}
+
+type GameStore = {
+  onboarded: boolean
+  playerName: string
+  avatarId: string
+  recoveryCode: string
+  currentLevel: number
+  completedLevels: number[]
+  objectiveProgress: Record<string, number>
+  currentScene: SceneId
+  inGameMinutes: number
+  audio: AudioSettings
+  ownedUpgrades: string[]
+  equippedUpgrades: EquippedUpgrades
+  earningsHistory: GoldEarningEntry[]
+  lastSyncedAt: number | null
+
+  // Non-persisted UI runtime state
+  menuOpen: boolean
+  activeMenuScreen: MenuScreen
+  levelUpToast: { level: number; rewardGold: number } | null
+  syncState: 'idle' | 'syncing' | 'synced' | 'error'
+  syncError: string | null
+
+  // Actions
+  completeOnboarding: (name: string, avatarId: string, recoveryCode?: string) => void
+  updateProfile: (patch: { playerName?: string; avatarId?: string }) => void
+  setAudio: (patch: Partial<AudioSettings>) => void
+  setCurrentScene: (scene: SceneId) => void
+  tickClock: (minutesDelta?: number) => void
+  openMenu: (screen?: MenuScreen) => void
+  closeMenu: () => void
+  toggleMenu: () => void
+  setActiveMenuScreen: (screen: MenuScreen) => void
+  clearLevelUpToast: () => void
+
+  recordEvent: (eventType: GameEventType, amount?: number) => void
+  recordGoldEarned: (amount: number, source?: string) => void
+  selectLevel: (level: number) => void
+  buyUpgrade: (upgradeId: string) => { ok: boolean; message: string }
+  equipUpgrade: (upgradeId: string) => void
+  markSynced: (timestamp?: number) => void
+  setSyncStatus: (state: 'idle' | 'syncing' | 'synced' | 'error', error?: string | null) => void
+  exportSnapshot: () => CloudSaveSnapshot
+  applyRestoredSnapshot: (recoveryCode: string, snapshot: Partial<CloudSaveSnapshot>, meta?: { displayName?: string; avatarId?: string; currentLevel?: number; currentScene?: SceneId; goldBalance?: number }) => void
+  resetAllGameData: () => void
+}
+
+const DEFAULT_AUDIO: AudioSettings = { music: 70, sfx: 85, ambient: 60 }
+const DEFAULT_EQUIPPED: EquippedUpgrades = {
+  size: 'size_small',
+  seating: null,
+  lighting: null,
+  greenery: null,
+}
+
+const MAX_EARNINGS_HISTORY = 300
+
+export function getEarnedInWindow(history: GoldEarningEntry[], windowMs: number, now = Date.now()): number {
+  const cutoff = now - windowMs
+  let sum = 0
+  for (const entry of history) {
+    if (entry.at >= cutoff) sum += entry.amount
+  }
+  return sum
+}
+
+export function getLevelCompletion(level: number, progress: Record<string, number>) {
+  const def = getLevelDef(level)
+  const items = def.objectives.map(obj => {
+    const key = objectiveKey(level, obj.id)
+    const current = Math.min(obj.target, progress[key] ?? 0)
+    return {
+      ...obj,
+      current,
+      completed: current >= obj.target,
+    }
+  })
+  const completedCount = items.filter(i => i.completed).length
+  return {
+    def,
+    items,
+    completedCount,
+    totalCount: items.length,
+    allCompleted: completedCount === items.length,
+  }
+}
+
+export const useGameStore = create<GameStore>()(
+  persist(
+    (set, get) => ({
+      onboarded: false,
+      playerName: 'Little Whisk',
+      avatarId: 'avatar-1',
+      recoveryCode: generateRecoveryCode(),
+      currentLevel: 1,
+      completedLevels: [],
+      objectiveProgress: {},
+      currentScene: 'park',
+      inGameMinutes: 10 * 60 + 30, // 10:30 AM
+      audio: { ...DEFAULT_AUDIO },
+      ownedUpgrades: ['size_small'],
+      equippedUpgrades: { ...DEFAULT_EQUIPPED },
+      earningsHistory: [],
+      lastSyncedAt: null,
+
+      menuOpen: false,
+      activeMenuScreen: 'main',
+      levelUpToast: null,
+      syncState: 'idle',
+      syncError: null,
+
+      completeOnboarding: (name, avatarId, recoveryCode) => {
+        const cleanName = name.trim().slice(0, 32) || 'Little Whisk'
+        set(state => ({
+          onboarded: true,
+          playerName: cleanName,
+          avatarId: avatarId || state.avatarId,
+          recoveryCode: recoveryCode || state.recoveryCode || generateRecoveryCode(),
+        }))
+      },
+
+      updateProfile: (patch) =>
+        set(state => ({
+          playerName: patch.playerName !== undefined ? (patch.playerName.trim().slice(0, 32) || state.playerName) : state.playerName,
+          avatarId: patch.avatarId ?? state.avatarId,
+        })),
+
+      setAudio: (patch) =>
+        set(state => ({
+          audio: {
+            music: Math.max(0, Math.min(100, Math.round(patch.music ?? state.audio.music))),
+            sfx: Math.max(0, Math.min(100, Math.round(patch.sfx ?? state.audio.sfx))),
+            ambient: Math.max(0, Math.min(100, Math.round(patch.ambient ?? state.audio.ambient))),
+          },
+        })),
+
+      setCurrentScene: (scene) => set({ currentScene: scene }),
+
+      tickClock: (minutesDelta = 1) =>
+        set(state => ({
+          inGameMinutes: (state.inGameMinutes + minutesDelta) % 1440,
+        })),
+
+      openMenu: (screen = 'main') => set({ menuOpen: true, activeMenuScreen: screen }),
+      closeMenu: () => set({ menuOpen: false }),
+      toggleMenu: () =>
+        set(state => ({
+          menuOpen: !state.menuOpen,
+          activeMenuScreen: !state.menuOpen ? 'main' : state.activeMenuScreen,
+        })),
+      setActiveMenuScreen: (screen) => set({ activeMenuScreen: screen }),
+      clearLevelUpToast: () => set({ levelUpToast: null }),
+
+      recordEvent: (eventType, amount = 1) => {
+        if (amount <= 0) return
+        const state = get()
+        const def = getLevelDef(state.currentLevel)
+        const nextProgress = { ...state.objectiveProgress }
+        let changed = false
+
+        for (const obj of def.objectives) {
+          if (obj.eventType !== eventType) continue
+          const key = objectiveKey(state.currentLevel, obj.id)
+          const prev = nextProgress[key] ?? 0
+          const updated = Math.min(obj.target, prev + amount)
+          if (updated !== prev) {
+            nextProgress[key] = updated
+            changed = true
+          }
+        }
+
+        if (!changed) return
+
+        const status = getLevelCompletion(state.currentLevel, nextProgress)
+        if (status.allCompleted && !state.completedLevels.includes(state.currentLevel)) {
+          const nextCompleted = [...state.completedLevels, state.currentLevel].sort((a, b) => a - b)
+          const nextLevel = Math.min(LEVELS.length, state.currentLevel + 1)
+          const reward = def.rewardGold
+
+          useGrocerStore.getState().addCoins(reward)
+          const entry: GoldEarningEntry = { amount: reward, source: `level_${state.currentLevel}_reward`, at: Date.now() }
+
+          set({
+            objectiveProgress: nextProgress,
+            completedLevels: nextCompleted,
+            currentLevel: nextLevel,
+            earningsHistory: [...state.earningsHistory, entry].slice(-MAX_EARNINGS_HISTORY),
+            levelUpToast: { level: state.currentLevel, rewardGold: reward },
+          })
+          return
+        }
+
+        set({ objectiveProgress: nextProgress })
+      },
+
+      recordGoldEarned: (amount, source = 'cafe_order') => {
+        const clean = Math.round(amount)
+        if (clean <= 0) return
+        const entry: GoldEarningEntry = { amount: clean, source, at: Date.now() }
+        set(state => ({
+          earningsHistory: [...state.earningsHistory, entry].slice(-MAX_EARNINGS_HISTORY),
+        }))
+        get().recordEvent('earn_gold', clean)
+      },
+
+      selectLevel: (level) => {
+        const state = get()
+        const maxUnlocked = Math.min(LEVELS.length, Math.max(state.currentLevel, ...(state.completedLevels.length ? state.completedLevels.map(l => l + 1) : [1])))
+        if (level < 1 || level > maxUnlocked) return
+        set({ currentLevel: level, menuOpen: false })
+      },
+
+      buyUpgrade: (upgradeId) => {
+        const upgrade = CAFE_UPGRADES.find(u => u.id === upgradeId)
+        if (!upgrade) return { ok: false, message: 'Upgrade not found.' }
+        const state = get()
+        if (state.ownedUpgrades.includes(upgradeId)) {
+          get().equipUpgrade(upgradeId)
+          return { ok: true, message: `${upgrade.name} equipped!` }
+        }
+        const grocer = useGrocerStore.getState()
+        if (grocer.coins < upgrade.price) {
+          return { ok: false, message: `You need ${upgrade.price - grocer.coins} more gold.` }
+        }
+        // Deduct gold without altering gold earned history
+        grocer.addCoins(-upgrade.price)
+        const nextOwned = [...state.ownedUpgrades, upgradeId]
+        const nextEquipped = {
+          ...state.equippedUpgrades,
+          [upgrade.category]: upgradeId,
+        }
+        set({ ownedUpgrades: nextOwned, equippedUpgrades: nextEquipped })
+        get().recordEvent('buy_upgrade', 1)
+        return { ok: true, message: `${upgrade.name} purchased and equipped!` }
+      },
+
+      equipUpgrade: (upgradeId) => {
+        const upgrade = CAFE_UPGRADES.find(u => u.id === upgradeId)
+        if (!upgrade) return
+        const state = get()
+        if (!state.ownedUpgrades.includes(upgradeId)) return
+        const category: UpgradeCategory = upgrade.category
+        // For non-size categories, clicking the already-equipped upgrade unequips it
+        const currentVal = state.equippedUpgrades[category]
+        const nextVal = category !== 'size' && currentVal === upgradeId ? null : upgradeId
+        set({
+          equippedUpgrades: {
+            ...state.equippedUpgrades,
+            [category]: nextVal,
+          },
+        })
+      },
+
+      markSynced: (timestamp = Date.now()) => set({ lastSyncedAt: timestamp, syncState: 'synced', syncError: null }),
+      setSyncStatus: (syncState, syncError = null) => set({ syncState, syncError }),
+
+      exportSnapshot: () => {
+        const g = get()
+        const grocer = useGrocerStore.getState()
+        const garden = useGardenStore.getState()
+        return {
+          onboarded: g.onboarded,
+          playerName: g.playerName,
+          avatarId: g.avatarId,
+          currentLevel: g.currentLevel,
+          completedLevels: g.completedLevels,
+          objectiveProgress: g.objectiveProgress,
+          currentScene: g.currentScene,
+          inGameMinutes: g.inGameMinutes,
+          audio: g.audio,
+          ownedUpgrades: g.ownedUpgrades,
+          equippedUpgrades: g.equippedUpgrades,
+          earningsHistory: g.earningsHistory,
+          grocer: {
+            coins: grocer.coins,
+            pantry: grocer.pantry,
+          },
+          garden: {
+            clockOffsetMs: garden.clockOffsetMs,
+            plants: garden.plants,
+          },
+        }
+      },
+
+      applyRestoredSnapshot: (recoveryCode, snapshot, meta) => {
+        const nextCoins = snapshot.grocer?.coins ?? meta?.goldBalance
+        if (typeof nextCoins === 'number' || snapshot.grocer?.pantry) {
+          useGrocerStore.setState(prev => ({
+            coins: typeof nextCoins === 'number' ? nextCoins : prev.coins,
+            pantry: snapshot.grocer?.pantry ?? prev.pantry,
+            cart: [],
+          }))
+        }
+        if (snapshot.garden?.plants) {
+          useGardenStore.setState(prev => ({
+            clockOffsetMs: snapshot.garden?.clockOffsetMs ?? prev.clockOffsetMs,
+            plants: { ...prev.plants, ...snapshot.garden!.plants },
+          }))
+        }
+        set(state => ({
+          onboarded: true,
+          recoveryCode,
+          playerName: meta?.displayName || snapshot.playerName || state.playerName,
+          avatarId: meta?.avatarId || snapshot.avatarId || state.avatarId,
+          currentLevel: meta?.currentLevel ?? snapshot.currentLevel ?? state.currentLevel,
+          completedLevels: snapshot.completedLevels ?? state.completedLevels,
+          objectiveProgress: snapshot.objectiveProgress ?? state.objectiveProgress,
+          currentScene: meta?.currentScene ?? snapshot.currentScene ?? state.currentScene,
+          inGameMinutes: snapshot.inGameMinutes ?? state.inGameMinutes,
+          audio: snapshot.audio ? { ...DEFAULT_AUDIO, ...snapshot.audio } : state.audio,
+          ownedUpgrades: snapshot.ownedUpgrades?.length ? snapshot.ownedUpgrades : ['size_small'],
+          equippedUpgrades: snapshot.equippedUpgrades ? { ...DEFAULT_EQUIPPED, ...snapshot.equippedUpgrades } : { ...DEFAULT_EQUIPPED },
+          earningsHistory: snapshot.earningsHistory ?? state.earningsHistory,
+          lastSyncedAt: Date.now(),
+        }))
+      },
+
+      resetAllGameData: () => {
+        useGrocerStore.setState({ coins: 500, cart: [], pantry: {} })
+        useGrocerStore.getState().restockShelves()
+        useGardenStore.getState().reset()
+        set({
+          onboarded: false,
+          playerName: 'Little Whisk',
+          avatarId: 'avatar-1',
+          recoveryCode: generateRecoveryCode(),
+          currentLevel: 1,
+          completedLevels: [],
+          objectiveProgress: {},
+          currentScene: 'park',
+          inGameMinutes: 10 * 60 + 30,
+          audio: { ...DEFAULT_AUDIO },
+          ownedUpgrades: ['size_small'],
+          equippedUpgrades: { ...DEFAULT_EQUIPPED },
+          earningsHistory: [],
+          lastSyncedAt: null,
+          menuOpen: false,
+          activeMenuScreen: 'main',
+          levelUpToast: null,
+        })
+      },
+    }),
+    {
+      name: 'cozymatch-game',
+      partialize: ({
+        onboarded,
+        playerName,
+        avatarId,
+        recoveryCode,
+        currentLevel,
+        completedLevels,
+        objectiveProgress,
+        currentScene,
+        inGameMinutes,
+        audio,
+        ownedUpgrades,
+        equippedUpgrades,
+        earningsHistory,
+        lastSyncedAt,
+      }) => ({
+        onboarded,
+        playerName,
+        avatarId,
+        recoveryCode,
+        currentLevel,
+        completedLevels,
+        objectiveProgress,
+        currentScene,
+        inGameMinutes,
+        audio,
+        ownedUpgrades,
+        equippedUpgrades,
+        earningsHistory,
+        lastSyncedAt,
+      }),
+    },
+  ),
+)

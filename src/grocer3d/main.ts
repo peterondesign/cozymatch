@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
+import { useProgressionStore } from '../levels/progressionStore'
 import { playSfx } from '../sfx'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 import { Merger, canvas, contactShadow, drawIcon, floorTexture, glowSprite, mats, mulberry, PLAQUE, rbox, tex, xf } from './kit'
@@ -12,6 +13,7 @@ import {
 import { buildCart, CART_FLOOR_OFFSET } from './cart'
 import { grocerCatalog } from '../grocerCatalog'
 import { useGrocerStore } from '../store'
+import { useGameStore } from '../game/gameStore'
 import { isNight, markSceneReady, saveNight } from '../sceneLifecycle'
 import { frameReporter, ResolutionBudget } from '../renderPerformance'
 import { useSceneLighting } from '../sceneLighting'
@@ -653,6 +655,10 @@ function restockAll() {
 let coinAnim = 0
 function pay() {
   playSfx('checkout')
+  if (inCart.length > 0) {
+    useProgressionStore.getState().recordGrocerPurchase(inCart.length)
+    useGameStore.getState().recordEvent('purchase_items', inCart.length)
+  }
   const total = cartSum()
   const result = useGrocerStore.getState().checkout()
   if (!result.ok) { say(result.message); return }
@@ -720,6 +726,11 @@ leaveButton.addEventListener('click', leaveShop)
 const keys = new Set<string>()
 const virt = { fwd: false, back: false, left: false, right: false }
 addEventListener('keydown', e => {
+  const gs = useGameStore.getState()
+  if (gs.menuOpen || !gs.onboarded) {
+    keys.clear()
+    return
+  }
   if (e.code === 'Escape' && confirming) { closeConfirm(); return }
   if (e.target instanceof HTMLElement && e.target.closest('input, select, textarea, button, summary, [contenteditable="true"], .scene-dev') || e.metaKey || e.ctrlKey || e.altKey) return
   if (e.code === 'KeyE' && !e.repeat) { requestCheckout(); return }

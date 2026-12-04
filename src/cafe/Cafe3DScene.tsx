@@ -5,6 +5,7 @@ import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { useSceneLighting } from '../sceneLighting'
+import { useGameStore } from '../game/gameStore'
 import type { CafeRenderState } from './sceneRenderer'
 
 // Preload forma-3d generated tableware & Replicate Disney-style hero GLBs
@@ -521,6 +522,189 @@ function PrepStation3D({ stateRef }: { stateRef: MutableRefObject<CafeRenderStat
   )
 }
 
+/** Live 3D Café Upgrades reflected directly in the café environment. */
+function CafeUpgrades3D({ night }: { night: boolean }) {
+  const equipped = useGameStore(s => s.equippedUpgrades)
+
+  return (
+    <group name="CafeUpgrades3D">
+      {/* Café Size Expansion: extra wooden side tea shelves & hanging scroll art */}
+      {(equipped.size === 'size_medium' || equipped.size === 'size_large') && (
+        <group>
+          <mesh position={[-3.35, 1.55, -0.45]} castShadow receiveShadow>
+            <boxGeometry args={[1.15, 0.08, 0.36]} />
+            <meshStandardMaterial color="#b4773e" roughness={0.62} />
+          </mesh>
+          <mesh position={[-3.55, 1.76, -0.44]} castShadow>
+            <cylinderGeometry args={[0.11, 0.11, 0.32, 16]} />
+            <meshStandardMaterial color="#6e9235" roughness={0.4} />
+          </mesh>
+          <mesh position={[-3.22, 1.73, -0.44]} castShadow>
+            <cylinderGeometry args={[0.095, 0.095, 0.26, 16]} />
+            <meshStandardMaterial color="#e5b858" roughness={0.38} />
+          </mesh>
+        </group>
+      )}
+      {equipped.size === 'size_large' && (
+        <group>
+          <mesh position={[3.35, 2.25, -0.45]} castShadow receiveShadow>
+            <boxGeometry args={[1.15, 0.08, 0.36]} />
+            <meshStandardMaterial color="#b4773e" roughness={0.62} />
+          </mesh>
+          <mesh position={[3.22, 2.46, -0.44]} castShadow>
+            <cylinderGeometry args={[0.11, 0.11, 0.32, 16]} />
+            <meshStandardMaterial color="#f5e6c8" roughness={0.42} />
+          </mesh>
+          <mesh position={[3.55, 2.44, -0.44]} castShadow>
+            <cylinderGeometry args={[0.1, 0.1, 0.28, 16]} />
+            <meshStandardMaterial color="#7da23c" roughness={0.38} />
+          </mesh>
+        </group>
+      )}
+
+      {/* Seating Upgrades visible through the counter window / patio */}
+      {equipped.seating === 'seating_stools' && (
+        <group position={[-1.9, -0.35, -2.05]}>
+          {[-0.45, 0.45].map((x, i) => (
+            <group key={i} position={[x, 0, 0]}>
+              <mesh position={[0, 0.56, 0]} castShadow>
+                <cylinderGeometry args={[0.24, 0.24, 0.08, 18]} />
+                <meshStandardMaterial color="#8fa856" roughness={0.75} />
+              </mesh>
+              <mesh position={[0, 0.28, 0]} castShadow>
+                <cylinderGeometry args={[0.05, 0.07, 0.54, 10]} />
+                <meshStandardMaterial color="#9e6432" roughness={0.7} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      )}
+      {equipped.seating === 'seating_oak' && (
+        <group position={[2.0, -0.35, -2.2]}>
+          <mesh position={[0, 0.66, 0]} castShadow>
+            <cylinderGeometry args={[0.58, 0.58, 0.08, 22]} />
+            <meshStandardMaterial color="#c68846" roughness={0.58} />
+          </mesh>
+          <mesh position={[0, 0.33, 0]} castShadow>
+            <cylinderGeometry args={[0.08, 0.12, 0.65, 12]} />
+            <meshStandardMaterial color="#824f27" roughness={0.72} />
+          </mesh>
+          <mesh position={[0, 0.78, 0]} castShadow>
+            <cylinderGeometry args={[0.09, 0.08, 0.16, 14]} />
+            <meshStandardMaterial color="#789c3b" roughness={0.45} />
+          </mesh>
+        </group>
+      )}
+      {equipped.seating === 'seating_sakura' && (
+        <group position={[1.95, -0.35, -2.25]}>
+          <mesh position={[0, 0.36, 0]} castShadow>
+            <boxGeometry args={[1.35, 0.24, 0.56]} />
+            <meshStandardMaterial color="#b4743b" roughness={0.64} />
+          </mesh>
+          <mesh position={[0, 0.52, 0]} castShadow>
+            <boxGeometry args={[1.25, 0.12, 0.48]} />
+            <meshStandardMaterial color="#f6a6be" roughness={0.82} />
+          </mesh>
+        </group>
+      )}
+
+      {/* Lighting Upgrades */}
+      {equipped.lighting === 'lighting_lanterns' && (
+        <HangingLantern3D position={[0, 2.75, -0.45]} phase={2.4} night={night} />
+      )}
+      {equipped.lighting === 'lighting_fairy' && (
+        <group position={[0, 2.72, -0.36]}>
+          {Array.from({ length: 9 }, (_, i) => {
+            const x = -2.4 + i * 0.6
+            const sag = Math.sin((i / 8) * Math.PI) * 0.28
+            return (
+              <mesh key={i} position={[x, -sag, 0]}>
+                <sphereGeometry args={[0.065, 12, 12]} />
+                <meshStandardMaterial
+                  color="#fff3b5"
+                  emissive="#ffd65a"
+                  emissiveIntensity={night ? 3.2 : 1.8}
+                />
+              </mesh>
+            )
+          })}
+          <pointLight position={[0, -0.2, 0.4]} color="#ffe28a" intensity={night ? 4.2 : 2.1} distance={7} decay={2} />
+        </group>
+      )}
+      {equipped.lighting === 'lighting_chandelier' && (
+        <group position={[0, 2.55, -0.28]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.68, 0.032, 10, 28]} />
+            <meshStandardMaterial color="#dfa94e" metalness={0.55} roughness={0.35} />
+          </mesh>
+          {[0, 1, 2, 3, 4, 5].map(i => {
+            const a = (i / 6) * Math.PI * 2
+            return (
+              <mesh key={i} position={[Math.cos(a) * 0.68, 0.08, Math.sin(a) * 0.68]}>
+                <cylinderGeometry args={[0.055, 0.055, 0.18, 12]} />
+                <meshStandardMaterial color="#fff3b8" emissive="#ffcb4f" emissiveIntensity={night ? 3.0 : 1.8} />
+              </mesh>
+            )
+          })}
+          <pointLight position={[0, -0.1, 0.2]} color="#ffd570" intensity={night ? 6.0 : 3.0} distance={8} decay={2} />
+        </group>
+      )}
+
+      {/* Greenery Upgrades */}
+      {equipped.greenery === 'greenery_fern' && (
+        <group>
+          {[-2.35, 2.35].map((x, idx) => (
+            <group key={idx} position={[x, 0.34, -0.82]}>
+              <mesh castShadow>
+                <cylinderGeometry args={[0.16, 0.12, 0.22, 14]} />
+                <meshStandardMaterial color="#c47c44" roughness={0.72} />
+              </mesh>
+              <mesh position={[0, 0.2, 0]} castShadow>
+                <dodecahedronGeometry args={[0.24, 1]} />
+                <meshStandardMaterial color="#689432" roughness={0.85} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      )}
+      {equipped.greenery === 'greenery_ivy' && (
+        <group position={[0, 2.82, -0.52]}>
+          {[-1.7, -0.6, 0.6, 1.7].map((x, idx) => (
+            <group key={idx} position={[x, 0, 0]}>
+              {[0, 1, 2, 3].map(j => (
+                <mesh key={j} position={[Math.sin(j + idx) * 0.07, -0.18 * j, 0]}>
+                  <sphereGeometry args={[0.11 - j * 0.014, 10, 10]} />
+                  <meshStandardMaterial color={j % 2 === 0 ? '#6e9634' : '#85ae45'} roughness={0.82} />
+                </mesh>
+              ))}
+            </group>
+          ))}
+        </group>
+      )}
+      {equipped.greenery === 'greenery_bonsai' && (
+        <group position={[-1.42, 0.14, -0.56]}>
+          <mesh position={[0, 0.08, 0]} castShadow>
+            <boxGeometry args={[0.48, 0.14, 0.32]} />
+            <meshStandardMaterial color="#6e4b38" roughness={0.68} />
+          </mesh>
+          <mesh position={[0, 0.28, 0]} rotation={[0, 0, -0.18]} castShadow>
+            <cylinderGeometry args={[0.045, 0.07, 0.36, 10]} />
+            <meshStandardMaterial color="#7b4c28" roughness={0.8} />
+          </mesh>
+          <mesh position={[0.08, 0.48, 0]} castShadow>
+            <dodecahedronGeometry args={[0.22, 1]} />
+            <meshStandardMaterial color="#ffb4cc" roughness={0.72} />
+          </mesh>
+          <mesh position={[-0.12, 0.42, 0.04]} castShadow>
+            <dodecahedronGeometry args={[0.16, 1]} />
+            <meshStandardMaterial color="#ffc8da" roughness={0.72} />
+          </mesh>
+        </group>
+      )}
+    </group>
+  )
+}
+
 /** Full 3D Tea-House Counter Scene matching Counter 2.webp. */
 function CafeWorld({ stateRef, night, customerId }: { stateRef: MutableRefObject<CafeRenderState>; night: boolean; customerId: string }) {
   const woodTex = useMemo(() => makeWoodTexture('#d89d58', 'rgba(112,64,24,0.22)'), [])
@@ -664,6 +848,9 @@ function CafeWorld({ stateRef, night, customerId }: { stateRef: MutableRefObject
       <Suspense fallback={null}>
         <PrepStation3D stateRef={stateRef} />
       </Suspense>
+
+      {/* Equipped 3D Café Upgrades (size, seating, lighting, greenery) */}
+      <CafeUpgrades3D night={night} />
 
       {/* Soft Disney-Pixar Warm Bloom */}
       <EffectComposer>

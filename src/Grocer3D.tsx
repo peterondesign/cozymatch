@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { SceneHud } from './SceneHud'
 import { SceneDevPanel } from './SceneDevPanel'
+import { useProgressionStore } from './levels/progressionStore'
 
 const shell = `
   <section id="loading" role="status">Building the store from code…</section>
@@ -24,6 +25,7 @@ const shell = `
 
 export function Grocer3D() {
   useEffect(() => {
+    useProgressionStore.getState().recordGrocerVisit()
     void import('./grocer3d/main').catch(error => {
       console.error('Unable to open the grocer:', error)
       window.dispatchEvent(new Event('cozy-scene-error'))

@@ -35,10 +35,11 @@ def main():
         for route, name in [("/park?noloader", "park"), ("/cafe?noloader", "cafe"), ("/garden?noloader", "garden")]:
             errors = []
             page = browser.new_page(viewport={"width": 1280, "height": 720})
+            page.add_init_script("localStorage.setItem('cozymatch-game', JSON.stringify({state:{onboarded:true,inGameMinutes:630},version:0}));")
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(base + route, wait_until="networkidle")
-            page.wait_for_timeout(3500)
+            page.wait_for_timeout(4500)
             shot = os.path.join(OUT_DIR, f"{name}.png")
             page.screenshot(path=shot)
             page.close()

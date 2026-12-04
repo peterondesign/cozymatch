@@ -17,11 +17,26 @@ export type SfxName =
   | 'footstepRoad'
   | 'portalEnter'
   | 'uiClick'
+  | 'menuHover'
+  | 'menuSelect'
+  | 'menuOpen'
+  | 'menuClose'
+  | 'menuBack'
+  | 'purchase'
+  | 'levelUp'
+  | 'copy'
 
 let ctx: AudioContext | null = null
 let lastFootstep = 0
+let lastHover = 0
+let sfxVolume = 0.85
+
+export function setSfxVolume(level01: number) {
+  sfxVolume = Math.max(0, Math.min(1, level01))
+}
 
 function getCtx(): AudioContext | null {
+  if (sfxVolume <= 0.001) return null
   try {
     if (!ctx) ctx = new AudioContext()
     if (ctx.state === 'suspended') void ctx.resume()
@@ -40,6 +55,8 @@ function tone(
   gainPeak: number,
   type: OscillatorType = 'sine',
 ) {
+  const scaledGain = gainPeak * sfxVolume
+  if (scaledGain <= 0.0002) return
   const t0 = c.currentTime + startOffset
   const osc = c.createOscillator()
   const g = c.createGain()
@@ -47,7 +64,7 @@ function tone(
   osc.frequency.setValueAtTime(freq, t0)
   if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + dur)
   g.gain.setValueAtTime(0.0001, t0)
-  g.gain.linearRampToValueAtTime(gainPeak, t0 + 0.012)
+  g.gain.linearRampToValueAtTime(scaledGain, t0 + 0.012)
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
   osc.connect(g).connect(c.destination)
   osc.start(t0)
@@ -126,6 +143,47 @@ export function playSfx(name: SfxName) {
     case 'uiClick':
       // Crisp tactile click
       tone(c, 680, 520, 0, 0.04, 0.045, 'triangle')
+      break
+    case 'menuHover': {
+      const now = performance.now()
+      if (now - lastHover < 45) return
+      lastHover = now
+      // Warm bamboo marimba brush tick
+      const pitch = 690 + Math.random() * 45
+      tone(c, pitch, pitch * 1.08, 0, 0.036, 0.024, 'sine')
+      break
+    }
+    case 'menuSelect':
+      // Tactile wooden button pop + crisp sparkle
+      tone(c, 520, 740, 0, 0.065, 0.065, 'triangle')
+      tone(c, 988, 1174, 0.028, 0.09, 0.04, 'sine')
+      break
+    case 'menuOpen':
+      // Cozy upward tea-cup chime
+      tone(c, 440, 523, 0, 0.09, 0.055, 'sine')
+      tone(c, 659, 784, 0.05, 0.14, 0.055, 'triangle')
+      break
+    case 'menuClose':
+      // Gentle downward wooden settle
+      tone(c, 620, 440, 0, 0.08, 0.05, 'sine')
+      tone(c, 440, 330, 0.045, 0.1, 0.04, 'triangle')
+      break
+    case 'menuBack':
+      // Soft wooden back-step tap
+      tone(c, 540, 390, 0, 0.07, 0.05, 'triangle')
+      break
+    case 'purchase':
+      // Warm register chime + coin sparkle
+      ;[587, 784, 988, 1175].forEach((f, i) => tone(c, f, f * 1.01, i * 0.06, 0.18, 0.075, 'triangle'))
+      break
+    case 'levelUp':
+      // Celebratory matcha fanfare arpeggio
+      ;[523, 659, 784, 1046, 1318].forEach((f, i) => tone(c, f, f, i * 0.07, 0.24, 0.08, 'triangle'))
+      break
+    case 'copy':
+      // Clean double-chime confirmation
+      tone(c, 880, 988, 0, 0.06, 0.05, 'sine')
+      tone(c, 1175, 1318, 0.055, 0.1, 0.05, 'sine')
       break
   }
 }

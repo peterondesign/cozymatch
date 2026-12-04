@@ -209,84 +209,68 @@ function StrawberryPlant3D({ stage, sway }: { stage: number; sway: number }) {
   )
 }
 
-/** 5-stage 3D Matcha Tea Shrub. */
+/** 5-stage 3D Matcha Tea Shrub using FAL Tripo3D GLB scaled smoothly by growth stage. */
 function MatchaPlant3D({ stage, sway }: { stage: number; sway: number }) {
-  const scale = 0.45 + stage * 0.16
+  const { scene } = useGLTF('/assets/garden/fal-matcha-plant.glb')
+  const model = useMemo(() => {
+    const c = scene.clone(true)
+    const box = new THREE.Box3().setFromObject(c)
+    const sz = new THREE.Vector3()
+    const ctr = new THREE.Vector3()
+    box.getSize(sz)
+    box.getCenter(ctr)
+    const s = sz.y > 0.001 ? 1.35 / sz.y : 1
+    c.scale.setScalar(s)
+    c.position.set(-ctr.x * s, -box.min.y * s, -ctr.z * s)
+    c.traverse((n) => {
+      if ((n as THREE.Mesh).isMesh) {
+        n.castShadow = true
+        n.receiveShadow = true
+      }
+    })
+    return c
+  }, [scene])
+  const scale = 0.42 + stage * 0.16
   return (
     <group scale={scale} rotation={[0, 0, sway]}>
-      <mesh position={[0, 0.22, 0]} castShadow>
-        <cylinderGeometry args={[0.08, 0.13, 0.44, 8]} />
-        <meshStandardMaterial color="#6e4b2c" roughness={0.85} />
-      </mesh>
-      {[
-        [0, 0.62, 0, 0.52, '#5a8f33'],
-        [-0.38, 0.48, 0.14, 0.38, '#6ca33c'],
-        [0.38, 0.5, 0.12, 0.38, '#6ca33c'],
-        [0, 0.85, -0.05, 0.38, '#88be48'],
-      ].map(([x, y, z, r, col], i) => (
-        <mesh key={i} position={[x as number, y as number, z as number]} castShadow receiveShadow>
-          <dodecahedronGeometry args={[r as number, 1]} />
-          <meshStandardMaterial color={col as string} roughness={0.8} />
-        </mesh>
-      ))}
-      {/* Stage 3–4: bright ceremonial matcha leaf shoots */}
-      {stage >= 3 &&
-        [[-0.25, 0.98, 0.2], [0.24, 0.96, 0.22], [0, 1.15, 0.08], [-0.45, 0.68, 0.28], [0.46, 0.7, 0.26]].map(([x, y, z], i) => (
-          <mesh key={`ml-${i}`} position={[x, y, z]} rotation={[0.3, i * 0.8, 0.25]} castShadow>
-            <sphereGeometry args={[0.1, 8, 6]} />
-            <meshStandardMaterial color="#b4dc58" emissive="#82b832" emissiveIntensity={stage >= 4 ? 0.25 : 0} roughness={0.68} />
-          </mesh>
-        ))}
+      <primitive object={model} />
     </group>
   )
 }
 
-/** 5-stage 3D Wooden Beehive with orbiting bees & golden honey glow. */
+/** 5-stage 3D Wooden Beehive using FAL Tripo3D GLB + orbiting bees. */
 function HoneyHive3D({ stage }: { stage: number }) {
+  const { scene } = useGLTF('/assets/garden/fal-honey-hive.glb')
   const beesRef = useRef<THREE.Group>(null)
+  const model = useMemo(() => {
+    const c = scene.clone(true)
+    const box = new THREE.Box3().setFromObject(c)
+    const sz = new THREE.Vector3()
+    const ctr = new THREE.Vector3()
+    box.getSize(sz)
+    box.getCenter(ctr)
+    const s = sz.y > 0.001 ? 1.35 / sz.y : 1
+    c.scale.setScalar(s)
+    c.position.set(-ctr.x * s, -box.min.y * s, -ctr.z * s)
+    c.traverse((n) => {
+      if ((n as THREE.Mesh).isMesh) {
+        n.castShadow = true
+        n.receiveShadow = true
+      }
+    })
+    return c
+  }, [scene])
+
   useFrame(({ clock }) => {
     if (beesRef.current) beesRef.current.rotation.y = clock.getElapsedTime() * 1.4
   })
-  const tiers = Math.min(3, 1 + Math.floor(stage / 2))
+  const scale = 0.62 + stage * 0.1
   return (
-    <group>
-      {/* Stand legs */}
-      {[-0.38, 0.38].map((lx) =>
-        [-0.32, 0.32].map((lz) => (
-          <mesh key={`${lx}-${lz}`} position={[lx, 0.2, lz]} castShadow>
-            <boxGeometry args={[0.09, 0.4, 0.09]} />
-            <meshStandardMaterial color="#7d4f28" roughness={0.75} />
-          </mesh>
-        )),
-      )}
-      {/* Stacked wooden hive supers */}
-      {Array.from({ length: tiers }, (_, i) => (
-        <mesh key={`tier-${i}`} position={[0, 0.54 + i * 0.3, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.96, 0.27, 0.84]} />
-          <meshStandardMaterial color={i % 2 === 0 ? '#d6a056' : '#c78f46'} roughness={0.65} />
-        </mesh>
-      ))}
-      {/* Entrance slot */}
-      <mesh position={[0, 0.48, 0.43]}>
-        <boxGeometry args={[0.32, 0.07, 0.03]} />
-        <meshStandardMaterial color="#382210" roughness={0.9} />
-      </mesh>
-      {/* Sloped roof */}
-      <mesh position={[0, 0.46 + tiers * 0.3, 0]} castShadow>
-        <boxGeometry args={[1.12, 0.1, 1.0]} />
-        <meshStandardMaterial color="#8d582e" roughness={0.72} />
-      </mesh>
-      {/* Stage 3–4: golden honey drip */}
-      {stage >= 3 && (
-        <mesh position={[0.24, 0.58 + (tiers - 1) * 0.15, 0.43]} castShadow>
-          <sphereGeometry args={[stage >= 4 ? 0.13 : 0.09, 10, 10]} />
-          <meshStandardMaterial color="#f5b324" emissive="#e89a14" emissiveIntensity={stage >= 4 ? 0.35 : 0.1} roughness={0.25} />
-        </mesh>
-      )}
-      {/* Orbiting bees */}
-      <group ref={beesRef} position={[0, 0.95, 0]}>
+    <group scale={scale}>
+      <primitive object={model} />
+      <group ref={beesRef} position={[0, 1.05, 0]}>
         {[0, 2.1, 4.2].slice(0, 1 + Math.min(2, stage)).map((a, i) => (
-          <mesh key={i} position={[Math.cos(a) * 0.82, Math.sin(a * 2) * 0.16, Math.sin(a) * 0.82]}>
+          <mesh key={i} position={[Math.cos(a) * 0.85, Math.sin(a * 2) * 0.16, Math.sin(a) * 0.85]}>
             <sphereGeometry args={[0.055, 8, 8]} />
             <meshStandardMaterial color="#ffcf33" roughness={0.5} />
           </mesh>
@@ -370,9 +354,11 @@ function GardenBed3D({
 
       {/* Hero 5-stage plant / beehive */}
       <group ref={plantRef} position={[0, 0.64, 0]}>
-        {id === 'strawberry' && <StrawberryPlant3D stage={stage} sway={0} />}
-        {id === 'matcha' && <MatchaPlant3D stage={stage} sway={0} />}
-        {id === 'honey' && <HoneyHive3D stage={stage} />}
+        <Suspense fallback={null}>
+          {id === 'strawberry' && <StrawberryPlant3D stage={stage} sway={0} />}
+          {id === 'matcha' && <MatchaPlant3D stage={stage} sway={0} />}
+          {id === 'honey' && <HoneyHive3D stage={stage} />}
+        </Suspense>
       </group>
 
       {/* In-world 3D wooden picket sign */}

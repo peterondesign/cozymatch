@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useGrocerStore } from '../store'
 import { isNight, markSceneReady, saveNight } from '../sceneLifecycle'
 import { SceneDevPanel } from '../SceneDevPanel'
+import { getLevel } from '../levels/levelCatalog'
+import { useProgressionStore } from '../levels/progressionStore'
+import { GameHudBar } from '../game/GameHudBar'
+import { useGameStore } from '../game/gameStore'
+import { recordCloudGoldEarning } from '../game/supabaseSync'
 import { cafeAudio } from './audio'
 import { DrinkBadgeSvg, StepIcon } from './CafeIcons'
 import { MinigameOverlay } from './MinigameOverlay'
@@ -21,9 +26,10 @@ import './cafe.css'
 type Phase = 'entering' | 'ready' | 'playing' | 'serving' | 'leaving' | 'result'
 
 export function Cafe() {
-  const coins = useGrocerStore(state => state.coins)
   const addCoins = useGrocerStore(state => state.addCoins)
   const consumePantry = useGrocerStore(state => state.consumePantry)
+  const menuOpen = useGameStore(state => state.menuOpen)
+  const onboarded = useGameStore(state => state.onboarded)
 
   const [night, setNight] = useState(isNight)
   const [muted, setMuted] = useState(false)
@@ -109,6 +115,12 @@ export function Cafe() {
       rs.customerMood = 'excited'
       cafeAudio.play('excellentWin')
       addCoins(evaluated.totalCoins)
+      useProgressionStore.getState().recordServe(evaluated.quality, evaluated.totalCoins)
+      const gs = useGameStore.getState()
+      gs.recordEvent('serve_customer', 1)
+      gs.recordEvent('excellent_order', 1)
+      gs.recordGoldEarned(evaluated.totalCoins, 'cafe_order')
+      void recordCloudGoldEarning(gs.recoveryCode, evaluated.totalCoins, 'cafe_order')
       setEarnedPop(prev => ({ key: prev.key + 1, amount: evaluated.totalCoins }))
       setStreak(s => s + 1)
       setServedCount(c => c + 1)
@@ -116,6 +128,11 @@ export function Cafe() {
       rs.customerMood = 'happy'
       cafeAudio.play('win')
       addCoins(evaluated.totalCoins)
+      useProgressionStore.getState().recordServe(evaluated.quality, evaluated.totalCoins)
+      const gs = useGameStore.getState()
+      gs.recordEvent('serve_customer', 1)
+      gs.recordGoldEarned(evaluated.totalCoins, 'cafe_order')
+      void recordCloudGoldEarning(gs.recoveryCode, evaluated.totalCoins, 'cafe_order')
       setEarnedPop(prev => ({ key: prev.key + 1, amount: evaluated.totalCoins }))
       setStreak(s => s + 1)
       setServedCount(c => c + 1)
@@ -189,17 +206,18 @@ export function Cafe() {
     return () => cancelAnimationFrame(raf)
   }, [phase])
 
-  // Gentle patience countdown during active preparation
+  // Gentle patience countdown during active preparation (paused while menu/onboarding is open)
   useEffect(() => {
-    if (!loaderDone || (phase !== 'ready' && phase !== 'playing')) return
+    if (!loaderDone || menuOpen || !onboarded || (phase !== 'ready' && phase !== 'playing')) return
     let last = performance.now()
     const interval = window.setInterval(() => {
       const now = performance.now()
       const dt = document.hidden ? 0 : Math.min(0.25, (now - last) * 0.001)
       last = now
       if (dt <= 0) return
+      const patienceScale = getLevel(useProgressionStore.getState().currentLevel).patienceMultiplier
       setPatience(prev => {
-        const next = Math.max(0, prev - dt / recipe.patienceSec)
+        const next = Math.max(0, prev - dt / (recipe.patienceSec * patienceScale))
         if (next < 0.28 && renderStateRef.current.customerMood === 'curious') {
           renderStateRef.current.customerMood = 'worried'
         }
@@ -207,7 +225,7 @@ export function Cafe() {
       })
     }, 150)
     return () => clearInterval(interval)
-  }, [loaderDone, phase, recipe.patienceSec])
+  }, [loaderDone, menuOpen, onboarded, phase, recipe.patienceSec])
 
   // Trigger patience loss when meter hits 0
   useEffect(() => {
@@ -226,6 +244,8 @@ export function Cafe() {
   // Keyboard shortcut: Space / Enter starts the current step when ready
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const gs = useGameStore.getState()
+      if (gs.menuOpen || !gs.onboarded) return
       if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return
       if (phase === 'ready' && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
         e.preventDefault()
@@ -326,27 +346,28 @@ export function Cafe() {
     <main className="cafe-app">
       <Cafe3DScene stateRef={renderStateRef} night={night} customerId={customer.id} />
 
-      {/* Clean cozymatch-style top bar (ignoring screenshot HUD) */}
+      {/* Clean cozymatch-style top bar with unified HUD */}
       <div className="topbar cafe-topbar">
         <div className="title-pill">
           <span>🍵</span> Matcha Café
           {streak > 0 && <em className="cafe-streak" title="Win streak">🔥 {streak}</em>}
         </div>
-        <div className="cafe-top-right">
-          <button type="button" className="cafe-icon-btn" onClick={toggleMute} aria-label={muted ? 'Unmute audio' : 'Mute audio'}>
-            {muted ? '🔇' : '🔊'}
-          </button>
-          {import.meta.env.DEV && (
-            <button type="button" className="cafe-icon-btn" onClick={() => setNight(n => !n)} aria-label="Toggle day or night">
-              {night ? '🌙' : '☀️'}
-            </button>
-          )}
-          <a className="leave-button" href="/park">← Exit to Park</a>
-          <div className="coin-pill">
-            <span>✦</span> {coins}
-            {earnedPop.key > 0 && <b key={earnedPop.key} className="coin-earned">+{earnedPop.amount}</b>}
-          </div>
-        </div>
+        <GameHudBar
+          earnedPop={earnedPop}
+          extraLeft={
+            <>
+              <button type="button" className="cafe-icon-btn" onClick={toggleMute} aria-label={muted ? 'Unmute audio' : 'Mute audio'}>
+                {muted ? '🔇' : '🔊'}
+              </button>
+              {import.meta.env.DEV && (
+                <button type="button" className="cafe-icon-btn" onClick={() => setNight(n => !n)} aria-label="Toggle day or night">
+                  {night ? '🌙' : '☀️'}
+                </button>
+              )}
+              <a className="leave-button" href="/park">← Exit to Park</a>
+            </>
+          }
+        />
       </div>
 
       {/* Parchment Order Card (top-left, matching Counter 2.webp) */}

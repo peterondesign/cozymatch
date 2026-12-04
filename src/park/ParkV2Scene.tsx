@@ -7,7 +7,22 @@ import * as THREE from 'three'
 import type { Movement } from '../Hud'
 import { markSceneReady } from '../sceneLifecycle'
 import { useSceneLighting, type LightingSettings } from '../sceneLighting'
+import { useGameStore } from '../game/gameStore'
 import { playSfx } from '../sfx'
+
+/** Continuous 0 (day) -> 1 (night) factor driven smoothly by inGameMinutes (dusk 17:30-19:30, dawn 05:30-07:30). */
+function clockNightFactor(fallbackNight: boolean): number {
+  const mins = useGameStore.getState().inGameMinutes
+  if (typeof mins !== 'number' || !Number.isFinite(mins)) return fallbackNight ? 1 : 0
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+  }
+  // Dusk: 1050 (17:30) -> 1170 (19:30); Dawn: 330 (05:30) -> 450 (07:30)
+  if (mins >= 1050) return smooth(1050, 1170, mins)
+  if (mins <= 450) return 1 - smooth(330, 450, mins)
+  return 0
+}
 import { PARK_V2_BOUNDS, PARK_V2_CAMERA } from './parkV2Config'
 import { ParkV2Props } from './ParkV2Props'
 import { upgradeParkMaterial } from './parkMaterialLab'
@@ -211,7 +226,8 @@ function VolumetricSkyDome({ night }: { night: boolean }) {
   useFrame(({ clock, gl }, dt) => {
     mat.uniforms.uTime.value = clock.getElapsedTime()
     mat.uniforms.uRes.value.set(gl.domElement.width, gl.domElement.height)
-    mat.uniforms.uNight.value += ((night ? 1 : 0) - mat.uniforms.uNight.value) * Math.min(1, dt * 3)
+    const targetNight = Math.max(night ? 1 : 0, clockNightFactor(night))
+    mat.uniforms.uNight.value += (targetNight - mat.uniforms.uNight.value) * Math.min(1, dt * 1.5)
   })
 
   return (
@@ -311,8 +327,9 @@ function BlenderTerrainAndHorizon({ night }: { night: boolean }) {
   }, [terrain, horizon, hillMats])
 
   useFrame((_, dt) => {
+    const targetNight = Math.max(night ? 1 : 0, clockNightFactor(night))
     for (const m of Object.values(hillMats)) {
-      m.uniforms.uNight.value += ((night ? 1 : 0) - m.uniforms.uNight.value) * Math.min(1, dt * 3)
+      m.uniforms.uNight.value += (targetNight - m.uniforms.uNight.value) * Math.min(1, dt * 1.5)
     }
   })
 
@@ -478,7 +495,8 @@ function ReflectiveRiver({ night }: { night: boolean }) {
 
   useFrame(({ clock }, dt) => {
     mat.uniforms.uTime.value = clock.getElapsedTime()
-    mat.uniforms.uNight.value += ((night ? 1 : 0) - mat.uniforms.uNight.value) * Math.min(1, dt * 3)
+    const targetNight = Math.max(night ? 1 : 0, clockNightFactor(night))
+    mat.uniforms.uNight.value += (targetNight - mat.uniforms.uNight.value) * Math.min(1, dt * 1.5)
   })
 
   const w = PARK_V2_BOUNDS.maxX - PARK_V2_BOUNDS.minX
@@ -514,20 +532,26 @@ function Lighting({ night, settings }: { night: boolean; settings: LightingSetti
     }
   }, [scene])
 
+  const daySunCol = useMemo(() => new THREE.Color('#ffe9c4'), [])
+  const nightSunCol = useMemo(() => new THREE.Color('#7d8fd8'), [])
+  const dayFogCol = useMemo(() => new THREE.Color('#f6e6c8'), [])
+  const nightFogCol = useMemo(() => new THREE.Color('#2a3566'), [])
+
   useFrame((_, dt) => {
-    blendRef.current += ((night ? 1 : 0) - blendRef.current) * Math.min(1, dt * 3)
+    const targetNight = Math.max(night ? 1 : 0, clockNightFactor(night))
+    blendRef.current += (targetNight - blendRef.current) * Math.min(1, dt * 1.5)
     const n = blendRef.current
     gl.toneMappingExposure = settings.exposure
     if (sunRef.current) {
       sunRef.current.intensity = (1.85 - 1.0 * n) * settings.sun
-      sunRef.current.color.set(settings.sunColor)
+      sunRef.current.color.lerpColors(daySunCol, nightSunCol, n)
     }
     if (hemiRef.current) {
       hemiRef.current.intensity = (1.35 - 0.55 * n) * settings.ambient
       hemiRef.current.color.set(settings.ambientColor)
     }
     if (scene.fog) {
-      ;(scene.fog as THREE.FogExp2).color.set(settings.fogColor)
+      ;(scene.fog as THREE.FogExp2).color.lerpColors(dayFogCol, nightFogCol, n)
     }
   })
 
@@ -651,6 +675,7 @@ export function ParkV2Scene({
       gl={{ antialias: true, toneMapping: THREE.NoToneMapping, toneMappingExposure: settings.exposure, alpha: false }}
       onCreated={() => {}}
     >
+      <color attach="background" args={[night ? '#1c2648' : '#e8d8e0']} />
       <CalibratedCamera sim={sim} />
       <Lighting night={night} settings={settings} />
       <VolumetricSkyDome night={night} />
@@ -673,8 +698,7 @@ export function ParkV2Scene({
         npcSpeed={settings.npcSpeed}
       />
       <ParkClickMarker click={groundClick} sim={sim} />
-      <EffectComposer multisampling={4}>
-        <N8AO aoRadius={0.45} intensity={1.15} color="#3d2817" quality="performance" halfRes />
+      <EffectComposer multisampling={0}>
         <Bloom mipmapBlur luminanceThreshold={1.0} intensity={night ? 0.5 : 0.26} />
         <HueSaturation saturation={(settings.saturation - 1) * 0.6 + 0.05} />
         <BrightnessContrast brightness={(settings.exposure - 1) * 0.25 + 0.02} contrast={(settings.contrast - 1) * 0.6 + 0.05} />
