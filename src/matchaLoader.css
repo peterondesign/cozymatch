@@ -1,5 +1,6 @@
 .game-scene-content{width:100%;height:100%}
-.matcha-loader{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 35%,#fff8e6,#f3e2be);color:#67472d;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif}
+.matcha-loader{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 35%,#fff8e6,#f3e2be);color:#67472d;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif;opacity:1;transition:opacity .38s ease}
+.matcha-loader-fade{opacity:0;pointer-events:none}
 .matcha-loader::before,.matcha-loader::after{content:"";position:absolute;bottom:-90px;width:350px;height:200px;border-radius:50%;background:#c9ce87;filter:blur(1px);pointer-events:none}
 .matcha-loader::before{left:-90px;transform:rotate(15deg)}
 .matcha-loader::after{right:-110px;transform:rotate(-18deg);background:#b4c078}

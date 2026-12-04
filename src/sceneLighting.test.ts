@@ -18,7 +18,7 @@ it('bounds live changes without affecting another scene or time of day', async (
   const before = useSceneLighting.getState().profiles
   useSceneLighting.getState().update('park', 'day', { exposure: 100, sun: -1, sunColor: '#123456' })
   const after = useSceneLighting.getState().profiles
-  expect(after.park.day).toMatchObject({ exposure: 2, sun: 0, sunColor: '#123456', ambientColor: before.park.day.ambientColor })
+  expect(after.park.day).toMatchObject({ exposure: 3.5, sun: 0, sunColor: '#123456', ambientColor: before.park.day.ambientColor })
   expect(after.park.night).toBe(before.park.night)
   expect(after.grocer).toBe(before.grocer)
 })

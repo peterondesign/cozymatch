@@ -147,7 +147,8 @@ export function getPainterlyMottleTexture() {
 function applyClayLightWrapShader(mat: THREE.MeshStandardMaterial, kind: ParkSurfaceKind) {
   const isFoliage = kind === 'foliage'
   const isStoneOrWood = kind === 'stone' || kind === 'wood' || kind === 'roof'
-  mat.customProgramCacheKey = () => `park-clay-v1-${kind}`
+  const isTerrain = kind === 'terrain'
+  mat.customProgramCacheKey = () => `park-clay-v2-${kind}`
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <dithering_fragment>',
@@ -159,6 +160,23 @@ function applyClayLightWrapShader(mat: THREE.MeshStandardMaterial, kind: ParkSur
       float shadowMask = smoothstep(0.42, 0.06, lum);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * mix(vec3(1.0), coolShadow * 1.38, 0.34), shadowMask);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * mix(vec3(1.0), warmLit, 0.16), smoothstep(0.48, 0.92, lum));
+
+      ${
+        isTerrain
+          ? `
+      // Lamina-style Fresnel velvet rim + TextureSplat-style multi-tone grass/moss/dirt micro-variation + fine noise grain
+      vec3 viewDirT = normalize(vViewPosition);
+      float fresT = 1.0 - max(dot(normalize(normal), viewDirT), 0.0);
+      float splatMottle = sin(vViewPosition.x * 1.3 + vViewPosition.z * 0.9) * cos(vViewPosition.x * 0.7 - vViewPosition.z * 1.1);
+      float grassGrain = fract(sin(dot(floor(gl_FragCoord.xy * 0.5), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      vec3 mossTint = vec3(0.90, 0.98, 0.82);
+      vec3 sunGrassTint = vec3(1.07, 1.04, 0.89);
+      gl_FragColor.rgb *= mix(mossTint, sunGrassTint, splatMottle * 0.5 + 0.5);
+      gl_FragColor.rgb += grassGrain * 0.032;
+      gl_FragColor.rgb += vec3(0.98, 0.94, 0.82) * (fresT * fresT * 0.12);
+      `
+          : ''
+      }
 
       ${
         isFoliage
@@ -211,9 +229,10 @@ export function upgradeParkMaterial(material: THREE.Material, slotHint?: string)
   if (material.name === 'GrocerGlass') {
     const c = material.clone()
     c.transparent = true
-    c.opacity = 0.55
+    c.opacity = 0.42
     c.depthWrite = false
-    c.roughness = 0.12
+    c.roughness = 0.28
+    c.metalness = 0
     return c
   }
 

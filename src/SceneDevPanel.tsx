@@ -5,7 +5,8 @@ import './sceneDevPanel.css'
 
 const sliderLabels: Record<keyof typeof lightingRanges, string> = {
   exposure: 'Exposure', sun: 'Sunlight', ambient: 'Ambient light', environment: 'Reflections',
-  lamps: 'Lamp brightness', saturation: 'Saturation', contrast: 'Contrast',
+  lamps: 'Lamp brightness', cafeLight: 'Café light', grocerLight: 'Grocer light',
+  saturation: 'Saturation', contrast: 'Contrast',
   playerSpeed: 'Character walk speed', npcSpeed: 'NPC walk speed',
 }
 const colorLabels = { sunColor: 'Sun color', ambientColor: 'Ambient color', fogColor: 'Fog color' } as const
@@ -33,7 +34,7 @@ export function SceneDevPanel({ scene, children }: { scene: LightingScene; child
 
   if (!import.meta.env.DEV && !new URLSearchParams(location.search).has('dev')) return null
   return <details className="scene-dev" onKeyDown={event => event.stopPropagation()}>
-    <summary>Dev · {scene === 'grocer' ? 'Grocer' : 'Park'}</summary>
+    <summary>Dev · {scene === 'grocer' ? 'Grocer' : scene === 'cafe' ? 'Counter' : 'Park'}</summary>
     <div className="scene-dev-body" aria-label={`${scene} lighting controls`}>
       <div className="scene-dev-actions">
         <button onClick={() => saveNight(!night)} aria-pressed={night}>{night ? 'Night' : 'Day'}</button>

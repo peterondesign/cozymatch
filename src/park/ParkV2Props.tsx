@@ -14,7 +14,8 @@ const PROP_GLBS = [
   '/assets/park-v2/fal-tree-1.glb',
   '/assets/park-v2/fal-tree-2.glb',
   '/assets/park-v2/park-bush.glb',
-  '/assets/park-v2/park-boulder.glb',
+  '/assets/park-v2/fal-river-rock.glb',
+  '/assets/park-v2/fal-glossy-rock.glb',
   '/assets/park-v2/park-bench.glb',
   '/assets/park-v2/park-lamp.glb',
   '/assets/grocer/shopping-cart.glb',
@@ -125,12 +126,16 @@ function RiverAndGroundDressing() {
 
   return (
     <group>
-      {/* Riverbank chiseled stones */}
+      {/* Riverbank paved stones using FAL river rock GLB, embedded into the bank */}
       {riverStones.map(([x, z, s], i) => (
-        <mesh key={`rs-${i}`} position={[x, -0.06, z]} scale={[s * 1.35, s * 0.65, s]} rotation={[0, i * 0.9, 0]} castShadow receiveShadow>
-          <dodecahedronGeometry args={[0.6, 0]} />
-          <meshPhysicalMaterial color={i % 2 === 0 ? '#a99e92' : '#968d83'} roughness={0.9} specularIntensity={0.2} />
-        </mesh>
+        <PropInstance
+          key={`rs-${i}`}
+          url="/assets/park-v2/fal-river-rock.glb"
+          position={[x, -0.14, z]}
+          rotation={[0, i * 0.9, 0]}
+          targetHeight={s * 0.55}
+          slotHint="stone"
+        />
       ))}
 
       {/* Floating lily pads */}
@@ -172,7 +177,7 @@ function RiverAndGroundDressing() {
   )
 }
 
-export function ParkV2Props({ night }: { night: boolean }) {
+export function ParkV2Props({ night, cafeLight = 0.4, grocerLight = 0.45 }: { night: boolean; cafeLight?: number; grocerLight?: number }) {
   const lampPositions: [number, number][] = useMemo(
     () => [
       [-4.3, -12.06],
@@ -191,11 +196,11 @@ export function ParkV2Props({ night }: { night: boolean }) {
       {/* 1. Arched-Roof Grocer Pavilion (top-left) + Parked Shopping Cart */}
       <HeroProp slot="grocer" url="/assets/park-v2/park-grocer.glb" position={[-13.78, 0, -13.76]} rotation={[0, 0.24, 0]} scale={1.12} />
       <PropInstance url="/assets/grocer/shopping-cart.glb" position={[-6.45, 0, -12.8]} rotation={[0, -0.55, 0]} targetHeight={0.95} />
-      <pointLight position={[-13.2, 2.2, -11.5]} color="#ffe3b5" intensity={night ? 1.8 : 0.45} distance={8} decay={2} />
+      <pointLight position={[-13.2, 2.2, -11.5]} color="#ffe3b5" intensity={night ? grocerLight * 3.2 : grocerLight} distance={8} decay={2} />
 
       {/* 2. Compact Wooden Matcha Tea Kiosk (top-right) */}
       <HeroProp slot="kiosk" url="/assets/park-v2/park-kiosk.glb" position={[14.5, 0, -8.99]} rotation={[0, -0.22, 0]} scale={1.08} />
-      <pointLight position={[14.2, 1.9, -7.2]} color="#ffe3b5" intensity={night ? 1.6 : 0.4} distance={7.5} decay={2} />
+      <pointLight position={[14.2, 1.9, -7.2]} color="#ffe3b5" intensity={night ? cafeLight * 3.2 : cafeLight} distance={7.5} decay={2} />
 
       {/* 3. 4-Lantern Arched Wooden Bridge spanning the river */}
       <HeroProp slot="bridge" url="/assets/park-v2/park-bridge.glb" position={[BRIDGE.cx, -0.16, BRIDGE.cz]} rotation={[0, BRIDGE.yaw, 0]} scale={1.08} />
@@ -218,7 +223,7 @@ export function ParkV2Props({ night }: { night: boolean }) {
       <HeroProp slot="cherryTree" url="/assets/park-v2/fal-tree-1.glb" position={[-14.6, 0, 1.8]} rotation={[0, 0.5, 0]} targetHeight={5.6} />
       <HeroProp slot="cherryTree" url="/assets/park-v2/fal-tree-1.glb" position={[-4.6, 0, -21.2]} rotation={[0, 1.4, 0]} targetHeight={4.9} />
       <HeroProp slot="cherryTree" url="/assets/park-v2/fal-tree-1.glb" position={[11.2, 0, -16.2]} rotation={[0, 2.3, 0]} targetHeight={5.1} />
-      <HeroProp slot="cherryTree" url="/assets/park-v2/fal-tree-1.glb" position={[17.5, 0, -4.8]} rotation={[0, 0.9, 0]} targetHeight={5.5} />
+      <HeroProp slot="cherryTree" url="/assets/park-v2/fal-tree-1.glb" position={[20.2, 0, -10.8]} rotation={[0, 0.9, 0]} targetHeight={4.8} />
 
       {/* 7. Plump Olive Oak Trees (FAL sculpted GLB) — shifted right so Matcha Café is unobstructed */}
       <HeroProp slot="oakTree" url="/assets/park-v2/fal-tree-2.glb" position={[16.2, 0, 5.8]} rotation={[0, 0.4, 0]} targetHeight={4.6} />
@@ -230,11 +235,11 @@ export function ParkV2Props({ night }: { night: boolean }) {
       <HeroProp slot="bush" url="/assets/park-v2/park-bush.glb" position={[-8.6, 0, 4.9]} scale={0.68} />
       <HeroProp slot="bush" url="/assets/park-v2/park-bush.glb" position={[-15.2, 0, -9.2]} scale={0.92} />
 
-      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[-3.06, 0, -4.15]} rotation={[0, 0.3, 0]} scale={1.15} />
-      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[-8.21, 0, 9.0]} rotation={[0, 1.1, 0]} scale={1.02} />
-      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[5.1, 0, 12.6]} rotation={[0, 2.2, 0]} scale={1.08} />
-      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[9.27, 0, 5.38]} rotation={[0, 0.7, 0]} scale={1.05} />
-      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[-13.4, 0, -2.5]} rotation={[0, 1.7, 0]} scale={0.78} />
+      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[-3.06, -0.04, -4.15]} rotation={[0, 0.3, 0]} scale={1.15} />
+      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[-8.21, -0.04, 9.0]} rotation={[0, 1.1, 0]} scale={1.02} />
+      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[5.1, -0.04, 12.6]} rotation={[0, 2.2, 0]} scale={1.08} />
+      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[9.27, -0.04, 5.38]} rotation={[0, 0.7, 0]} scale={1.05} />
+      <HeroProp slot="boulder" url="/assets/park-v2/park-boulder.glb" position={[-13.4, -0.04, -2.5]} rotation={[0, 1.7, 0]} scale={0.78} />
 
       {/* 9. Vintage Streetlamps with warm glowing pools */}
       {lampPositions.map(([x, z], i) => (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useGrocerStore } from '../store'
 import { isNight, markSceneReady, saveNight } from '../sceneLifecycle'
+import { SceneDevPanel } from '../SceneDevPanel'
 import { cafeAudio } from './audio'
 import { DrinkBadgeSvg, StepIcon } from './CafeIcons'
 import { MinigameOverlay } from './MinigameOverlay'
@@ -467,6 +468,7 @@ export function Cafe() {
           </div>
         </div>
       )}
+      <SceneDevPanel scene="cafe" />
     </main>
   )
 }

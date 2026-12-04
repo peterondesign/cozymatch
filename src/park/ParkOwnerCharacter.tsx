@@ -11,7 +11,7 @@ const OWNER_GLB = '/assets/park-v2/park-owner.glb'
 useGLTF.preload(OWNER_GLB)
 
 /** Walk cycles per radian of actor.phase; the player moves at a brisk trot, so the stride runs faster than phase. */
-const WALK_CADENCE = 0.85
+const WALK_CADENCE = 1.75
 
 /** The wave clip only drives the right arm, so it can play on top of idle, walk or sit. */
 const RIGHT_ARM_NODES = new Set(['shoulder.R', 'upper_arm.R', 'forearm.R', 'hand.R'].map((n) => THREE.PropertyBinding.sanitizeNodeName(n)))
@@ -166,7 +166,7 @@ export function ParkOwnerCharacter({ actor }: { actor: ParkActor }) {
           <planeGeometry args={[1.0, 1.0]} />
           <meshBasicMaterial map={contactShadowTexture()} transparent depthWrite={false} />
         </mesh>
-        <primitive object={model} />
+        <primitive object={model} scale={0.86} />
       </group>
       <group ref={starRef}>
         <sprite scale={[0.85, 0.85, 0.85]}>

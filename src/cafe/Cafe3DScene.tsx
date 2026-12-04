@@ -3,6 +3,8 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { useGLTF, useTexture } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import * as THREE from 'three'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { useSceneLighting } from '../sceneLighting'
 import type { CafeRenderState } from './sceneRenderer'
 
 // Preload forma-3d generated tableware & Replicate Disney-style hero GLBs
@@ -136,44 +138,82 @@ function NormalizedGlb({
   position?: [number, number, number]
   rotation?: [number, number, number]
 }) {
-  const { scene } = useGLTF(url)
+  const gltf = useGLTF(url)
   const normalized = useMemo(() => {
     const root = new THREE.Group()
-    const cloned = scene.clone(true)
+    const cloned = cloneSkinned(gltf.scene)
+    let hasSkinned = false
     cloned.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh
+        if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) hasSkinned = true
         mesh.castShadow = true
         mesh.receiveShadow = true
+        mesh.frustumCulled = false
       }
     })
-    const box = new THREE.Box3().setFromObject(cloned)
-    const size = new THREE.Vector3()
-    const center = new THREE.Vector3()
-    box.getSize(size)
-    box.getCenter(center)
-    const scale = size.y > 0.0001 ? targetHeight / size.y : 1
-    cloned.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale)
-    cloned.scale.setScalar(scale)
+    if (gltf.animations[0]) {
+      const mixer = new THREE.AnimationMixer(cloned)
+      mixer.clipAction(gltf.animations[0]).play()
+      mixer.setTime(0.18)
+      mixer.update(0)
+    }
+    if (hasSkinned) {
+      cloned.scale.setScalar(targetHeight / 1.7)
+    } else {
+      const box = new THREE.Box3().setFromObject(cloned)
+      const size = new THREE.Vector3()
+      const center = new THREE.Vector3()
+      box.getSize(size)
+      box.getCenter(center)
+      const scale = size.y > 0.0001 ? targetHeight / size.y : 1
+      cloned.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale)
+      cloned.scale.setScalar(scale)
+    }
     root.add(cloned)
     return root
-  }, [scene, targetHeight])
+  }, [gltf.scene, gltf.animations, targetHeight])
   return <primitive object={normalized} position={position} rotation={rotation} />
 }
 
-/** Painterly Disney/Ghibli park backdrop visible through the 3D window. */
+/** Live 3D Park visible through the tea-house counter window (replaces static image backdrop). */
 function ParkBackdrop({ night }: { night: boolean }) {
-  const [dayTex, nightTex] = useTexture(['/assets/cafe/park-day.webp', '/assets/cafe/park-night.webp'])
-  useMemo(() => {
-    dayTex.colorSpace = THREE.SRGBColorSpace
-    nightTex.colorSpace = THREE.SRGBColorSpace
-  }, [dayTex, nightTex])
+  const sakura = useGLTF('/assets/park-v2/fal-tree-1.glb')
+  const oak = useGLTF('/assets/park-v2/fal-tree-2.glb')
+  const sakuraA = useMemo(() => sakura.scene.clone(true), [sakura.scene])
+  const sakuraB = useMemo(() => sakura.scene.clone(true), [sakura.scene])
+  const oakA = useMemo(() => oak.scene.clone(true), [oak.scene])
 
   return (
-    <mesh position={[0, 1.55, -5.2]}>
-      <planeGeometry args={[14.2, 8.0]} />
-      <meshBasicMaterial map={night ? nightTex : dayTex} toneMapped={false} />
-    </mesh>
+    <group position={[0, -0.5, -2.2]}>
+      {/* Sky backdrop dome */}
+      <mesh position={[0, 4.5, -16]}>
+        <planeGeometry args={[52, 22]} />
+        <meshBasicMaterial color={night ? '#1c2648' : '#e8d7e4'} fog={false} />
+      </mesh>
+      {/* Rolling park lawn & distant hills */}
+      <mesh position={[0, 0, -6]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[44, 24]} />
+        <meshStandardMaterial color={night ? '#2f3d28' : '#96a658'} roughness={0.94} />
+      </mesh>
+      <mesh position={[-3, -0.3, -12]} scale={[14, 3.2, 5]}>
+        <sphereGeometry args={[1, 20, 12]} />
+        <meshStandardMaterial color={night ? '#263448' : '#9eb26f'} roughness={0.95} />
+      </mesh>
+      <mesh position={[6, -0.2, -14]} scale={[16, 4.0, 6]}>
+        <sphereGeometry args={[1, 20, 12]} />
+        <meshStandardMaterial color={night ? '#202c46' : '#a8b6cf'} roughness={0.95} />
+      </mesh>
+      {/* Park dirt path winding past the counter */}
+      <mesh position={[0, 0.02, -3.2]} rotation={[-Math.PI / 2, 0, 0.08]}>
+        <planeGeometry args={[18, 2.2]} />
+        <meshStandardMaterial color={night ? '#5a4a3a' : '#e2be9b'} roughness={0.92} />
+      </mesh>
+      {/* Live 3D FAL sakura & oak trees framing the window view */}
+      <primitive object={sakuraA} position={[-4.6, 0.2, -7.2]} scale={4.2} rotation={[0, 0.4, 0]} />
+      <primitive object={sakuraB} position={[5.2, 0.2, -8.2]} scale={4.4} rotation={[0, 1.8, 0]} />
+      <primitive object={oakA} position={[1.2, 0.2, -10.5]} scale={4.0} rotation={[0, 0.9, 0]} />
+    </group>
   )
 }
 
@@ -215,13 +255,16 @@ function SakuraPetals() {
   )
 }
 
-/** Disney/Pixar-chibi 3D customer walking up to the window and reacting to steps. */
+/** Rigged animated Park 3D customers walking up to the counter window and reacting to steps. */
 function Customer3D({ stateRef, customerId }: { stateRef: MutableRefObject<CafeRenderState>; customerId: string }) {
   const rootRef = useRef<THREE.Group>(null)
   const sparkleRef = useRef<THREE.Group>(null)
-  const modelUrl = customerId === 'aya' || customerId === 'mio' || customerId === 'hana'
-    ? '/assets/cafe/customer-aya.glb'
-    : '/assets/cafe/customer-kenji.glb'
+  const modelUrl =
+    customerId === 'aya' || customerId === 'mio'
+      ? '/assets/park-v2/npcs/npc-3-walk.glb'
+      : customerId === 'hana'
+        ? '/assets/park-v2/npcs/npc-2-walk.glb'
+        : '/assets/park-v2/npcs/npc-1-walk.glb'
 
   useFrame(({ clock }) => {
     const s = stateRef.current
@@ -237,12 +280,12 @@ function Customer3D({ stateRef, customerId }: { stateRef: MutableRefObject<CafeR
     g.position.set((1 - p) * 0.35, -0.22 + walkBob + happyHop, -4.0 + p * 2.65)
     const sc = 0.64 + p * 0.36
     g.scale.setScalar(sc)
-    // Trellis GLBs face -Z by default, so rotate by Math.PI to face the counter
-    g.rotation.y = Math.PI + (s.customerWalking
+    // Rigged FAL NPCs already face +Z toward the counter camera
+    g.rotation.y = s.customerWalking
       ? Math.sin(t * 4.8) * 0.08
       : s.customerMood === 'disappointed'
         ? Math.sin(t * 5) * 0.12
-        : Math.sin(t * 1.1) * 0.03)
+        : Math.sin(t * 1.1) * 0.03
 
     if (sparkleRef.current) {
       sparkleRef.current.visible = s.customerMood === 'happy' || s.customerMood === 'excited'
@@ -492,15 +535,17 @@ function CafeWorld({ stateRef, night, customerId }: { stateRef: MutableRefObject
     }
   })
 
+  const cafeSettings = useSceneLighting((s) => s.profiles.cafe[night ? 'night' : 'day'])
+
   return (
     <>
       <color attach="background" args={[night ? '#1a233d' : '#c8dfb8']} />
-      {/* Warm Disney/Pixar Golden-Hour Lighting */}
-      <hemisphereLight args={[night ? '#7a94d6' : '#fff5dc', night ? '#2c1d12' : '#8a5d36', night ? 0.55 : 1.05]} />
+      {/* Warm Disney/Pixar Golden-Hour Lighting driven by Dev Counter controls */}
+      <hemisphereLight args={[cafeSettings.ambientColor, night ? '#2c1d12' : '#8a5d36', (night ? 0.55 : 1.05) * cafeSettings.ambient]} />
       <directionalLight
         position={[3.5, 5.5, 4.2]}
-        intensity={night ? 0.65 : 1.55}
-        color={night ? '#b8ccff' : '#fff0cc'}
+        intensity={(night ? 0.65 : 1.55) * cafeSettings.sun}
+        color={cafeSettings.sunColor}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-camera-near={1}
@@ -574,14 +619,18 @@ function CafeWorld({ stateRef, night, customerId }: { stateRef: MutableRefObject
         </group>
       </group>
 
-      {/* Warm Oak Counter Surface & Front Apron */}
+      {/* Warm Oak Counter Surface & Full-Height Wood Front Paneling (matches Counter_v2.webp) */}
       <group>
         <mesh position={[0, 0.02, 0.15]} receiveShadow>
           <boxGeometry args={[9.2, 0.22, 2.15]} />
           <meshStandardMaterial map={woodTex} roughness={0.55} />
         </mesh>
-        <mesh position={[0, -0.82, 1.15]} receiveShadow>
-          <boxGeometry args={[9.2, 1.6, 0.18]} />
+        <mesh position={[0, -0.15, 1.18]} receiveShadow>
+          <boxGeometry args={[9.4, 0.14, 0.22]} />
+          <meshStandardMaterial map={woodTex} roughness={0.58} />
+        </mesh>
+        <mesh position={[0, -2.2, 1.15]} receiveShadow>
+          <boxGeometry args={[9.6, 4.2, 0.18]} />
           <meshStandardMaterial map={darkWoodTex} roughness={0.72} />
         </mesh>
         {/* Folded Tea Towel draped over right counter edge */}

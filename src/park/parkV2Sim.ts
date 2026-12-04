@@ -29,8 +29,8 @@ export type ParkContext = {
 export const IDLE_CONTEXT: ParkContext = { action: null, label: '', canWave: false }
 
 export const BENCH_SPOTS = [
-  { x: 2.31, z: -6.92, yaw: 0.35, seatX: 2.31, seatZ: -6.78 },
-  { x: 10.53, z: 6.53, yaw: -0.45, seatX: 10.42, seatZ: 6.40 },
+  { x: 2.31, z: -6.92, yaw: 0.35, seatX: 2.38, seatZ: -6.58 },
+  { x: 10.53, z: 6.53, yaw: -0.45, seatX: 10.28, seatZ: 6.24 },
 ] as const
 
 export const PORTAL_SPOTS: { id: PortalId; x: number; z: number; radius: number; label: string }[] = [
@@ -94,7 +94,8 @@ export function groundElevation(x: number, z: number): number {
 }
 
 export function isWalkable(x: number, z: number): boolean {
-  if (x < -21 || x > 21 || z < -19 || z > 15.5) return false
+  // Keep characters comfortably inside the visible park frame (never off-screen)
+  if (x < -16.2 || x > 16.2 || z < -15.2 || z > 12.2) return false
   if (isOnBridge(x, z)) return true
   for (const obs of OBSTACLES) {
     const nx = (x - obs.x) / obs.rx
@@ -109,24 +110,23 @@ export function isWalkable(x: number, z: number): boolean {
   return true
 }
 
-type NpcWaypoint = { x: number; z: number; goal?: 'sit0' | 'sit1' | 'enterGrocer' | 'enterCafe' }
+type NpcWaypoint = { x: number; z: number; goal?: 'sit0' | 'enterGrocer' }
 
-// Natural park destinations (none starting on the bridge)
+// Natural park destinations: stays on the plaza & paths, never crosses the river or enters the café
 const PARK_DESTINATIONS: NpcWaypoint[] = [
-  { x: -11.2, z: -10.6, goal: 'enterGrocer' },
-  { x: 13.2, z: -6.8, goal: 'enterCafe' },
+  { x: -10.8, z: -10.4, goal: 'enterGrocer' },
   { x: 2.31, z: -6.78, goal: 'sit0' },
-  { x: 10.42, z: 6.40, goal: 'sit1' },
   { x: -5.2, z: -9.8 },
-  { x: -3.8, z: -0.5 },
-  { x: -8.6, z: -5.8 },
-  { x: -1.5, z: -13.2 },
-  { x: 3.5, z: -11.5 },
+  { x: -6.4, z: -4.2 },
+  { x: -8.2, z: -5.8 },
+  { x: -1.5, z: -12.6 },
+  { x: 3.5, z: -11.2 },
   { x: 0.5, z: -9.8 },
-  { x: 4.5, z: -10.8 },
-  { x: 9.2, z: -8.5 },
-  { x: 8.8, z: -4.5 },
+  { x: 4.5, z: -10.4 },
+  { x: 8.8, z: -8.2 },
+  { x: 10.6, z: -6.4 }, // Stroll around the café plaza without entering it
   { x: 6.4, z: -7.8 },
+  { x: -4.8, z: 1.8 },
 ]
 
 function makeRandomRoute(seed: number): NpcWaypoint[] {
@@ -351,18 +351,17 @@ export class ParkV2Sim {
       const ndist = Math.hypot(ndx, ndz)
       if (ndist < 0.45) {
         const visibleCount = this.npcs.filter((n) => n.actor.visible !== false).length
-        if (wp.goal === 'sit0' || wp.goal === 'sit1') {
-          const bi = wp.goal === 'sit0' ? 0 : 1
-          if (this.benchOccupants[bi] === null) {
-            const bench = BENCH_SPOTS[bi]
+        if (wp.goal === 'sit0') {
+          if (this.benchOccupants[0] === null) {
+            const bench = BENCH_SPOTS[0]
             npc.actor.x = bench.seatX
             npc.actor.z = bench.seatZ
             npc.actor.yaw = bench.yaw
             npc.goalState = 'sit'
-            this.benchOccupants[bi] = npc.actor.id
+            this.benchOccupants[0] = npc.actor.id
             npc.waitTimer = 7.5
           }
-        } else if ((wp.goal === 'enterGrocer' || wp.goal === 'enterCafe') && visibleCount > 1) {
+        } else if (wp.goal === 'enterGrocer' && visibleCount > 1) {
           npc.actor.visible = false
           npc.goalState = 'inside'
           npc.waitTimer = 6.0
@@ -370,12 +369,34 @@ export class ParkV2Sim {
         npc.routeIndex = (npc.routeIndex + 1) % npc.waypoints.length
       } else {
         const speed = npc.speed * npcSpeedScale
-        const vx = (ndx / ndist) * speed * clampedDt
-        const vz = (ndz / ndist) * speed * clampedDt
-        npc.actor.x += vx
-        npc.actor.z += vz
+        const step = speed * clampedDt
+        const dirX = ndx / ndist
+        const dirZ = ndz / ndist
+        const tx = npc.actor.x + dirX * step
+        const tz = npc.actor.z + dirZ * step
+        if (isWalkable(tx, tz)) {
+          npc.actor.x = tx
+          npc.actor.z = tz
+          npc.actor.yaw = Math.atan2(dirX, dirZ)
+        } else {
+          // Steer smoothly around boulders, benches, and water instead of clipping through them
+          const baseA = Math.atan2(dirZ, dirX)
+          let steered = false
+          for (const deg of [35, -35, 65, -65, 95, -95]) {
+            const a = baseA + (deg * Math.PI) / 180
+            const sx = npc.actor.x + Math.cos(a) * step
+            const sz = npc.actor.z + Math.sin(a) * step
+            if (isWalkable(sx, sz)) {
+              npc.actor.x = sx
+              npc.actor.z = sz
+              npc.actor.yaw = Math.atan2(Math.cos(a), Math.sin(a))
+              steered = true
+              break
+            }
+          }
+          if (!steered) npc.routeIndex = (npc.routeIndex + 1) % npc.waypoints.length
+        }
         npc.actor.y = groundElevation(npc.actor.x, npc.actor.z)
-        npc.actor.yaw = Math.atan2(ndx, ndz)
         npc.actor.walk = Math.min(1, npc.actor.walk + clampedDt * 8)
         npc.actor.phase += clampedDt * (speed * 4.4)
       }

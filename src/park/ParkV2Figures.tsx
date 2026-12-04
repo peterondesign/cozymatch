@@ -8,10 +8,10 @@ import { upgradeParkMaterial } from './parkMaterialLab'
 
 const NPC_GLBS: Record<CharacterLookId, string> = {
   player: '/assets/park-v2/npcs/npc-3-walk.glb',
-  mina: '/assets/park-v2/npcs/park-npc-a.glb',
+  mina: '/assets/park-v2/npcs/npc-2-walk.glb',
   ren: '/assets/park-v2/npcs/npc-1-walk.glb',
-  kenji: '/assets/park-v2/npcs/park-npc-b.glb',
-  hana: '/assets/park-v2/npcs/park-npc-c.glb',
+  kenji: '/assets/park-v2/npcs/npc-4-walk.glb',
+  hana: '/assets/park-v2/npcs/npc-3-walk.glb',
 }
 
 Object.values(NPC_GLBS).forEach((url) => useGLTF.preload(url))
@@ -96,6 +96,9 @@ export function ParkCharacter3D({ actor }: { actor: ParkActor }) {
     if (clip) {
       const action = m.clipAction(clip)
       action.play()
+      // Advance immediately off bind/T-pose frame so character never renders in T-pose
+      m.setTime(0.18)
+      m.update(0)
     }
     return m
   }, [model, gltf.animations])
@@ -119,22 +122,37 @@ export function ParkCharacter3D({ actor }: { actor: ParkActor }) {
     g.visible = actor.visible !== false
     if (!g.visible) return
     const t = clock.getElapsedTime()
-    // Calm, unhurried stroll bob
-    const bob = actor.walk > 0.05 ? Math.abs(Math.sin(actor.phase)) * 0.016 * actor.walk : Math.sin(t * 1.4) * 0.005
-    // Keep feet planted on ground (y=0) while bending hips/knees onto the 0.42m bench seat
-    const sitDrop = actor.sit * 0.04
+    // Calm, unhurried stroll bob + lively stride swing for static Tripo3D NPCs
+    const bob = actor.walk > 0.05 ? Math.abs(Math.sin(actor.phase * 1.15)) * 0.045 * actor.walk : Math.sin(t * 1.4) * 0.005
+    // Keep feet resting on ground while sitting squarely on the bench seat (in front of backrest)
+    const sitDrop = actor.sit * 0.16
     g.position.set(actor.x, actor.y + bob - sitDrop, actor.z)
     g.rotation.y = actor.yaw
 
     const stepDt = actor.walk > 0.05 ? Math.min(dt, 0.1) * (0.42 + actor.walk * 0.35) : 0
     mixer.update(stepDt)
 
+    // Procedural walk cycle (arm/shoulder sway + forward lean) & wave for unrigged Tripo3D NPCs
+    if (!rightArmRef) {
+      const stride = Math.sin(actor.phase * 1.15) * actor.walk
+      model.rotation.z = stride * 0.085
+      model.rotation.x = actor.walk * 0.06
+      model.rotation.y = stride * 0.12
+      if (actor.wave > 0.05) {
+        const w = actor.wave * actor.wave * (3 - 2 * actor.wave)
+        model.rotation.z += Math.sin(t * 6.5) * 0.18 * w
+        model.position.y = Math.abs(Math.sin(t * 6.5)) * 0.06 * w
+      } else {
+        model.position.y = 0
+      }
+    }
+
     if (actor.sit > 0.05) {
       const s = actor.sit * actor.sit * (3 - 2 * actor.sit)
-      if (leftUpLeg) leftUpLeg.rotation.x = -1.28 * s
-      if (rightUpLeg) rightUpLeg.rotation.x = -1.28 * s
-      if (leftLeg) leftLeg.rotation.x = 1.28 * s
-      if (rightLeg) rightLeg.rotation.x = 1.28 * s
+      if (leftUpLeg) leftUpLeg.rotation.x = 1.18 * s
+      if (rightUpLeg) rightUpLeg.rotation.x = 1.18 * s
+      if (leftLeg) leftLeg.rotation.x = -1.18 * s
+      if (rightLeg) rightLeg.rotation.x = -1.18 * s
     }
 
     // Calm, gentle wave back when the player waves nearby

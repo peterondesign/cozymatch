@@ -22,17 +22,50 @@ export type ParkV2Controls = { interact: () => void; wave: () => void }
 useGLTF.preload('/assets/park-v2/park-terrain.glb')
 useGLTF.preload('/assets/park-v2/park-horizon.glb')
 
-/** Keeps 16:9 Park_v2.webp framing on desktop and fills the entire viewport on mobile with stronger player follow. */
+/** Keeps 16:9 Park_v2.webp framing on desktop, fills viewport on mobile, and supports click-and-hold drag panning within XYZ bounds. */
 function CalibratedCamera({ sim }: { sim: ParkV2Sim }) {
-  const { camera, size } = useThree()
+  const { camera, size, gl } = useThree()
   const lookTarget = useRef(new THREE.Vector3(...PARK_V2_CAMERA.target))
   const goal = useMemo(() => new THREE.Vector3(), [])
+  const dragOffset = useRef(new THREE.Vector3())
+  const dragGoal = useRef(new THREE.Vector3())
+
+  useEffect(() => {
+    const el = gl.domElement
+    let dragging = false
+    let lastX = 0
+    let lastY = 0
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0) return
+      dragging = true
+      lastX = e.clientX
+      lastY = e.clientY
+    }
+    const onMove = (e: PointerEvent) => {
+      if (!dragging) return
+      const dx = e.clientX - lastX
+      const dy = e.clientY - lastY
+      lastX = e.clientX
+      lastY = e.clientY
+      dragGoal.current.x = THREE.MathUtils.clamp(dragGoal.current.x - dx * 0.015, -4.5, 4.5)
+      dragGoal.current.y = THREE.MathUtils.clamp(dragGoal.current.y + dy * 0.008, -1.5, 2.0)
+      dragGoal.current.z = THREE.MathUtils.clamp(dragGoal.current.z - dy * 0.014, -3.5, 3.5)
+    }
+    const onUp = () => { dragging = false }
+    el.addEventListener('pointerdown', onDown)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    return () => {
+      el.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+  }, [gl])
 
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera
     const aspect = size.width / Math.max(1, size.height)
     if (aspect < 1.05) {
-      // Portrait / narrow mobile: fill viewport instead of zooming way out & letterboxing
       cam.fov = Math.min(42, PARK_V2_CAMERA.fov * 1.18)
     } else if (aspect < PARK_V2_CAMERA.refAspect) {
       const baseHalfH = Math.tan((PARK_V2_CAMERA.fov * Math.PI) / 360)
@@ -50,15 +83,16 @@ function CalibratedCamera({ sim }: { sim: ParkV2Sim }) {
     const follow = aspect < 1.05 ? 0.65 : 0.1
     const maxPanX = aspect < 1.05 ? 11.5 : 2.2
     const maxPanZ = aspect < 1.05 ? 8.5 : 1.6
+    dragOffset.current.lerp(dragGoal.current, 1 - Math.exp(-dt * 6))
     goal.set(
-      THREE.MathUtils.clamp(sim.player.x * follow, -maxPanX, maxPanX),
+      THREE.MathUtils.clamp(sim.player.x * follow + dragOffset.current.x, -maxPanX - 4.5, maxPanX + 4.5),
       0,
-      THREE.MathUtils.clamp(sim.player.z * follow, -maxPanZ, maxPanZ),
+      THREE.MathUtils.clamp(sim.player.z * follow + dragOffset.current.z, -maxPanZ - 3.5, maxPanZ + 3.5),
     )
-    lookTarget.current.lerp(goal, 1 - Math.exp(-dt * 4))
+    lookTarget.current.lerp(goal, 1 - Math.exp(-dt * 5))
     cam.position.set(
       PARK_V2_CAMERA.position[0] + lookTarget.current.x,
-      PARK_V2_CAMERA.position[1],
+      PARK_V2_CAMERA.position[1] + dragOffset.current.y,
       PARK_V2_CAMERA.position[2] + lookTarget.current.z,
     )
     cam.lookAt(lookTarget.current)
@@ -286,6 +320,11 @@ function BlenderTerrainAndHorizon({ night }: { night: boolean }) {
     <>
       <primitive object={terrain.scene} />
       <primitive object={horizon.scene} />
+      {/* Infinite grass skirt extending below the terrain so mobile/panning never shows a white bottom cutoff */}
+      <mesh position={[0, -0.06, 10]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[180, 180]} />
+        <meshStandardMaterial color="#9aa65e" roughness={0.94} metalness={0} />
+      </mesh>
     </>
   )
 }
@@ -604,7 +643,7 @@ export function ParkV2Scene({
   return (
     <Canvas
       shadows
-      dpr={[2, 2.5]}
+      dpr={[1, 1.5]}
       camera={{ fov: PARK_V2_CAMERA.fov, position: [...PARK_V2_CAMERA.position], near: 0.2, far: 240 }}
       gl={{ antialias: true, toneMapping: THREE.NoToneMapping, toneMappingExposure: settings.exposure, alpha: false }}
       onCreated={() => {}}
@@ -617,7 +656,7 @@ export function ParkV2Scene({
           <BlenderTerrainAndHorizon night={night} />
         </group>
         <ReflectiveRiver night={night} />
-        <ParkV2Props night={night} />
+        <ParkV2Props night={night} cafeLight={settings.cafeLight} grocerLight={settings.grocerLight} />
       </Suspense>
       <SimulationRunner
         sim={sim}

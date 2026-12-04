@@ -6,6 +6,7 @@ import './matchaLoader.css'
 export function MatchaLoader({ children }: { children: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [visible, setVisible] = useState(true)
+  const [fading, setFading] = useState(false)
   const [night, setNight] = useState(isNight)
   const [step, setStep] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -49,9 +50,12 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
       const next = reducedMotion ? 5 : Math.min(5, Math.floor((elapsed % MATCHA_DURATION) / MATCHA_DURATION * 6))
       drawMatcha(context, reducedMotion ? MATCHA_DURATION - 1 : elapsed, night)
       if (next !== shown) { shown = next; setStep(next) }
-      if (isSceneReady() && elapsed >= (reducedMotion ? 500 : MATCHA_DURATION)) {
-        setVisible(false)
-        window.dispatchEvent(new Event('cozy-loader-done'))
+      if (isSceneReady() && elapsed >= 280) {
+        setFading(true)
+        window.setTimeout(() => {
+          setVisible(false)
+          window.dispatchEvent(new Event('cozy-loader-done'))
+        }, 380)
         return
       }
       frame = requestAnimationFrame(render)
@@ -65,7 +69,7 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
 
   return <>
     <div className="game-scene-content" inert={visible} aria-hidden={visible ? true : undefined}>{children}</div>
-    {visible && <section className={`matcha-loader${night ? ' matcha-loader-night' : ''}`} role="status" aria-label={`Preparing matcha before entering the ${destination}`} aria-busy={!error}>
+    {visible && <section className={`matcha-loader${night ? ' matcha-loader-night' : ''}${fading ? ' matcha-loader-fade' : ''}`} role="status" aria-label={`Preparing matcha before entering the ${destination}`} aria-busy={!error}>
       <div className="matcha-loader-card">
         <div className="matcha-loader-art"><canvas ref={canvas} width={480} height={360} aria-label="Animated matcha preparation: gathering, sifting, whisking, pouring milk and latte art" /></div>
         <div className="matcha-loader-copy">

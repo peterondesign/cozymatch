@@ -1,32 +1,34 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-export type LightingScene = 'grocer' | 'park'
+export type LightingScene = 'grocer' | 'park' | 'cafe'
 export type LightingTheme = 'day' | 'night'
 export const lightingRanges = {
-  exposure: [0.3, 2], sun: [0, 3], ambient: [0, 3], environment: [0, 3],
-  lamps: [0, 3], saturation: [0, 2], contrast: [0.5, 1.5],
+  exposure: [0.1, 3.5], sun: [0, 5], ambient: [0, 5], environment: [0, 5],
+  lamps: [0, 6], cafeLight: [0, 5], grocerLight: [0, 5],
+  saturation: [0, 2.5], contrast: [0.3, 2.0],
   playerSpeed: [1, 10], npcSpeed: [0.5, 5],
 } as const
 export type LightingSettings = Record<keyof typeof lightingRanges, number> & {
   sunColor: string; ambientColor: string; fogColor: string
 }
 type Profiles = Record<LightingScene, Record<LightingTheme, LightingSettings>>
-const base = { exposure: 1, sun: 1, ambient: 1, environment: 1, lamps: 1, saturation: 1, contrast: 1, playerSpeed: 4.6, npcSpeed: 1.6 }
+const base = { exposure: 1, sun: 1, ambient: 1, environment: 1, lamps: 1, cafeLight: 0.45, grocerLight: 0.45, saturation: 1, contrast: 1, playerSpeed: 3.4, npcSpeed: 1.2 }
 export function defaultLighting(scene: LightingScene, theme: LightingTheme): LightingSettings {
   const night = theme === 'night'
   return {
     ...base,
     saturation: scene === 'grocer' ? 1.05 : 1,
     contrast: scene === 'grocer' ? 1.03 : 1,
-    sunColor: scene === 'grocer' ? night ? '#7f97f0' : '#ffe0b0' : night ? '#7d8fd8' : '#ffe9c4',
-    ambientColor: scene === 'grocer' ? night ? '#7d8fd0' : '#fff0d8' : night ? '#5a6aa8' : '#fff3d8',
+    sunColor: scene === 'grocer' ? night ? '#7f97f0' : '#ffe0b0' : scene === 'cafe' ? night ? '#b8ccff' : '#fff0cc' : night ? '#7d8fd8' : '#ffe9c4',
+    ambientColor: scene === 'grocer' ? night ? '#7d8fd0' : '#fff0d8' : scene === 'cafe' ? night ? '#7a94d6' : '#fff5dc' : night ? '#5a6aa8' : '#fff3d8',
     fogColor: scene === 'grocer' ? night ? '#141a3a' : '#f1cf9c' : night ? '#2a3566' : '#f6e6c8',
   }
 }
 const defaults = (): Profiles => ({
   grocer: { day: defaultLighting('grocer', 'day'), night: defaultLighting('grocer', 'night') },
   park: { day: defaultLighting('park', 'day'), night: defaultLighting('park', 'night') },
+  cafe: { day: defaultLighting('cafe', 'day'), night: defaultLighting('cafe', 'night') },
 })
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
@@ -72,7 +74,7 @@ export const useSceneLighting = create<LightingStore>()(persist((set) => ({
       return current
     }
     const profiles = defaults()
-    for (const scene of ['grocer', 'park'] as const) {
+    for (const scene of ['grocer', 'park', 'cafe'] as const) {
       const sceneProfiles = saved.profiles[scene]
       if (!isRecord(sceneProfiles)) continue
       for (const theme of ['day', 'night'] as const) {
