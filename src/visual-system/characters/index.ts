@@ -1,3 +1,7 @@
+export { CharactersPage } from './CharactersPage'
+export type { CharacterLook } from './character-look'
+export { CHARACTER_PROFILES } from './character-geometry'
+
 export const characterVisualSystem = {
   palette: {
     skin: '#f0d4b7',
