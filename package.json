@@ -8,7 +8,11 @@
     "build": "tsc -b && vite build",
     "test": "vitest run --exclude archive/**",
     "assets:generate": "node scripts/generate-grocer-assets.mjs --publish",
-    "assets:optimize": "node scripts/optimize-grocer-assets.mjs"
+    "assets:optimize": "node scripts/optimize-grocer-assets.mjs",
+    "upload:assets": "node scripts/upload-to-supabase.mjs",
+    "upload:retry": "node scripts/upload-retry.mjs",
+    "assets:cleanup": "rm -rf public/assets/park-v2/*.glb public/assets/garden/*.glb public/assets/park/*.glb public/assets/cafe/*.glb public/assets/grocer/*.glb public/assets/ui/*.gif public/assets/avatars/*.png public/assets/upgrades/*.png public/assets/reference/*.webp && echo '✅ Cleaned up local assets (keep public/brand for favicons)'",
+    "assets:status": "node scripts/migrate-assets-guide.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.0.0",
@@ -22,6 +26,7 @@
   },
   "devDependencies": {
     "@gltf-transform/cli": "^4.5.1",
+    "@supabase/supabase-js": "^2.120.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.175.0",
