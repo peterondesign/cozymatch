@@ -30,6 +30,8 @@ export function Character({ profile, position = [0, 0, 0], animationState = 'idl
   const look = useCharacterLook()
   const groupRef = useRef<THREE.Group>(null)
   const animatorRef = useRef<CharacterAnimator | null>(null)
+  const leftArmRef = useRef<THREE.Mesh>(null)
+  const rightArmRef = useRef<THREE.Mesh>(null)
 
   useEffect(() => {
     if (groupRef.current) {
@@ -41,10 +43,30 @@ export function Character({ profile, position = [0, 0, 0], animationState = 'idl
     }
   }, [])
 
-  useFrame((_, dt) => {
+  useFrame(({ clock }, dt) => {
     if (animatorRef.current) {
       transitionToState(animatorRef.current, animationState)
       updateAnimator(animatorRef.current, dt)
+    }
+
+    // Add walk cycle arm swinging and wave animation via additional frame logic
+    if (leftArmRef.current && rightArmRef.current) {
+      const time = clock.elapsedTime
+      
+      if (animationState.startsWith('walk')) {
+        // Swing arms opposite to legs during walk
+        const swing = Math.sin(time * Math.PI * 2 / 1.2) * 0.4
+        leftArmRef.current.rotation.z = -swing * 0.5
+        rightArmRef.current.rotation.z = swing * 0.5
+      } else if (animationState === 'wave') {
+        // Wave animation - raise and move right arm
+        rightArmRef.current.rotation.z = Math.cos(time * Math.PI * 2 / 1.2) * 0.6
+        rightArmRef.current.rotation.x = 0.5 + Math.sin(time * Math.PI * 2 / 1.2) * 0.3
+      } else {
+        // Reset to default pose
+        leftArmRef.current.rotation.set(0, 0, 0.3)
+        rightArmRef.current.rotation.set(0, 0, -0.3)
+      }
     }
   })
 
@@ -78,13 +100,13 @@ export function Character({ profile, position = [0, 0, 0], animationState = 'idl
       </mesh>
 
       {/* Left Arm */}
-      <mesh position={[bodyScale * -0.4, bodyScale * 0.6, 0]} castShadow receiveShadow rotation={[0, 0, 0.3]}>
+      <mesh ref={leftArmRef} position={[bodyScale * -0.4, bodyScale * 0.6, 0]} castShadow receiveShadow>
         <capsuleGeometry args={[0.12 * bodyScale, 0.8 * bodyScale, 8, 6]} />
         <Mat role="arms" />
       </mesh>
 
       {/* Right Arm */}
-      <mesh position={[bodyScale * 0.4, bodyScale * 0.6, 0]} castShadow receiveShadow rotation={[0, 0, -0.3]}>
+      <mesh ref={rightArmRef} position={[bodyScale * 0.4, bodyScale * 0.6, 0]} castShadow receiveShadow>
         <capsuleGeometry args={[0.12 * bodyScale, 0.8 * bodyScale, 8, 6]} />
         <Mat role="arms" />
       </mesh>
