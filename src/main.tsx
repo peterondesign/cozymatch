@@ -6,7 +6,6 @@ import { MenuPage } from './visual-system/menu/MenuPage'
 import { UiPage } from './visual-system/ui/UiPage'
 import { ParkPage } from './visual-system/park/ParkPage'
 import { GrocerPage } from './visual-system/grocer/GrocerPage'
-import { CafePage } from './visual-system/cafe/CafePage'
 import { GardenPage } from './visual-system/garden/GardenPage'
 import { CharactersPage } from './visual-system/characters/CharactersPage'
 import './styles.css'
@@ -15,6 +14,8 @@ const Grocer3D = lazy(() => import('./Grocer3D').then(m => ({ default: m.Grocer3
 const Park = lazy(() => import('./Park').then(m => ({ default: m.Park })))
 const Cafe = lazy(() => import('./cafe/Cafe').then(m => ({ default: m.Cafe })))
 const GardenScreen = lazy(() => import('./garden/GardenScreen').then(m => ({ default: m.GardenScreen })))
+// WebGL page: loaded on demand so three.js stays out of the entry bundle
+const CafePage = lazy(() => import('./visual-system/cafe/CafePage').then(m => ({ default: m.CafePage })))
 
 const path = window.location.pathname.replace(/\/+$/, '').toLowerCase()
 

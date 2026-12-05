@@ -1,0 +1,135 @@
+.vs-cafe {
+  height: 100vh;
+  min-height: 520px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  font-family: "SF Pro Rounded", "Avenir Next Rounded", "Avenir Next", "Nunito", "Segoe UI", system-ui, sans-serif;
+  color: #3e2515;
+  background: #f0e2cb;
+}
+
+.vs-cafe--clay {
+  background: #ededed;
+}
+
+.vs-cafe-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 20px;
+  background: linear-gradient(180deg, #fffdf8 0%, #f6ebd6 100%);
+  border-bottom: 1.5px solid #dfc49e;
+}
+
+.vs-cafe-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.vs-cafe-sub {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #7a5a41;
+}
+
+.vs-cafe-toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1.5px solid #d5be9b;
+  background: #fdf6ea;
+}
+
+.vs-cafe-toggle button {
+  min-height: 34px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #523722;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.vs-cafe-toggle button[aria-pressed="true"] {
+  background: linear-gradient(180deg, #97be59 0%, #759c38 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 8px rgba(89, 122, 36, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.vs-cafe-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.vs-cafe-stage canvas {
+  touch-action: none;
+}
+
+.vs-cafe-stage.is-whisking canvas {
+  cursor: grab;
+}
+
+.vs-cafe-stage.is-whisking canvas:active {
+  cursor: grabbing;
+}
+
+/* The HUD floats over the canvas; only its buttons take the pointer, so drags reach the bowl */
+.vs-cafe-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.vs-cafe-hud button {
+  pointer-events: auto;
+}
+
+/* The meter grows with the window but never crowds a short one */
+.vs-cafe-arc {
+  width: min(clamp(250px, 46vh, 420px), 86vw);
+}
+
+/* Narrow screens: no room beside the bowl, so drop the cards and keep the button above the bar */
+@media (max-width: 760px) {
+  .vs-cafe-sub,
+  .vs-cafe-hud .cozy-qte-order-header,
+  .vs-cafe-result .cozy-qte-quality-card {
+    display: none;
+  }
+
+  .vs-cafe-hud .cozy-qte-stage-topbar {
+    left: 10px;
+    right: 10px;
+    gap: 8px;
+  }
+
+  .vs-cafe-hud .cozy-qte-progress-ribbon {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .vs-cafe-hud .cozy-qte-ribbon-line {
+    width: 12px;
+  }
+
+  .vs-cafe-hud .cozy-qte-ribbon-label {
+    font-size: 0.56rem;
+  }
+
+  .vs-cafe-result {
+    top: auto;
+    right: auto;
+    left: 50%;
+    bottom: 112px;
+    transform: translateX(-50%);
+  }
+}

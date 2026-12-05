@@ -1341,7 +1341,7 @@
   left: 20px;
   right: 20px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   z-index: 10;
@@ -1387,14 +1387,16 @@
 .cozy-qte-progress-ribbon {
   display: inline-flex;
   align-items: center;
-  padding: 6px 16px;
-  border-radius: 999px;
+  /* Extra room below the nodes holds the step labels */
+  padding: 6px 24px 22px;
+  border-radius: 30px;
   background: linear-gradient(180deg, #fffdf9 0%, #f8eedb 100%);
   border: 1.5px solid #dec4a0;
   box-shadow: 0 6px 14px rgba(62, 38, 18, 0.14);
 }
 
 .cozy-qte-ribbon-item {
+  position: relative;
   display: flex;
   align-items: center;
 }
@@ -1429,17 +1431,12 @@
   background: linear-gradient(180deg, #edf6d5 0%, #d5e9ab 100%);
 }
 
-.cozy-qte-ribbon-item {
-  position: relative;
-  flex-direction: column;
-  align-items: center;
-}
-
+/* Centred under its 44px node */
 .cozy-qte-ribbon-label {
   position: absolute;
-  top: 48px;
-  min-width: 84px;
-  text-align: center;
+  top: 47px;
+  left: 22px;
+  transform: translateX(-50%);
   color: #5a402c;
   font-size: 0.66rem;
   font-weight: 800;
@@ -1564,7 +1561,8 @@
 
 .cozy-qte-floating-arc-anchor {
   position: absolute;
-  top: 70px;
+  /* Clears the step ribbon above it */
+  top: 96px;
   left: 50%;
   transform: translateX(-50%);
   width: 440px;
@@ -1645,6 +1643,12 @@
   flex-direction: column;
   align-items: center;
   position: relative;
+}
+
+/* On the arc the pill tucks under the crown, where nothing above can cover it */
+.cozy-qte-arc-widget .cozy-qte-feedback-pill {
+  top: 36%;
+  white-space: nowrap;
 }
 
 .cozy-qte-arc-svg-container {

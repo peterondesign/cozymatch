@@ -4,11 +4,16 @@ import leafPng from '../assets/qte/png-atoms/step-leaf.png'
 
 type QteArcMeterProps = {
   mode?: 'timing' | 'hold' | 'spin'
+  /** When set, the puck follows this 0..1 value and the built-in animation and buttons are switched off. */
+  value?: number
+  /** Message for the feedback pill when the meter is driven by `value`. */
+  feedback?: string | null
   onSuccess?: () => void
   onScore?: (score: number) => void
 }
 
-export function QteArcMeter({ mode = 'timing', onSuccess, onScore }: QteArcMeterProps) {
+export function QteArcMeter({ mode = 'timing', value, feedback: drivenFeedback, onSuccess, onScore }: QteArcMeterProps) {
+  const driven = value !== undefined
   const [orbPos, setOrbPos] = useState(0.2) // 0 to 1 along the arc
   const [isHolding, setIsHolding] = useState(false)
   const [charge, setCharge] = useState(0) // 0 to 1 for hold mode
@@ -21,6 +26,7 @@ export function QteArcMeter({ mode = 'timing', onSuccess, onScore }: QteArcMeter
 
   // Animate indicator oscillating or spinning in timing mode
   useEffect(() => {
+    if (driven) return
     if (mode === 'hold' && !isHolding) {
       setCharge(c => Math.max(0, c - 0.05))
       return
@@ -47,7 +53,7 @@ export function QteArcMeter({ mode = 'timing', onSuccess, onScore }: QteArcMeter
     return () => {
       if (animRef.current) cancelAnimationFrame(animRef.current)
     }
-  }, [mode, isHolding])
+  }, [mode, isHolding, driven])
 
   const handleAction = () => {
     const current = mode === 'hold' ? charge : orbPos
@@ -67,13 +73,15 @@ export function QteArcMeter({ mode = 'timing', onSuccess, onScore }: QteArcMeter
   }
 
   // Arc path math (radius 180, angle -140 deg to -40 deg)
-  const currentVal = mode === 'hold' ? charge : orbPos
+  const currentVal = driven ? Math.max(0, Math.min(1, value)) : mode === 'hold' ? charge : orbPos
+  const shownFeedback = driven ? drivenFeedback ?? null : feedback
   // Angle maps from -145° (left) to -35° (right)
   const angleDeg = -145 + currentVal * 110
   const angleRad = (angleDeg * Math.PI) / 180
   const r = 160
   const cx = 200
-  const cy = 190
+  // Centre of the circle the track is drawn on, so the puck rides the middle of the track
+  const cy = 202
   const orbX = cx + r * Math.cos(angleRad)
   const orbY = cy + r * Math.sin(angleRad)
 
@@ -155,14 +163,14 @@ export function QteArcMeter({ mode = 'timing', onSuccess, onScore }: QteArcMeter
       </div>
 
       {/* Floating Feedback Popup */}
-      {feedback && (
+      {shownFeedback && (
         <div className="cozy-qte-feedback-pill" aria-live="polite">
-          {feedback}
+          {shownFeedback}
         </div>
       )}
 
       {/* Interactive Trigger Button */}
-      <div className="cozy-qte-arc-controls">
+      {!driven && <div className="cozy-qte-arc-controls">
         {mode === 'timing' && (
           <button
             type="button"
@@ -191,7 +199,7 @@ export function QteArcMeter({ mode = 'timing', onSuccess, onScore }: QteArcMeter
             <span>{isHolding ? 'Release in Green!' : 'Hold to Whisk'}</span>
           </button>
         )}
-      </div>
+      </div>}
     </div>
   )
 }
