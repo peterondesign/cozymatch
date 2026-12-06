@@ -15,6 +15,7 @@ export const VISUAL_SYSTEM_PATHS: Record<VisualSystemSceneId, string> = {
   cafe: '/visual-system/cafe',
   garden: '/visual-system/garden',
   characters: '/visual-system/characters',
+  decor: '/visual-system/decor',
 }
 
 export function normalizeRoutePath(pathname: string): string {
@@ -40,6 +41,7 @@ export function visualSystemSceneFromRoute(pathname: string): VisualSystemSceneI
   if (scene === '/cafe') return 'cafe'
   if (scene === '/garden') return 'garden'
   if (scene === '/characters') return 'characters'
+  if (scene === '/decor') return 'decor'
   return null
 }
 

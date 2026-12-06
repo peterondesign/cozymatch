@@ -580,11 +580,11 @@ export function PauseMenu() {
                       <div className="cozy-upgrade-grid">
                         {items.map(upg => {
                           const owned = ownedUpgrades.includes(upg.id)
-                          const equipped = equippedUpgrades[group.category] === upg.id
+                          const equipped = equippedUpgrades.decor.includes(upg.id)
                           const canAfford = coins >= upg.price
                           return (
                             <article key={upg.id} className={`cozy-upg-card${equipped ? ' is-equipped' : ''}`} onMouseEnter={() => playSfx('menuHover')}>
-                              <UpgradePreviewArt kind={upg.previewKind} />
+                              <UpgradePreviewArt kind={upg.previewKind} upgradeId={upg.id} />
                               <div className="cozy-upg-meta">
                                 <strong>{upg.name}</strong>
                                 <small>{upg.subtitle}</small>

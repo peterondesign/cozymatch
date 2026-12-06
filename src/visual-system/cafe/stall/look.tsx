@@ -11,6 +11,7 @@ export type Role =
   | 'tin' | 'tinLid' | 'tray' | 'powder' | 'mat'
   | 'ceramic' | 'bamboo' | 'thread' | 'vase' | 'leaf'
   | 'droplet' | 'backdrop'
+  | 'terracotta' | 'brass' | 'bulb' | 'amber' | 'cushion' | 'oak' | 'soil'
 
 type Spec = { color: string; roughness?: number; metalness?: number }
 
@@ -25,6 +26,8 @@ const PALETTE: Record<Look, Record<Role, Spec>> = {
     tin: grey('#8a8a8a'), tinLid: grey('#8e8e8e'), tray: grey('#848484'), powder: grey('#8f8f8f'), mat: grey('#8c8c8c'),
     ceramic: grey('#8c8c8c'), bamboo: grey('#929292'), thread: grey('#747474'), vase: grey('#8a8a8a'), leaf: grey('#ababab'),
     droplet: { color: '#8f8f8f', roughness: 0.3 }, backdrop: { color: '#ededed', roughness: 1 },
+    terracotta: grey('#8a8a8a'), brass: grey('#9a9a9a'), bulb: { color: '#ffffff', roughness: 0.4 },
+    amber: { color: '#e0e0e0', roughness: 0.5 }, cushion: grey('#b0b0b0'), oak: grey('#8e8e8e'), soil: grey('#6a6a6a'),
   },
   colour: {
     wood: { color: '#b27a48', roughness: 0.72 }, woodDark: { color: '#7b4d32', roughness: 0.74 },
@@ -38,6 +41,9 @@ const PALETTE: Record<Look, Record<Role, Spec>> = {
     ceramic: { color: '#efe6d4', roughness: 0.4 }, bamboo: { color: '#dcbd6f', roughness: 0.58 },
     thread: { color: '#3a2a1d', roughness: 0.8 }, vase: { color: '#ddd0bb', roughness: 0.45 }, leaf: { color: '#6f9a45', roughness: 0.6 },
     droplet: { color: '#8db146', roughness: 0.25 }, backdrop: { color: '#f0e2cb', roughness: 1 },
+    terracotta: { color: '#c27a4e', roughness: 0.82 }, brass: { color: '#d4a548', roughness: 0.3, metalness: 0.85 },
+    bulb: { color: '#fff1c4', roughness: 0.3 }, amber: { color: '#f0a64a', roughness: 0.4 },
+    cushion: { color: '#f1c7cf', roughness: 0.95 }, oak: { color: '#c08a55', roughness: 0.7 }, soil: { color: '#5b3f2c', roughness: 1 },
   },
 }
 

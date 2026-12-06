@@ -1,4 +1,6 @@
 import { createContext, useContext } from 'react'
+import * as THREE from 'three'
+import { CHARACTER_PROFILES, type CharacterPalette } from './character-profiles'
 
 export type CharacterLook = 'clay' | 'colour'
 
@@ -16,6 +18,8 @@ export type MaterialRole =
   | 'accessory'
   | 'accessoryDark'
   | 'backdrop'
+  | 'blush'
+  | 'highlight'
 
 type Spec = { color: string; roughness: number; metalness?: number }
 
@@ -33,84 +37,71 @@ const CLAY_PALETTE: Record<MaterialRole, Spec> = {
   accessory: { color: '#cccccc', roughness: 0.68 },
   accessoryDark: { color: '#525252', roughness: 0.45 },
   backdrop: { color: '#ededed', roughness: 1.0 },
+  blush: { color: '#bdbdbd', roughness: 0.9 },
+  highlight: { color: '#ffffff', roughness: 0.2 },
 }
 
-const CHARACTER_COLOR_PALETTES: Record<string, Record<MaterialRole, Spec>> = {
-  'woman-brown-hair': {
-    skin: { color: '#f3c2a4', roughness: 0.56 },
-    hair: { color: '#a9653e', roughness: 0.64 },
-    eyes: { color: '#261e1b', roughness: 0.22 },
-    eyebrows: { color: '#7d472a', roughness: 0.70 },
-    mouth: { color: '#cc7b6f', roughness: 0.58 },
-    top: { color: '#587490', roughness: 0.76 },
-    topAccent: { color: '#4c657e', roughness: 0.78 },
-    bottom: { color: '#c99c54', roughness: 0.78 },
-    shoes: { color: '#f3f0ea', roughness: 0.65 },
-    shoeSole: { color: '#dcd7cd', roughness: 0.80 },
-    accessory: { color: '#ebdec7', roughness: 0.72 },
-    accessoryDark: { color: '#c9b698', roughness: 0.74 },
-    backdrop: { color: '#f0e2cb', roughness: 1.0 },
-  },
-  'man-glasses': {
-    skin: { color: '#f2c1a2', roughness: 0.56 },
-    hair: { color: '#6b4731', roughness: 0.66 },
-    eyes: { color: '#241d1a', roughness: 0.22 },
-    eyebrows: { color: '#563826', roughness: 0.70 },
-    mouth: { color: '#c87e70', roughness: 0.58 },
-    top: { color: '#52624e', roughness: 0.78 },
-    topAccent: { color: '#efe9dc', roughness: 0.74 },
-    bottom: { color: '#b7956c', roughness: 0.78 },
-    shoes: { color: '#f3f0ea', roughness: 0.65 },
-    shoeSole: { color: '#dcd7cd', roughness: 0.80 },
-    accessory: { color: '#eae0cc', roughness: 0.74 },
-    accessoryDark: { color: '#332a26', roughness: 0.35 },
-    backdrop: { color: '#f0e2cb', roughness: 1.0 },
-  },
-  'woman-hoodie': {
-    skin: { color: '#f3c2a4', roughness: 0.56 },
-    hair: { color: '#b47445', roughness: 0.65 },
-    eyes: { color: '#261e1b', roughness: 0.22 },
-    eyebrows: { color: '#8a5530', roughness: 0.70 },
-    mouth: { color: '#cc7b6f', roughness: 0.58 },
-    top: { color: '#beab96', roughness: 0.80 },
-    topAccent: { color: '#e8dfd4', roughness: 0.76 },
-    bottom: { color: '#ca9ca9', roughness: 0.78 },
-    shoes: { color: '#f3f0ea', roughness: 0.65 },
-    shoeSole: { color: '#dcd7cd', roughness: 0.80 },
-    accessory: { color: '#ebe2d6', roughness: 0.76 },
-    accessoryDark: { color: '#9c8a78', roughness: 0.78 },
-    backdrop: { color: '#f0e2cb', roughness: 1.0 },
-  },
-  'man-beard': {
-    skin: { color: '#efc0a2', roughness: 0.56 },
-    hair: { color: '#4d3528', roughness: 0.68 },
-    eyes: { color: '#241d1a', roughness: 0.22 },
-    eyebrows: { color: '#452f23', roughness: 0.70 },
-    mouth: { color: '#b8766a', roughness: 0.60 },
-    top: { color: '#383431', roughness: 0.76 },
-    topAccent: { color: '#efe9dd', roughness: 0.74 },
-    bottom: { color: '#bba790', roughness: 0.78 },
-    shoes: { color: '#b19d86', roughness: 0.72 },
-    shoeSole: { color: '#8f7d69', roughness: 0.82 },
-    accessory: { color: '#252221', roughness: 0.22, metalness: 0.15 },
-    accessoryDark: { color: '#1b1919', roughness: 0.16, metalness: 0.25 },
-    backdrop: { color: '#f0e2cb', roughness: 1.0 },
-  },
-  'woman-bun': {
-    skin: { color: '#f5c5a8', roughness: 0.56 },
-    hair: { color: '#e2bf7a', roughness: 0.64 },
-    eyes: { color: '#261e1b', roughness: 0.22 },
-    eyebrows: { color: '#bfa062', roughness: 0.70 },
-    mouth: { color: '#d08074', roughness: 0.58 },
-    top: { color: '#798da9', roughness: 0.76 },
-    topAccent: { color: '#6b7f9b', roughness: 0.78 },
-    bottom: { color: '#697d99', roughness: 0.78 },
-    shoes: { color: '#f3f0ea', roughness: 0.65 },
-    shoeSole: { color: '#dcd7cd', roughness: 0.80 },
-    accessory: { color: '#f1e7d5', roughness: 0.74 },
-    accessoryDark: { color: '#d9ccb6', roughness: 0.76 },
-    backdrop: { color: '#f0e2cb', roughness: 1.0 },
-  },
+/** Surface feel per role; colours come from the character's palette. */
+const ROUGHNESS: Record<MaterialRole, number> = {
+  skin: 0.56, hair: 0.62, eyes: 0.18, eyebrows: 0.7, mouth: 0.58, top: 0.8, topAccent: 0.76, bottom: 0.8,
+  shoes: 0.65, shoeSole: 0.8, accessory: 0.72, accessoryDark: 0.4, backdrop: 1, blush: 0.9, highlight: 0.2,
+}
+
+const FIXED: Partial<Record<MaterialRole, string>> = { eyes: '#231b18', highlight: '#ffffff', backdrop: '#f0e2cb' }
+
+function colourFor(palette: CharacterPalette, role: MaterialRole) {
+  if (FIXED[role]) return FIXED[role]!
+  if (role === 'mouth') return palette.mouth ?? '#c87e70'
+  if (role === 'blush') return palette.blush ?? '#f29a8e'
+  return palette[role as keyof CharacterPalette] as string
+}
+
+const knitCache = new Map<string, THREE.CanvasTexture>()
+
+/**
+ * A Fair Isle yoke for the knitted sweater: bands of little diamonds and dots across the chest,
+ * drawn once per colour pair. The torso's v runs bottom to top, u around the body.
+ */
+export function knitTexture(base: string, accent: string) {
+  const key = `${base}:${accent}`
+  const hit = knitCache.get(key)
+  if (hit) return hit
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 256
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = base
+  ctx.fillRect(0, 0, 512, 256)
+  // Fine rib lines give the whole sweater a knitted feel
+  ctx.strokeStyle = 'rgba(0,0,0,0.07)'
+  ctx.lineWidth = 2
+  for (let x = 0; x < 512; x += 6) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke()
+  }
+  const band = (y: number, size: number, shape: 'diamond' | 'dot') => {
+    ctx.fillStyle = accent
+    for (let x = size; x < 512; x += size * 2.2) {
+      ctx.beginPath()
+      if (shape === 'diamond') {
+        ctx.moveTo(x, y - size); ctx.lineTo(x + size, y); ctx.lineTo(x, y + size); ctx.lineTo(x - size, y)
+      } else {
+        ctx.arc(x, y, size * 0.45, 0, Math.PI * 2)
+      }
+      ctx.fill()
+    }
+  }
+  // Canvas y is flipped against v: the yoke sits near the top of the image
+  ctx.fillStyle = accent
+  ctx.fillRect(0, 34, 512, 5)
+  band(58, 11, 'diamond')
+  ctx.fillRect(0, 76, 512, 5)
+  band(94, 6, 'dot')
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.wrapS = THREE.RepeatWrapping
+  texture.anisotropy = 4
+  knitCache.set(key, texture)
+  return texture
 }
 
 export const RIG: Record<CharacterLook, {
@@ -154,21 +145,18 @@ export const RIG: Record<CharacterLook, {
 export const CharacterLookContext = createContext<CharacterLook>('clay')
 export const useCharacterLook = () => useContext(CharacterLookContext)
 
-export const CharacterIdContext = createContext<string>('woman-brown-hair')
-export const useCharacterId = () => useContext(CharacterIdContext)
+/** The palette of the character being drawn. */
+export const CharacterPaletteContext = createContext<CharacterPalette>(CHARACTER_PROFILES[0].palette)
 
 export function Mat({ role, ...rest }: { role: MaterialRole } & Record<string, unknown>) {
   const look = useCharacterLook()
-  const charId = useCharacterId()
-  const palette = look === 'clay'
-    ? CLAY_PALETTE
-    : (CHARACTER_COLOR_PALETTES[charId] ?? CHARACTER_COLOR_PALETTES['woman-brown-hair'])
-  const spec = palette[role]
+  const palette = useContext(CharacterPaletteContext)
+  const clay = look === 'clay'
   return (
     <meshStandardMaterial
-      color={spec.color}
-      roughness={spec.roughness}
-      metalness={spec.metalness ?? 0}
+      color={clay ? CLAY_PALETTE[role].color : colourFor(palette, role)}
+      roughness={clay ? CLAY_PALETTE[role].roughness : ROUGHNESS[role]}
+      metalness={0}
       {...rest}
     />
   )

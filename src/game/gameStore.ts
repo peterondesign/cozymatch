@@ -29,7 +29,11 @@ export type AudioSettings = {
 
 export type EquippedUpgrades = {
   size: string
+  /** Every decoration on show. They stack, so a café can be as richly decorated as the player likes. */
+  decor: string[]
+  /** @deprecated last decoration equipped per category; `decor` is the source of truth. */
   exterior: string | null
+  /** @deprecated last decoration equipped per category; `decor` is the source of truth. */
   interior: string | null
   /** @deprecated kept for save compatibility while older snapshots migrate. */
   seating: string | null
@@ -122,11 +126,23 @@ type GameStore = {
 const DEFAULT_AUDIO: AudioSettings = { music: 70, sfx: 85, ambient: 60 }
 const DEFAULT_EQUIPPED: EquippedUpgrades = {
   size: 'size_small',
+  decor: [],
   exterior: null,
   interior: null,
   seating: null,
   lighting: null,
   greenery: null,
+}
+
+/** Older saves kept one decoration per category; carry those over into the stackable list. */
+export function normalizeEquipped(raw: Partial<EquippedUpgrades> | null | undefined, owned: string[]): EquippedUpgrades {
+  const merged = { ...DEFAULT_EQUIPPED, ...(raw ?? {}) }
+  const legacy = [merged.exterior, merged.interior, merged.seating, merged.lighting, merged.greenery]
+  const decor = Array.isArray(raw?.decor) ? raw.decor : legacy.filter((id): id is string => !!id)
+  return {
+    ...merged,
+    decor: [...new Set(decor)].filter(id => owned.includes(id) && CAFE_UPGRADES.some(u => u.id === id && u.category !== 'size')),
+  }
 }
 
 const MAX_EARNINGS_HISTORY = 300
@@ -175,7 +191,7 @@ export const useGameStore = create<GameStore>()(
       inGameMinutes: 10 * 60 + 30, // 10:30 AM
       audio: { ...DEFAULT_AUDIO },
       ownedUpgrades: ['size_small'],
-      equippedUpgrades: { ...DEFAULT_EQUIPPED },
+      equippedUpgrades: { ...DEFAULT_EQUIPPED, decor: [] },
       earningsHistory: [],
       lastSyncedAt: null,
 
@@ -301,10 +317,13 @@ export const useGameStore = create<GameStore>()(
         // Deduct gold without altering gold earned history
         grocer.addCoins(-upgrade.price)
         const nextOwned = [...state.ownedUpgrades, upgradeId]
-        const nextEquipped = {
-          ...state.equippedUpgrades,
-          [upgrade.category]: upgradeId,
-        }
+        const nextEquipped = upgrade.category === 'size'
+          ? { ...state.equippedUpgrades, size: upgradeId }
+          : {
+              ...state.equippedUpgrades,
+              decor: [...state.equippedUpgrades.decor, upgradeId],
+              [upgrade.category]: upgradeId,
+            }
         set({ ownedUpgrades: nextOwned, equippedUpgrades: nextEquipped })
         get().recordEvent('buy_upgrade', 1)
         return { ok: true, message: `${upgrade.name} purchased and equipped!` }
@@ -316,13 +335,21 @@ export const useGameStore = create<GameStore>()(
         const state = get()
         if (!state.ownedUpgrades.includes(upgradeId)) return
         const category: UpgradeCategory = upgrade.category
-        // For non-size categories, clicking the already-equipped upgrade unequips it
+        if (category === 'size') {
+          set({ equippedUpgrades: { ...state.equippedUpgrades, size: upgradeId } })
+          return
+        }
+        // Decorations toggle on and off independently
+        const showing = state.equippedUpgrades.decor.includes(upgradeId)
+        const decor = showing
+          ? state.equippedUpgrades.decor.filter(id => id !== upgradeId)
+          : [...state.equippedUpgrades.decor, upgradeId]
         const currentVal = state.equippedUpgrades[category]
-        const nextVal = category !== 'size' && currentVal === upgradeId ? null : upgradeId
         set({
           equippedUpgrades: {
             ...state.equippedUpgrades,
-            [category]: nextVal,
+            decor,
+            [category]: showing ? (currentVal === upgradeId ? null : currentVal) : upgradeId,
           },
         })
       },
@@ -385,7 +412,7 @@ export const useGameStore = create<GameStore>()(
           inGameMinutes: snapshot.inGameMinutes ?? state.inGameMinutes,
           audio: snapshot.audio ? { ...DEFAULT_AUDIO, ...snapshot.audio } : state.audio,
           ownedUpgrades: snapshot.ownedUpgrades?.length ? snapshot.ownedUpgrades : ['size_small'],
-          equippedUpgrades: snapshot.equippedUpgrades ? { ...DEFAULT_EQUIPPED, ...snapshot.equippedUpgrades } : { ...DEFAULT_EQUIPPED },
+          equippedUpgrades: normalizeEquipped(snapshot.equippedUpgrades, snapshot.ownedUpgrades?.length ? snapshot.ownedUpgrades : ['size_small']),
           earningsHistory: snapshot.earningsHistory ?? state.earningsHistory,
           lastSyncedAt: Date.now(),
         }))
@@ -407,7 +434,7 @@ export const useGameStore = create<GameStore>()(
           inGameMinutes: 10 * 60 + 30,
           audio: { ...DEFAULT_AUDIO },
           ownedUpgrades: ['size_small'],
-          equippedUpgrades: { ...DEFAULT_EQUIPPED },
+          equippedUpgrades: { ...DEFAULT_EQUIPPED, decor: [] },
           earningsHistory: [],
           lastSyncedAt: null,
           menuOpen: false,
@@ -418,6 +445,11 @@ export const useGameStore = create<GameStore>()(
     }),
     {
       name: 'cozymatch-game',
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<GameStore>
+        const owned = saved.ownedUpgrades ?? current.ownedUpgrades
+        return { ...current, ...saved, equippedUpgrades: normalizeEquipped(saved.equippedUpgrades, owned) }
+      },
       partialize: ({
         onboarded,
         playerName,

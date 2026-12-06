@@ -7,13 +7,13 @@ import { leafMarkTexture, Mat, paperTexture, RIG, useLook, type Role, type TexNa
 
 type GroupProps = ThreeElements['group']
 type MeshProps = Omit<ThreeElements['mesh'], 'args' | 'ref'>
-type Vec3 = [number, number, number]
+export type Vec3 = [number, number, number]
 
-const SPHERE = new THREE.SphereGeometry(1, 28, 18)
+export const SPHERE = new THREE.SphereGeometry(1, 28, 18)
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 const v2 = (x: number, y: number) => new THREE.Vector2(x, y)
 
-function Slab({ size, radius = 0.05, role, tex, ...rest }: { size: Vec3; radius?: number; role: Role; tex?: TexName } & MeshProps) {
+export function Slab({ size, radius = 0.05, role, tex, ...rest }: { size: Vec3; radius?: number; role: Role; tex?: TexName } & MeshProps) {
   const safeRadius = Math.min(radius, Math.min(...size) / 2 - 0.002)
   return (
     <RoundedBox args={size} radius={safeRadius} smoothness={4} castShadow receiveShadow {...rest}>
@@ -22,7 +22,7 @@ function Slab({ size, radius = 0.05, role, tex, ...rest }: { size: Vec3; radius?
   )
 }
 
-function Ball({ role, ...rest }: { role: Role } & MeshProps) {
+export function Ball({ role, ...rest }: { role: Role } & MeshProps) {
   return (
     <mesh geometry={SPHERE} castShadow receiveShadow {...rest}>
       <Mat role={role} />
@@ -32,7 +32,7 @@ function Ball({ role, ...rest }: { role: Role } & MeshProps) {
 
 // ── Frame and counter ───────────────────────────────────────────────────────
 
-function StallFrame() {
+export function StallFrame() {
   return (
     <group>
       <Slab size={[9, 0.5, 2.4]} radius={0.07} role="wood" tex="wood" position={[0, -0.25, 0]} />
@@ -47,8 +47,8 @@ function StallFrame() {
 
 // ── Noren ───────────────────────────────────────────────────────────────────
 
-const ROD_Y = 3.47
-const ROD_Z = -0.28
+export const ROD_Y = 3.47
+export const ROD_Z = -0.28
 const CLIPS = [-2.63, -1.97, -0.64, 0.64, 1.94, 2.63]
 const BANNERS = [
   { x: -1.39, width: 1.36, mark: false },
@@ -141,7 +141,7 @@ function LanternShell({ width, height, phase = 0 }: { width: number; height: num
   )
 }
 
-function HangingLantern({ x, phase }: { x: number; phase: number }) {
+export function HangingLantern({ x, phase }: { x: number; phase: number }) {
   const swing = useRef<THREE.Group>(null)
   const width = 0.7
   const height = 0.74
@@ -211,7 +211,7 @@ function Flower({ at, spin }: { at: Vec3; spin: number }) {
   )
 }
 
-function BlossomBranch() {
+export function BlossomBranch() {
   const limbs = useMemo(() => [
     taperedTube([v3(-5.9, -0.1, 0.8), v3(-4.8, 0.95, 0.72), v3(-4.15, 1.72, 0.56), v3(-3.6, 2.42, 0.38), v3(-3.08, 2.9, 0.2)], 0.17, 0.05, 40, 12).geometry,
     taperedTube([v3(-3.52, 2.5, 0.36), v3(-3.66, 2.76, 0.44), v3(-3.78, 2.96, 0.5)], 0.05, 0.03, 10, 8).geometry,
@@ -232,7 +232,7 @@ function BlossomBranch() {
 
 // ── Lucky cat ───────────────────────────────────────────────────────────────
 
-function LuckyCat(props: GroupProps) {
+export function LuckyCat(props: GroupProps) {
   const paw = useRef<THREE.Group>(null)
 
   useFrame(({ clock }) => {
@@ -367,75 +367,18 @@ const STEMS: Vec3[][] = [
   [[0, 1.2, 0], [0.16, 1.5, 0.02], [0.42, 1.82, 0.04]],
 ]
 
-function Vase(props: GroupProps) {
-  const body = useMemo(() => lathe(p => {
-    p.moveTo(0, 0)
-    p.lineTo(0.3, 0)
-    p.splineThru([v2(0.47, 0.14), v2(0.57, 0.46), v2(0.5, 0.82), v2(0.3, 1.08), v2(0.2, 1.2), v2(0.2, 1.29)])
-    p.quadraticCurveTo(0.215, 1.36, 0.25, 1.37)
-    p.quadraticCurveTo(0.262, 1.385, 0.24, 1.39)
-    p.lineTo(0.18, 1.33)
-    p.lineTo(0.16, 1.2)
-    p.lineTo(0, 1.18)
-  }, 56, 6), [])
-
-  // Stems rise from the neck; leaves alternate left and right, with one at each tip
-  const sprig = useMemo(() => {
-    const leaves: { at: Vec3; turn: number }[] = []
-    const stems = STEMS.map(points => {
-      const { geometry, curve } = taperedTube(points.map(p => v3(...p)), 0.022, 0.012, 14, 6)
-      const stops: [number, number][] = [[0.42, -1], [0.58, 1], [0.76, -1], [1, 0]]
-      for (const [t, side] of stops) {
-        const point = curve.getPointAt(t)
-        const tangent = curve.getTangentAt(t)
-        const heading = Math.atan2(tangent.x, tangent.y) + side * 0.9
-        leaves.push({
-          at: [point.x + Math.sin(heading) * 0.12, point.y + Math.cos(heading) * 0.12, point.z],
-          turn: -heading,
-        })
-      }
-      return geometry
-    })
-    return { stems, leaves }
-  }, [])
-
-  return (
-    <group {...props}>
-      <mesh geometry={body} castShadow receiveShadow>
-        <Mat role="vase" tex="ceramic" />
-      </mesh>
-      {sprig.stems.map((geometry, i) => (
-        <mesh key={i} geometry={geometry} castShadow>
-          <Mat role="leaf" />
-        </mesh>
-      ))}
-      {sprig.leaves.map((leaf, i) => (
-        <Ball key={i} role="leaf" position={leaf.at} rotation={[0, 0, leaf.turn]} scale={[0.058, 0.135, 0.024]} />
-      ))}
-    </group>
-  )
-}
-
-/** Everything on the stall that is not part of the whisking station. */
-export function StallProps({ equipped }: { equipped?: { interior?: string | null } }) {
-  const interior = equipped?.interior ?? null
+/** The stall itself and its everyday tools; decorations are added by `StallDecor`. */
+export function StallProps() {
   return (
     <group>
       <StallFrame />
       <Noren />
-      {interior === 'interior-lanterns' && <>
-        <HangingLantern x={-2.63} phase={0} />
-        <HangingLantern x={2.63} phase={2.4} />
-      </>}
-      {interior === 'interior-flower' && <BlossomBranch />}
       <FloorLantern position={[-3.69, 0, 0.42]} />
-      {interior === 'interior-toy' && <LuckyCat position={[-2.56, 0, -0.34]} />}
       <Tin radius={0.39} body={0.44} lid={0.2} position={[-1.48, 0, -0.28]} />
       <PowderTray position={[-1.97, 0, 0.68]} />
       <Slab size={[2.62, 0.05, 1.16]} radius={0.02} role="mat" tex="woven" position={[0.28, 0.025, 0.32]} />
       <Tin radius={0.4} body={0.9} lid={0.23} position={[2, 0, -0.22]} />
       <Cup position={[2.62, 0, 0.8]} />
-      {interior === 'interior-fern' && <Vase position={[3.4, 0, 0.22]} />}
     </group>
   )
 }

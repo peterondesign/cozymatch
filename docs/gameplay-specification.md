@@ -62,9 +62,11 @@ The park is a 3D exploration scene with player movement and nearby NPCs.
 
 ### Café
 
-- The customer/order state begins by walking the customer into the counter.
-- Recipes contain vessel, colors, base pay, patience, and ordered preparation steps.
-- Each step uses a named minigame and visual/icon type.
+- The café stall stands where the Matcha Cart is in the park; the park seen past the counter is the real park, anchored and scaled to the stall (`stall/world.ts`).
+- A guest walks up the kiosk path, stops at the centre of the counter, faces the barista and orders. The order bubble appears only once they arrive.
+- Recipes contain vessel (bowl, cup or glass), hot/iced, colours, base pay, patience, and ordered preparation steps.
+- Every step is one of ten reusable preparation actions (sift, pour, steep, honey, ice, fruit, muddle, whisk, foam, serve), each with a short interaction of about four seconds or less: tap in the arc, hold and release on the line, tap to drop on target, tap on four beats, or tap as the ring closes.
+- The drink is composed from the completed steps (`cafe/drink.ts`), so every ingredient visibly changes the level, layers, colour, foam, ice, fruit and steam as it goes in.
 - Each step grade contributes to overall quality.
 - Ruined steps are tracked and can cause a low-quality or failed order.
 - Patience decreases in timed play.
@@ -79,7 +81,8 @@ The park is a 3D exploration scene with player movement and nearby NPCs.
 - The player can open a pause/game menu.
 - The menu supports main navigation, levels, inventory, upgrades, leaderboard, settings, and account/recovery.
 - Nine progression levels exist.
-- Café upgrades are grouped by size, seating, lighting, and greenery.
+- Café upgrades are grouped into size, interior and exterior. Decorations stack: any number can be shown at once (`equippedUpgrades.decor`).
+- Every decoration has a 3D component in `visual-system/cafe/decor/`. Stall-mounted items appear behind the counter; forecourt items stand in the park, so they show from the park and through the café window. Shop thumbnails are renders of those components (`scripts/render-decor-thumbnails.mjs`).
 - Audio settings control music, SFX, and ambient levels.
 - Profile name and avatar can be persisted.
 - Progression and game state support local persistence and optional Supabase cloud save.
@@ -112,7 +115,7 @@ Known level themes:
 
 ## 5. Existing recipes
 
-The recipe catalog includes traditional matcha and flavored variants. Each step is assigned a minigame and visual/icon type. The implementation must preserve all existing recipe names and step semantics before expanding the recipe set.
+Ten recipes, each a distinct sequence of preparation actions: Traditional Hot Matcha, Honey Iced Matcha Latte, Strawberry Iced Matcha, Hot Peach Tea, Iced Peach Tea, Iced Mango Tea, Iced Watermelon, Berry Banana Matcha, Warm Honey Matcha Latte and Hot Green Tea. Only the two matcha drinks served hot are whisked.
 
 ## 6. Unresolved or divergent rules
 

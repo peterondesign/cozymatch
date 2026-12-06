@@ -8,6 +8,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { coveGeometry } from './geometry'
 import { LookContext, Mat, RIG, type Look } from './look'
 import { StallProps } from './props'
+import { StallDecor } from '../decor/decor'
 import { ParkScene, type ParkSceneControls } from '../../park/ParkScene'
 import { evaluateParkTime } from '../../park/park-time'
 import { emptyMovement, type Movement } from '../../../Hud'
@@ -56,11 +57,11 @@ function useCafeTime() {
 }
 
 /** The real park around the café, anchored so the stall sits where the Matcha Cart stands. */
-const CafeParkWindow = memo(function CafeParkWindow({ exterior }: { exterior?: string | null }) {
+const CafeParkWindow = memo(function CafeParkWindow({ decor }: { decor?: readonly string[] }) {
   const movementRef = useRef<Movement>(emptyMovement())
   const controlsRef = useRef<ParkSceneControls | null>(null)
   const timeState = useCafeTime()
-  const equipped = useMemo(() => ({ exterior }), [exterior])
+  const equipped = useMemo(() => ({ decor }), [decor])
 
   return (
     <group position={[0, STALL_GROUND, 0]} rotation={[0, PARK_YAW, 0]} scale={PARK_SCALE}>
@@ -213,7 +214,7 @@ export type StallSceneProps = {
   look: Look
   mode: Mode
   prep: PrepState
-  equipped?: { interior?: string | null; exterior?: string | null }
+  equipped?: { decor?: readonly string[] }
   parkWindow?: boolean
   customerVisible?: boolean
   customerIndex?: number
@@ -266,7 +267,7 @@ export const StallScene = memo(function StallScene({
           <Mat role="backdrop" />
         </mesh>
       )}
-      {parkWindow && <CafeParkWindow exterior={equipped?.exterior} />}
+      {parkWindow && <CafeParkWindow decor={equipped?.decor} />}
       {playable && (
         <CafeCustomer
           present={customerVisible}
@@ -275,7 +276,8 @@ export const StallScene = memo(function StallScene({
           onArrive={onCustomerArrive}
         />
       )}
-      <StallProps equipped={equipped} />
+      <StallProps />
+      <StallDecor decor={equipped?.decor ?? []} />
       <WhiskStation prep={prep} active={preparing} />
       <PrepStation prep={prep} active={preparing} />
       <Effects look={look} mode={mode} playable={playable} />

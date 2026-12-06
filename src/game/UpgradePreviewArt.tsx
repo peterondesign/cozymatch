@@ -10,6 +10,12 @@ import matchaBowlWhiskImg from '../visual-system/ui/assets/personalise/matcha-bo
 import pinkFlowerImg from '../visual-system/ui/assets/personalise/pink-flower.png'
 import stripedAwningImg from '../visual-system/ui/assets/personalise/striped-awning.png'
 
+/** Renders of the real 3D decorations (scripts/render-decor-thumbnails.mjs), keyed by upgrade id. */
+const DECOR_RENDERS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('../visual-system/ui/assets/decor/*.png', { eager: true, import: 'default' }))
+    .map(([file, url]) => [file.split('/').pop()!.replace('.png', ''), url]),
+)
+
 const PREVIEW_IMAGES: Partial<Record<CafeUpgrade['previewKind'], string>> = {
   'small-cafe': starterStandImg,
   'medium-cafe': matchaCafeImg,
@@ -27,14 +33,15 @@ const PREVIEW_IMAGES: Partial<Record<CafeUpgrade['previewKind'], string>> = {
   'interior-flower': pinkFlowerImg,
 }
 
-/** Studio-rendered cozy PNG previews generated via FAL for every café size and decoration upgrade. */
-export function UpgradePreviewArt({ kind }: { kind: CafeUpgrade['previewKind'] }) {
+/** Shop artwork: decorations show a render of their real 3D component; café sizes use the studio stand art. */
+export function UpgradePreviewArt({ kind, upgradeId }: { kind: CafeUpgrade['previewKind']; upgradeId?: string }) {
   const [fallback, setFallback] = useState(false)
-  if (!fallback && PREVIEW_IMAGES[kind]) {
+  const src = (upgradeId && DECOR_RENDERS[upgradeId]) || PREVIEW_IMAGES[kind]
+  if (!fallback && src) {
     return (
       <UiImage
         className="upg-art"
-        src={PREVIEW_IMAGES[kind]}
+        src={src}
         alt=""
         loading="lazy"
         onError={() => setFallback(true)}

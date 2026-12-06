@@ -214,6 +214,9 @@ export type CafeUpgrade = {
     | 'interior-lanterns'
     | 'interior-flower'
     | 'interior-fern'
+    | 'exterior-ferns'
+    | 'chandelier-interior'
+    | 'bonsai-interior'
 }
 
 export const CAFE_UPGRADES: CafeUpgrade[] = [
@@ -247,7 +250,7 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     id: 'exterior_oak',
     category: 'exterior',
     name: 'Oak Café Tables',
-    subtitle: 'Garden-view wooden tables & chairs',
+    subtitle: 'Round oak tables and chairs on the forecourt',
     price: 260,
     previewKind: 'oak-tables',
   },
@@ -255,7 +258,7 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     id: 'exterior_sakura',
     category: 'exterior',
     name: 'Sakura Patio Booths',
-    subtitle: 'Cushioned blossom-shaded benches',
+    subtitle: 'Cushioned benches under a cherry tree',
     price: 450,
     previewKind: 'sakura-booths',
   },
@@ -279,8 +282,8 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
   {
     id: 'interior_flower',
     category: 'interior',
-    name: 'Pink Hydrangea',
-    subtitle: 'A soft flower arrangement by the window',
+    name: 'Cherry Blossom Branch',
+    subtitle: 'A flowering sprig arching over the counter',
     price: 90,
     previewKind: 'interior-flower',
   },
@@ -288,7 +291,7 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     id: 'interior_fern',
     category: 'interior',
     name: 'Potted Matcha Ferns',
-    subtitle: 'Ceramic planters framing the sill',
+    subtitle: 'A terracotta pot of soft fronds on the counter',
     price: 110,
     previewKind: 'interior-fern',
   },
@@ -296,41 +299,41 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     id: 'exterior_fairy',
     category: 'exterior',
     name: 'Fairy String Lights',
-    subtitle: 'Golden draped bulbs across the window beam',
+    subtitle: 'Golden bulbs draped along the canopy beam',
     price: 280,
     previewKind: 'fairy-lights',
   },
   {
     id: 'exterior_chandelier',
-    category: 'exterior',
+    category: 'interior',
     name: 'Golden Tea Chandelier',
-    subtitle: 'Handcrafted brass & amber lantern cluster',
+    subtitle: 'A brass ring of amber lanterns over the counter',
     price: 480,
-    previewKind: 'chandelier',
+    previewKind: 'chandelier-interior',
   },
   {
     id: 'exterior_ferns',
     category: 'exterior',
-    name: 'Exterior Matcha Ferns',
-    subtitle: 'Greenery around the café frontage',
-    price: 110,
-    previewKind: 'matcha-ferns',
+    name: 'Frontage Fern Planters',
+    subtitle: 'Tall planters flanking the order window',
+    price: 160,
+    previewKind: 'exterior-ferns',
   },
   {
     id: 'exterior_ivy',
     category: 'exterior',
-    name: 'Hanging Ivy & Ferns',
-    subtitle: 'Trailing botanical vines along the awning',
+    name: 'Hanging Ivy',
+    subtitle: 'Trailing vines along the posts and canopy',
     price: 240,
     previewKind: 'hanging-ivy',
   },
   {
     id: 'exterior_bonsai',
-    category: 'exterior',
+    category: 'interior',
     name: 'Blooming Sakura Bonsai',
-    subtitle: 'Sculpted miniature cherry tree centerpiece',
+    subtitle: 'A sculpted miniature cherry tree for the counter',
     price: 420,
-    previewKind: 'sakura-bonsai',
+    previewKind: 'bonsai-interior',
   },
   {
     id: 'seating_stools',

@@ -62,13 +62,15 @@ This inventory covers production-style and experimental assets under `src/visual
 
 | Item | Location | Purpose | Readiness | Notes |
 |---|---|---|---|---|
-| Café visual page | `src/visual-system/cafe/CafePage.tsx` | Stall demonstration | High demo | Strong visual target |
-| Stall scene | `src/visual-system/cafe/stall/StallScene.tsx` | 3D stall environment | High demo | Candidate for reusable environment |
-| Whisk HUD | `src/visual-system/cafe/WhiskHud.tsx` | QTE visual feedback | Prototype | Validate against real café controls |
-| QTE system | `src/visual-system/ui/qte/` | Meters, arcs, timing, showcase | Partial | Centralize into production reusable controls |
-| Legacy Café | `src/cafe/Cafe.tsx` | Customer/orders/minigame loop | Production gameplay authority | Preserve logic |
-| Legacy Café 3D | `src/cafe/Cafe3DScene.tsx` | Legacy customer/counter scene | Legacy/presentation | Replace, not rewrite gameplay rules |
-| Recipes | `src/cafe/recipes.ts` | Recipe catalog/rules | Production authority | Use in unified recipe module |
+| Café page | `src/visual-system/cafe/CafePage.tsx` | Order loop: guest, order bubble, prep, result | Production | Same component for `/cafe` and the visual-system preview |
+| Stall scene | `src/visual-system/cafe/stall/StallScene.tsx` | Stall, camera rig, lights, park window | Production | Park anchored at real scale via `stall/world.ts` |
+| Prep station | `src/visual-system/cafe/stall/prep.tsx`, `whisking.tsx` | Vessels, layered drink, tools and effects per action | Production | Reads `PrepState` every frame; no React re-renders |
+| Café customer | `src/visual-system/cafe/stall/customer.tsx` | Walk up, face, react, leave | Production | Uses the shared park characters |
+| Prep QTE | `src/visual-system/cafe/PrepQte.tsx` | Five short interactions for ten actions | Production | Scoring in `src/cafe/qte.ts` |
+| Decorations | `src/visual-system/cafe/decor/` | Every purchasable decoration in 3D, plus thumbnail preview page | Production | `/visual-system/decor?item=<id>` |
+| QTE showcase | `src/visual-system/ui/qte/` | Meters, arcs, timing, showcase | Reference | Earlier explorations |
+| Recipes | `src/cafe/recipes.ts` | Recipe catalog/rules | Production authority | Steps are composed from `PrepActionKind` |
+| Drink model | `src/cafe/drink.ts` | What the drink looks like after each step | Production authority | Pure; tested |
 | Audio | `src/cafe/audio.ts` | Café audio | Production-capable | Centralize volume/audio settings |
 
 ## 7. Grocer

@@ -4,75 +4,7 @@ import * as THREE from 'three'
 // Parametric & Procedural Geometry Builders for Cozy Stylized Characters
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export interface CharacterProfile {
-  id: string
-  name: string
-  description: string
-  headScale: number
-  bodyScale: number
-  hairType: 'wavy-bob' | 'short-tousled' | 'hoodie' | 'short-beard' | 'high-bun'
-  outfitType: 'sweater-bag' | 'sweater-backpack' | 'hoodie-pants' | 'open-jacket' | 'tee-apron'
-  skinTone: 'light' | 'medium' | 'dark'
-  accessories: 'crossbody-bag' | 'glasses-backpack' | 'hoodie-strings' | 'beard-sunglasses' | 'apron'
-}
-
-export const CHARACTER_PROFILES: CharacterProfile[] = [
-  {
-    id: 'woman-brown-hair',
-    name: 'Character 1',
-    description: 'Woman (Brown Hair)',
-    headScale: 1.0,
-    bodyScale: 1.0,
-    hairType: 'wavy-bob',
-    outfitType: 'sweater-bag',
-    skinTone: 'medium',
-    accessories: 'crossbody-bag',
-  },
-  {
-    id: 'man-glasses',
-    name: 'Character 2',
-    description: 'Man (Glasses)',
-    headScale: 1.0,
-    bodyScale: 1.02,
-    hairType: 'short-tousled',
-    outfitType: 'sweater-backpack',
-    skinTone: 'light',
-    accessories: 'glasses-backpack',
-  },
-  {
-    id: 'woman-hoodie',
-    name: 'Character 3',
-    description: 'Woman (Hoodie)',
-    headScale: 0.99,
-    bodyScale: 1.02,
-    hairType: 'hoodie',
-    outfitType: 'hoodie-pants',
-    skinTone: 'medium',
-    accessories: 'hoodie-strings',
-  },
-  {
-    id: 'man-beard',
-    name: 'Character 4',
-    description: 'Man (Beard & Sunglasses)',
-    headScale: 1.0,
-    bodyScale: 1.03,
-    hairType: 'short-beard',
-    outfitType: 'open-jacket',
-    skinTone: 'medium',
-    accessories: 'beard-sunglasses',
-  },
-  {
-    id: 'woman-bun',
-    name: 'Character 5',
-    description: 'Woman (Bun)',
-    headScale: 0.99,
-    bodyScale: 0.98,
-    hairType: 'high-bun',
-    outfitType: 'tee-apron',
-    skinTone: 'light',
-    accessories: 'apron',
-  },
-]
+export { CHARACTER_PROFILES, type CharacterProfile } from './character-profiles'
 
 // ── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -407,7 +339,7 @@ const SWEATER_DEFAULTS = {
   depthScale: 0.80,
 }
 
-function evaluateSweaterSurface(
+export function evaluateSweaterSurface(
   v: number,
   theta: number,
   options?: { height?: number; waistRx?: number; chestRx?: number; shoulderRx?: number; depthScale?: number },
@@ -425,8 +357,8 @@ function evaluateSweaterSurface(
     [0.14, waistRx * 1.02],
     [0.36, chestRx * 0.99],
     [0.60, chestRx * 1.02],
-    [0.77, shoulderRx * 1.02],
-    [0.88, shoulderRx * 0.85],
+    [0.74, shoulderRx * 0.99],
+    [0.86, shoulderRx * 0.8],
     [0.95, 0.118],
     [1.00, 0.084],
   ]
@@ -448,7 +380,7 @@ function evaluateSweaterSurface(
   const rx = sampleProfile(rxProfile, v) + outOffset
   const rz = sampleProfile(rzProfile, v) + outOffset
 
-  const sq = 0.08 * Math.sin(v * Math.PI)
+  const sq = 0.035 * Math.sin(v * Math.PI)
   const superFactor = 1 + sq * Math.pow(Math.sin(2 * theta), 2)
 
   let zOffset = 0
@@ -1303,15 +1235,18 @@ export function createApronGeometries(): {
   bowLoops: THREE.BufferGeometry[]
 } {
   // Curved front apron bib + lower apron panel hugging torso & hips cleanly
-  const bibAndSkirt = buildParametricLoft(24, 24, (u, v, target) => {
-    // u in [0, 1] spans front arc from right side to left side
-    // v in [0, 1] spans from lower skirt (y = -0.14) up to bib top (y = 0.39)
-    const y = THREE.MathUtils.lerp(-0.14, 0.39, v)
-    const halfArc = v < 0.50 ? 1.15 : THREE.MathUtils.lerp(1.15, 0.62, (v - 0.50) / 0.50)
+  // The bib follows the sweater surface itself, so it never clips; below the waist it flares over the hips
+  const bibAndSkirt = buildParametricLoft(24, 28, (u, v, target) => {
+    const y = THREE.MathUtils.lerp(-0.15, 0.39, v)
+    const halfArc = v < 0.5 ? 1.12 : THREE.MathUtils.lerp(1.12, 0.6, (v - 0.5) / 0.5)
     const theta = Math.PI * 0.5 + (u - 0.5) * 2 * halfArc
-    const rx = (v < 0.45 ? 0.206 : 0.204) + 0.008
-    const rz = (v < 0.45 ? 0.156 : 0.166) + 0.008
-    target.set(Math.cos(theta) * rx, y, Math.sin(theta) * rz)
+    if (y >= 0.02) {
+      target.copy(evaluateSweaterSurface(y / SWEATER_DEFAULTS.height, theta, undefined, 0.012))
+    } else {
+      const k = smoothstep(0.02, -0.15, y)
+      const waist = evaluateSweaterSurface(0.04, theta, undefined, 0.012)
+      target.set(waist.x * (1 + k * 0.1), y, waist.z * (1 + k * 0.14))
+    }
   }, false, false)
 
   // Waist tie wrapping completely around waist
@@ -1344,4 +1279,43 @@ export function createApronGeometries(): {
   knot.translate(0, 0.125, -0.174)
 
   return { bibAndSkirt, waistBand, neckLoop, bowLoops: [bowL, bowR, knot] }
+}
+
+
+/** Ribbed hem band around the bottom of a sweater or hoodie. */
+export function createHemBandGeometry(): THREE.BufferGeometry {
+  const points: THREE.Vector3[] = []
+  for (let i = 0; i <= 32; i++) points.push(evaluateSweaterSurface(0.035, (i / 32) * Math.PI * 2, undefined, 0.004))
+  return buildVariableTube(points, () => [0.022, 0.012], 64, 10, false)
+}
+
+/** A soft leather shoulder bag: a rounded body and a strap over the left shoulder. */
+export function createToteGeometries(): { body: THREE.BufferGeometry; strap: THREE.BufferGeometry } {
+  const body = new THREE.SphereGeometry(1, 28, 20)
+  const pos = body.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    // A squarish pillow: flatten the faces and keep the edges round
+    const sx = Math.sign(x) * Math.pow(Math.abs(x), 0.6)
+    const sy = Math.sign(y) * Math.pow(Math.abs(y), 0.7)
+    pos.setXYZ(i, sx * 0.1, sy * 0.085 + (y < 0 ? 0 : -y * 0.01), z * 0.04)
+  }
+  pos.needsUpdate = true
+  body.computeVertexNormals()
+  const strap = buildVariableTube([
+    new THREE.Vector3(0.205, 0.1, 0.05),
+    new THREE.Vector3(0.2, 0.3, 0.06),
+    new THREE.Vector3(0.15, 0.49, 0.02),
+    new THREE.Vector3(0.12, 0.5, -0.04),
+    new THREE.Vector3(0.18, 0.36, -0.1),
+    new THREE.Vector3(0.215, 0.1, -0.05),
+  ], () => [0.012, 0.006], 40, 8, false)
+  return { body, strap }
+}
+
+/** Cardigan buttons down the edge of the left front panel. */
+export function createCardiganButtonPositions(): THREE.Vector3[] {
+  return [0.18, 0.34, 0.5, 0.66].map(v => evaluateSweaterSurface(v, 1.2, undefined, 0.03))
 }

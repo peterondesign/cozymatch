@@ -1,6 +1,6 @@
 export type SceneId = 'park' | 'grocer' | 'cafe' | 'garden'
 
-export type VisualSystemSceneId = 'menu' | 'ui' | 'park' | 'grocer' | 'cafe' | 'garden' | 'characters'
+export type VisualSystemSceneId = 'menu' | 'ui' | 'park' | 'grocer' | 'cafe' | 'garden' | 'characters' | 'decor'
 
 export type PersistenceStatus = 'idle' | 'syncing' | 'synced' | 'error'
 

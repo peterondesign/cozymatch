@@ -5,6 +5,9 @@ import {
   createApronGeometries,
   createBackpackGeometries,
   createBunHairGeometries,
+  createCardiganButtonPositions,
+  createHemBandGeometry,
+  createToteGeometries,
   createCollarGeometry,
   createCrossbodyBagGeometries,
   createCrossbodyStrapGeometry,
@@ -14,23 +17,21 @@ import {
   createHandGeometry,
   createHoodieBangsGeometry,
   createHoodieDetailsGeometries,
-  createHoodieHoodGeometry,
   createNeckGeometry,
   createNoseGeometry,
   createOpenJacketPanelGeometry,
   createPelvisGeometry,
   createSculptedBeardGeometry,
   createSculptedHeadGeometry,
-  createShortTousledHairGeometry,
   createSleeveSegmentGeometry,
   createSmileGeometry,
   createSneakerGeometries,
   createSweaterTorsoGeometry,
   createTrouserSegmentGeometry,
-  createWavyBobHairGeometry,
   type CharacterProfile,
 } from './character-geometry'
-import { CharacterIdContext, Mat } from './character-look'
+import { CharacterPaletteContext, knitTexture, Mat, useCharacterLook } from './character-look'
+import { createFrontLockGeometry, createHairFallGeometry, createHairShellGeometry, hairShell } from './character-hair'
 import {
   evaluateCharacterPose,
   getRestPose,
@@ -70,10 +71,15 @@ let sharedGeomCache: {
   handL: { palm: THREE.BufferGeometry; thumb: THREE.BufferGeometry }
   handR: { palm: THREE.BufferGeometry; thumb: THREE.BufferGeometry }
   sneaker: { sole: THREE.BufferGeometry; upper: THREE.BufferGeometry; collar: THREE.BufferGeometry; laces: THREE.BufferGeometry }
-  wavyBob: THREE.BufferGeometry
-  shortTousled: THREE.BufferGeometry
-  shortFuller: THREE.BufferGeometry
-  hoodieHood: THREE.BufferGeometry
+  hood: THREE.BufferGeometry
+  hemBand: THREE.BufferGeometry
+  tote: { body: THREE.BufferGeometry; strap: THREE.BufferGeometry }
+  buttons: THREE.Vector3[]
+  button: THREE.BufferGeometry
+  hairFall: Map<number, THREE.BufferGeometry>
+  frontLocks: Map<number, [THREE.BufferGeometry, THREE.BufferGeometry]>
+  blush: THREE.BufferGeometry
+  catchlight: THREE.BufferGeometry
   hoodieBangs: THREE.BufferGeometry
   hoodieDetails: { pocket: THREE.BufferGeometry; stringL: THREE.BufferGeometry; stringR: THREE.BufferGeometry }
   beard: { chinBeard: THREE.BufferGeometry; mustache: THREE.BufferGeometry; sideburnL: THREE.BufferGeometry; sideburnR: THREE.BufferGeometry }
@@ -115,10 +121,16 @@ function getSharedGeometries() {
     handL: createHandGeometry(1),
     handR: createHandGeometry(-1),
     sneaker: createSneakerGeometries(),
-    wavyBob: createWavyBobHairGeometry(),
-    shortTousled: createShortTousledHairGeometry(false),
-    shortFuller: createShortTousledHairGeometry(true),
-    hoodieHood: createHoodieHoodGeometry(),
+    // A soft hood shell: the hair shell maths with a face-shaped opening and a thick rolled edge
+    hood: createHairShellGeometry({ front: 0.6, side: -0.98, back: -1, thickness: 0.03, crown: 0.01, sides: 0.012, drape: 0.06, rim: 0.022 }),
+    hemBand: createHemBandGeometry(),
+    tote: createToteGeometries(),
+    buttons: createCardiganButtonPositions(),
+    button: new THREE.SphereGeometry(0.012, 12, 8).scale(1, 1, 0.5),
+    hairFall: new Map(),
+    frontLocks: new Map(),
+    blush: new THREE.SphereGeometry(0.028, 16, 10).scale(1.25, 0.7, 0.25),
+    catchlight: new THREE.SphereGeometry(0.0055, 10, 8),
     hoodieBangs: createHoodieBangsGeometry(),
     hoodieDetails: createHoodieDetailsGeometries(),
     beard: createSculptedBeardGeometry(),
@@ -166,8 +178,15 @@ export function Character({
 
   const currentPoseRef = useRef(getRestPose())
 
+  const elder = profile.age === 'elder'
+
   useFrame(({ clock }, dt) => {
-    const target = evaluateCharacterPose(animationState, clock.elapsedTime, direction, staticPose)
+    // Elders move at a gentler pace and carry a slight forward lean
+    const target = evaluateCharacterPose(animationState, clock.elapsedTime * (elder ? 0.82 : 1), direction, staticPose)
+    if (elder) {
+      target.torsoPitch += 0.07
+      target.headPitch -= 0.05
+    }
     const alpha = staticPose ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 12)
     lerpPose(currentPoseRef.current, target, alpha)
     const p = currentPoseRef.current
@@ -219,91 +238,104 @@ export function Character({
 
   const headS = profile.headScale
   const bodyS = profile.bodyScale
+  const look = useCharacterLook()
+  const pal = profile.palette
+  const top = profile.top
+  const bareArms = top === 'tee'
+  const openFront = top === 'open-jacket' || top === 'cardigan'
+  const knitMap = top === 'knit' && look === 'colour' ? knitTexture(pal.top, pal.topAccent) : null
+
+  let hairFall: THREE.BufferGeometry | null = null
+  let frontLocks: [THREE.BufferGeometry, THREE.BufferGeometry] | null = null
+  if (profile.longHair) {
+    const length = profile.longHair
+    hairFall = geom.hairFall.get(length) ?? createHairFallGeometry(length)
+    geom.hairFall.set(length, hairFall)
+    frontLocks = geom.frontLocks.get(length) ?? [createFrontLockGeometry(1, length * 0.7), createFrontLockGeometry(-1, length * 0.7)]
+    geom.frontLocks.set(length, frontLocks)
+  }
+
+  const leg = (side: 1 | -1, hipRef: typeof leftHipRef, kneeRef: typeof leftKneeRef, ankleRef: typeof leftAnkleRef) => (
+    <group ref={hipRef} position={[side * 0.108, -0.095, 0]}>
+      <mesh geometry={geom.thigh} castShadow receiveShadow>
+        <Mat role="bottom" />
+      </mesh>
+      <group ref={kneeRef} position={[0, -0.205, 0]}>
+        <mesh geometry={geom.shin} castShadow receiveShadow>
+          <Mat role="bottom" />
+        </mesh>
+        <mesh geometry={geom.ankleBridge} position={[0, -0.21, -0.004]} castShadow receiveShadow>
+          <Mat role="shoes" />
+        </mesh>
+        <group ref={ankleRef} position={[0, -0.305, 0.006]} rotation={[0, side * 0.07, 0]}>
+          <mesh geometry={geom.sneaker.sole} castShadow receiveShadow>
+            <Mat role="shoeSole" />
+          </mesh>
+          <mesh geometry={geom.sneaker.upper} castShadow receiveShadow>
+            <Mat role="shoes" />
+          </mesh>
+          <mesh geometry={geom.sneaker.collar} castShadow receiveShadow>
+            <Mat role="shoes" />
+          </mesh>
+          <mesh geometry={geom.sneaker.laces} castShadow receiveShadow>
+            <Mat role="shoeSole" />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  )
+
+  const arm = (side: 1 | -1, shoulderRef: typeof leftShoulderRef, elbowRef: typeof leftElbowRef) => {
+    const hand = side > 0 ? geom.handL : geom.handR
+    return (
+      <group ref={shoulderRef} position={[side * 0.168, 0.415, -0.004]} rotation={[0.02, 0, side * 0.38]}>
+        <mesh geometry={geom.upperSleeve} castShadow receiveShadow>
+          <Mat role="top" />
+        </mesh>
+        <group ref={elbowRef} position={[0, -0.205, 0]} rotation={[-0.05, 0, -side * 0.08]}>
+          <mesh geometry={bareArms ? geom.bareForearm : geom.forearmSleeve} castShadow receiveShadow>
+            <Mat role={bareArms ? 'skin' : 'top'} />
+          </mesh>
+          <group position={[0, -0.186, 0.002]} scale={1.15}>
+            <mesh geometry={hand.palm} castShadow receiveShadow>
+              <Mat role="skin" />
+            </mesh>
+            <mesh geometry={hand.thumb} castShadow receiveShadow>
+              <Mat role="skin" />
+            </mesh>
+          </group>
+        </group>
+      </group>
+    )
+  }
 
   return (
-    <CharacterIdContext.Provider value={profile.id}>
-      <group ref={rootRef} position={position} rotation={[0, rotationY, 0]} scale={scale}>
-        {/* Pelvis root (y = 0.605 when standing) */}
+    <CharacterPaletteContext.Provider value={pal}>
+      <group ref={rootRef} position={position} rotation={[0, rotationY, 0]} scale={scale * (profile.height ?? 1)}>
         <group ref={pelvisRef} position={[0, 0.605, 0]} scale={[bodyS, 1, bodyS]}>
-          {/* Continuous sculpted pelvis / upper trousers */}
           <mesh geometry={geom.pelvis} castShadow receiveShadow>
             <Mat role="bottom" />
           </mesh>
+          {leg(1, leftHipRef, leftKneeRef, leftAnkleRef)}
+          {leg(-1, rightHipRef, rightKneeRef, rightAnkleRef)}
 
-          {/* Left Leg (+X) */}
-          <group ref={leftHipRef} position={[0.104, -0.095, 0]}>
-            <mesh geometry={geom.thigh} castShadow receiveShadow>
-              <Mat role="bottom" />
-            </mesh>
-            <group ref={leftKneeRef} position={[0, -0.205, 0]}>
-              <mesh geometry={geom.shin} castShadow receiveShadow>
-                <Mat role="bottom" />
-              </mesh>
-              <mesh geometry={geom.ankleBridge} position={[0, -0.21, -0.004]} castShadow receiveShadow>
-                <Mat role="shoes" />
-              </mesh>
-              <group ref={leftAnkleRef} position={[0, -0.305, 0.006]} rotation={[0, 0.07, 0]}>
-                <mesh geometry={geom.sneaker.sole} castShadow receiveShadow>
-                  <Mat role="shoeSole" />
-                </mesh>
-                <mesh geometry={geom.sneaker.upper} castShadow receiveShadow>
-                  <Mat role="shoes" />
-                </mesh>
-                <mesh geometry={geom.sneaker.collar} castShadow receiveShadow>
-                  <Mat role="shoes" />
-                </mesh>
-                <mesh geometry={geom.sneaker.laces} castShadow receiveShadow>
-                  <Mat role="shoeSole" />
-                </mesh>
-              </group>
-            </group>
-          </group>
-
-          {/* Right Leg (-X) */}
-          <group ref={rightHipRef} position={[-0.104, -0.095, 0]}>
-            <mesh geometry={geom.thigh} castShadow receiveShadow>
-              <Mat role="bottom" />
-            </mesh>
-            <group ref={rightKneeRef} position={[0, -0.205, 0]}>
-              <mesh geometry={geom.shin} castShadow receiveShadow>
-                <Mat role="bottom" />
-              </mesh>
-              <mesh geometry={geom.ankleBridge} position={[0, -0.21, -0.004]} castShadow receiveShadow>
-                <Mat role="shoes" />
-              </mesh>
-              <group ref={rightAnkleRef} position={[0, -0.305, 0.006]} rotation={[0, -0.07, 0]}>
-                <mesh geometry={geom.sneaker.sole} castShadow receiveShadow>
-                  <Mat role="shoeSole" />
-                </mesh>
-                <mesh geometry={geom.sneaker.upper} castShadow receiveShadow>
-                  <Mat role="shoes" />
-                </mesh>
-                <mesh geometry={geom.sneaker.collar} castShadow receiveShadow>
-                  <Mat role="shoes" />
-                </mesh>
-                <mesh geometry={geom.sneaker.laces} castShadow receiveShadow>
-                  <Mat role="shoeSole" />
-                </mesh>
-              </group>
-            </group>
-          </group>
-
-          {/* Upper Torso (sweater) */}
           <group ref={torsoRef} position={[0, -0.095, 0]}>
             <mesh geometry={geom.torso} castShadow receiveShadow>
-              <Mat role="top" />
+              {knitMap ? <Mat role="top" map={knitMap} color="#ffffff" /> : <Mat role="top" />}
             </mesh>
-            {/* Subtle crewneck collar */}
+            {(top === 'sweater' || top === 'hoodie' || top === 'knit') && (
+              <mesh geometry={geom.hemBand} castShadow receiveShadow>
+                <Mat role={top === 'knit' ? 'topAccent' : 'top'} />
+              </mesh>
+            )}
             <mesh geometry={geom.collar} position={[0, 0.518, 0.004]} castShadow receiveShadow>
               <Mat role="topAccent" />
             </mesh>
-            {/* Connected neck */}
             <mesh geometry={geom.neck} position={[0, 0.500, 0.002]} castShadow receiveShadow>
               <Mat role="skin" />
             </mesh>
 
-            {/* Crossbody bag & continuous strap (Character 1) */}
-            {profile.accessories === 'crossbody-bag' && (
+            {profile.bag === 'crossbody' && (
               <group>
                 <mesh geometry={geom.crossbodyStrap} castShadow receiveShadow>
                   <Mat role="accessory" />
@@ -319,27 +351,37 @@ export function Character({
               </group>
             )}
 
-            {/* Backpack & shoulder straps (Character 2) */}
-            {profile.accessories === 'glasses-backpack' && (
+            {profile.bag === 'backpack' && (
               <group>
                 <group position={[0, 0.285, -0.195]}>
                   <mesh geometry={geom.backpack.body} castShadow receiveShadow>
                     <Mat role="accessory" />
                   </mesh>
                   <mesh geometry={geom.backpack.pocket} castShadow receiveShadow>
-                    <Mat role="accessory" />
+                    <Mat role="accessoryDark" />
                   </mesh>
                 </group>
-                {geom.backpack.straps.map((s, idx) => (
-                  <mesh key={idx} geometry={s} castShadow receiveShadow>
+                {/* Straps sit a little proud of the softer sweater so they never sink into it */}
+                {geom.backpack.straps.map((strap, idx) => (
+                  <mesh key={idx} geometry={strap} scale={[1.07, 1, 1.12]} castShadow receiveShadow>
                     <Mat role="accessory" />
                   </mesh>
                 ))}
               </group>
             )}
 
-            {/* Hoodie kangaroo pocket & drawstrings (Character 3) */}
-            {profile.accessories === 'hoodie-strings' && (
+            {profile.bag === 'tote' && (
+              <group>
+                <mesh geometry={geom.tote.strap} castShadow>
+                  <Mat role="accessoryDark" />
+                </mesh>
+                <mesh geometry={geom.tote.body} position={[0.235, 0.02, 0]} rotation={[0, Math.PI / 2 - 0.15, 0.05]} castShadow receiveShadow>
+                  <Mat role="accessory" />
+                </mesh>
+              </group>
+            )}
+
+            {top === 'hoodie' && (
               <group>
                 <mesh geometry={geom.hoodieDetails.pocket} position={[0, 0.135, 0.160]} castShadow receiveShadow>
                   <Mat role="top" />
@@ -353,8 +395,7 @@ export function Character({
               </group>
             )}
 
-            {/* Open jacket lapels & cream undershirt panel (Character 4) */}
-            {profile.outfitType === 'open-jacket' && (
+            {openFront && (
               <group>
                 <mesh geometry={geom.jacketShirtPatch} castShadow receiveShadow>
                   <Mat role="topAccent" side={THREE.DoubleSide} />
@@ -365,14 +406,18 @@ export function Character({
                 <mesh geometry={geom.jacketPanelR} castShadow receiveShadow>
                   <Mat role="top" />
                 </mesh>
+                {top === 'cardigan' && geom.buttons.map((at, idx) => (
+                  <mesh key={idx} geometry={geom.button} position={at} rotation={[0, 1.2 - Math.PI / 2, 0]}>
+                    <Mat role="accessory" />
+                  </mesh>
+                ))}
               </group>
             )}
 
-            {/* Cozy apron with back bow (Character 5) */}
-            {profile.accessories === 'apron' && (
+            {profile.apron && (
               <group>
                 <mesh geometry={geom.apron.bibAndSkirt} castShadow receiveShadow>
-                  <Mat role="accessory" side={THREE.DoubleSide} />
+                  <Mat role="accessory" side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-2} />
                 </mesh>
                 <mesh geometry={geom.apron.waistBand} castShadow receiveShadow>
                   <Mat role="accessory" />
@@ -380,72 +425,29 @@ export function Character({
                 <mesh geometry={geom.apron.neckLoop} castShadow receiveShadow>
                   <Mat role="accessory" />
                 </mesh>
-                {geom.apron.bowLoops.map((b, idx) => (
-                  <mesh key={idx} geometry={b} castShadow receiveShadow>
+                {geom.apron.bowLoops.map((loop, idx) => (
+                  <mesh key={idx} geometry={loop} castShadow receiveShadow>
                     <Mat role="accessory" />
                   </mesh>
                 ))}
               </group>
             )}
 
-            {/* Left Arm (+X) */}
-            <group ref={leftShoulderRef} position={[0.168, 0.415, -0.004]} rotation={[0.02, 0, 0.38]}>
-              <mesh geometry={geom.upperSleeve} castShadow receiveShadow>
-                <Mat role="top" />
+            {hairFall && (
+              <mesh geometry={hairFall} position={[0, 0.728, 0.004]} castShadow receiveShadow>
+                <Mat role="hair" />
               </mesh>
-              <group ref={leftElbowRef} position={[0, -0.205, 0]} rotation={[-0.05, 0, -0.08]}>
-                <mesh
-                  geometry={profile.outfitType === 'tee-apron' ? geom.bareForearm : geom.forearmSleeve}
-                  castShadow
-                  receiveShadow
-                >
-                  <Mat role={profile.outfitType === 'tee-apron' ? 'skin' : 'top'} />
-                </mesh>
-                {/* Connected Left Hand */}
-                <group position={[0, -0.186, 0.002]} scale={1.15}>
-                  <mesh geometry={geom.handL.palm} castShadow receiveShadow>
-                    <Mat role="skin" />
-                  </mesh>
-                  <mesh geometry={geom.handL.thumb} castShadow receiveShadow>
-                    <Mat role="skin" />
-                  </mesh>
-                </group>
-              </group>
-            </group>
+            )}
 
-            {/* Right Arm (-X) */}
-            <group ref={rightShoulderRef} position={[-0.168, 0.415, -0.004]} rotation={[0.02, 0, -0.38]}>
-              <mesh geometry={geom.upperSleeve} castShadow receiveShadow>
-                <Mat role="top" />
-              </mesh>
-              <group ref={rightElbowRef} position={[0, -0.205, 0]} rotation={[-0.05, 0, 0.08]}>
-                <mesh
-                  geometry={profile.outfitType === 'tee-apron' ? geom.bareForearm : geom.forearmSleeve}
-                  castShadow
-                  receiveShadow
-                >
-                  <Mat role={profile.outfitType === 'tee-apron' ? 'skin' : 'top'} />
-                </mesh>
-                {/* Connected Right Hand */}
-                <group position={[0, -0.186, 0.002]} scale={1.15}>
-                  <mesh geometry={geom.handR.palm} castShadow receiveShadow>
-                    <Mat role="skin" />
-                  </mesh>
-                  <mesh geometry={geom.handR.thumb} castShadow receiveShadow>
-                    <Mat role="skin" />
-                  </mesh>
-                </group>
-              </group>
-            </group>
+            {arm(1, leftShoulderRef, leftElbowRef)}
+            {arm(-1, rightShoulderRef, rightElbowRef)}
 
-            {/* Head & Facial Features */}
             <group ref={headRef} position={[0, 0.728, 0.004]} scale={headS / bodyS}>
               <mesh geometry={geom.head} castShadow receiveShadow>
                 <Mat role="skin" />
               </mesh>
 
-              {/* Sculpted ears (tucked inside hood for Character 3) */}
-              {profile.hairType !== 'hoodie' && (
+              {!profile.hood && (
                 <>
                   <mesh geometry={geom.earL} position={[0.180, -0.018, -0.002]} scale={1.15} castShadow receiveShadow>
                     <Mat role="skin" />
@@ -456,77 +458,64 @@ export function Character({
                 </>
               )}
 
-              {/* Sculpted button nose */}
               <mesh geometry={geom.nose} position={[0, -0.022, 0.184]} scale={[0.72, 0.76, 0.85]} castShadow receiveShadow>
                 <Mat role="skin" />
               </mesh>
 
-              {/* Glossy inset eyes */}
-              <mesh geometry={geom.eye} position={[0.056, -0.002, 0.169]} scale={[0.92, 1.05, 0.75]}>
-                <Mat role="eyes" />
-              </mesh>
-              <mesh geometry={geom.eye} position={[-0.056, -0.002, 0.169]} scale={[0.92, 1.05, 0.75]}>
-                <Mat role="eyes" />
-              </mesh>
+              {/* Eyes with a tiny catchlight, which is most of what makes a figurine look alive */}
+              {[1, -1].map(side => (
+                <group key={side} position={[side * 0.057, -0.002, 0.169]}>
+                  <mesh geometry={geom.eye} scale={[0.98, 1.14, 0.75]}>
+                    <Mat role="eyes" />
+                  </mesh>
+                  <mesh geometry={geom.catchlight} position={[side * 0.004 + 0.004, 0.007, 0.012]}>
+                    <Mat role="highlight" emissive="#ffffff" emissiveIntensity={0.6} />
+                  </mesh>
+                </group>
+              ))}
 
-              {/* Sculpted eyebrows */}
-              <mesh geometry={geom.browL} position={[0, 0.044, 0.165]}>
+              {[1, -1].map(side => (
+                <mesh key={side} geometry={geom.blush} position={[side * 0.098, -0.046, 0.154]} rotation={[0, side * 0.55, 0]}>
+                  <Mat role="blush" transparent opacity={look === 'colour' ? 0.42 : 0} depthWrite={false} />
+                </mesh>
+              ))}
+
+              <mesh geometry={geom.browL} position={[0, 0.048, 0.165]} scale={[1, elder ? 1.25 : 1.1, 1]}>
                 <Mat role="eyebrows" />
               </mesh>
-              <mesh geometry={geom.browR} position={[0, 0.044, 0.165]}>
+              <mesh geometry={geom.browR} position={[0, 0.048, 0.165]} scale={[1, elder ? 1.25 : 1.1, 1]}>
                 <Mat role="eyebrows" />
               </mesh>
 
-              {/* Gentle sculpted smile */}
               <mesh geometry={geom.smile} position={[0, -0.060, 0.174]} scale={[0.88, 0.92, 0.92]}>
                 <Mat role="mouth" />
               </mesh>
 
-              {/* Character-specific Hairstyle */}
-              {profile.hairType === 'wavy-bob' && (
-                <mesh geometry={geom.wavyBob} castShadow receiveShadow>
-                  <Mat role="hair" />
-                </mesh>
-              )}
-              {profile.hairType === 'short-tousled' && (
-                <mesh geometry={geom.shortTousled} castShadow receiveShadow>
-                  <Mat role="hair" />
-                </mesh>
-              )}
-              {profile.hairType === 'hoodie' && (
+              {profile.hood ? (
                 <group>
-                  <mesh geometry={geom.hoodieHood} castShadow receiveShadow>
+                  <mesh geometry={geom.hood} castShadow receiveShadow>
+                    <Mat role="top" />
+                  </mesh>
+                  {/* Where the hood gathers into the neckline */}
+                  <mesh geometry={geom.collar} position={[0, -0.21, -0.02]} scale={[1.75, 2.2, 1.7]} castShadow receiveShadow>
                     <Mat role="top" />
                   </mesh>
                   <mesh geometry={geom.hoodieBangs} castShadow receiveShadow>
                     <Mat role="hair" />
                   </mesh>
                 </group>
+              ) : (
+                <mesh geometry={hairShell(profile.hair)} castShadow receiveShadow>
+                  <Mat role="hair" />
+                </mesh>
               )}
-              {profile.hairType === 'short-beard' && (
+              {frontLocks?.map((lock, idx) => (
+                <mesh key={idx} geometry={lock} castShadow receiveShadow>
+                  <Mat role="hair" />
+                </mesh>
+              ))}
+              {profile.bun && (
                 <group>
-                  <mesh geometry={geom.shortFuller} castShadow receiveShadow>
-                    <Mat role="hair" />
-                  </mesh>
-                  <mesh geometry={geom.beard.chinBeard} castShadow receiveShadow>
-                    <Mat role="hair" />
-                  </mesh>
-                  <mesh geometry={geom.beard.mustache} castShadow receiveShadow>
-                    <Mat role="hair" />
-                  </mesh>
-                  <mesh geometry={geom.beard.sideburnL} castShadow receiveShadow>
-                    <Mat role="hair" />
-                  </mesh>
-                  <mesh geometry={geom.beard.sideburnR} castShadow receiveShadow>
-                    <Mat role="hair" />
-                  </mesh>
-                </group>
-              )}
-              {profile.hairType === 'high-bun' && (
-                <group>
-                  <mesh geometry={geom.bunHair.cap} castShadow receiveShadow>
-                    <Mat role="hair" />
-                  </mesh>
                   <mesh geometry={geom.bunHair.bun} castShadow receiveShadow>
                     <Mat role="hair" />
                   </mesh>
@@ -535,26 +524,30 @@ export function Character({
                   </mesh>
                 </group>
               )}
-
-              {/* Eyewear */}
-              {profile.accessories === 'glasses-backpack' && (
+              {profile.beard && (
                 <group>
-                  {geom.glasses.frames.map((f, idx) => (
-                    <mesh key={idx} geometry={f} castShadow>
-                      <Mat role="accessoryDark" />
+                  {[geom.beard.chinBeard, geom.beard.mustache, geom.beard.sideburnL, geom.beard.sideburnR].map((g, idx) => (
+                    <mesh key={idx} geometry={g} castShadow receiveShadow>
+                      <Mat role="hair" />
                     </mesh>
                   ))}
                 </group>
               )}
-              {profile.accessories === 'beard-sunglasses' && (
+
+              {profile.glasses === 'round' && geom.glasses.frames.map((frame, idx) => (
+                <mesh key={idx} geometry={frame} castShadow>
+                  <Mat role="accessoryDark" />
+                </mesh>
+              ))}
+              {profile.glasses === 'sun' && (
                 <group>
-                  {geom.sunglasses.frames.map((f, idx) => (
-                    <mesh key={idx} geometry={f} castShadow>
+                  {geom.sunglasses.frames.map((frame, idx) => (
+                    <mesh key={idx} geometry={frame} castShadow>
                       <Mat role="accessory" />
                     </mesh>
                   ))}
-                  {geom.sunglasses.lenses.map((l, idx) => (
-                    <mesh key={idx} geometry={l}>
+                  {geom.sunglasses.lenses.map((lens, idx) => (
+                    <mesh key={idx} geometry={lens}>
                       <Mat role="accessoryDark" />
                     </mesh>
                   ))}
@@ -564,6 +557,6 @@ export function Character({
           </group>
         </group>
       </group>
-    </CharacterIdContext.Provider>
+    </CharacterPaletteContext.Provider>
   )
 }

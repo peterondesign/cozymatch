@@ -32,6 +32,9 @@ import {
   getBridgeLayout,
   sampleParkTerrainY,
 } from './park-geometry'
+import { ForecourtDecor } from '../cafe/decor/decor'
+import { LookContext as StallLookContext } from '../cafe/stall/look'
+import { CAFE_GROUND_Y, CAFE_IN_PARK, PARK_SCALE, PARK_YAW, STALL_GROUND } from '../cafe/stall/world'
 import { getGrassTexture, getPathTexture, ParkLanternLightsContext, ParkLookContext, ParkMat, useParkLook, type ParkLook } from './park-look'
 import {
   computeParkContext,
@@ -422,6 +425,21 @@ function PlayerSimController({
 
 // ── Complete 2x Wider Handcrafted Clay Park Scene ────────────────────────────
 
+const EMPTY_DECOR: readonly string[] = []
+
+/** Café decorations placed in stall coordinates, carried to where the café stands in the park. */
+function CafeForecourt({ decor, look }: { decor: readonly string[]; look: ParkLook }) {
+  return (
+    <group position={[CAFE_IN_PARK.x, CAFE_GROUND_Y, CAFE_IN_PARK.z]} rotation={[0, -PARK_YAW, 0]} scale={1 / PARK_SCALE}>
+      <group position={[0, -STALL_GROUND, 0]}>
+        <StallLookContext.Provider value={look}>
+          <ForecourtDecor decor={decor} />
+        </StallLookContext.Provider>
+      </group>
+    </group>
+  )
+}
+
 export function ParkScene({
   look,
   timeState,
@@ -438,7 +456,7 @@ export function ParkScene({
   controlsRef: RefObject<ParkSceneControls | null>
   onContextChange: (ctx: ParkContextInfo) => void
   CartComponent?: ComponentType<MatchaCartSlotProps>
-  equippedUpgrades?: { exterior?: string | null }
+  equippedUpgrades?: { decor?: readonly string[] }
   windowView?: boolean
 }) {
   const grassTex = useMemo(() => getGrassTexture(look), [look])
@@ -755,6 +773,9 @@ export function ParkScene({
           />
         </group>}
 
+        {/* The player's outdoor café decorations, on the café's own forecourt */}
+        <CafeForecourt decor={equippedUpgrades?.decor ?? EMPTY_DECOR} look={look} />
+
         {/* Arched Wooden Footbridge Analytically Aligned Flush to Both Riverbanks & Paths */}
         <ArchedBridge
           position={[bridge.center.x, bridgeBaseY, bridge.center.z]}
@@ -769,12 +790,6 @@ export function ParkScene({
         {/* Park Benches (central meadow & south-east meadow) */}
         <ParkBench position={atGround(1.4, -2.9)} rotationY={-0.25} />
         <ParkBench position={atGround(11.5, 3.8)} rotationY={-0.42} />
-        {equippedUpgrades?.exterior === 'exterior_oak' && (
-          <ParkBench position={atGround(4.4, -1.6)} rotationY={0.18} />
-        )}
-        {equippedUpgrades?.exterior === 'exterior_sakura' && (
-          <FlowerCluster position={atGround(8.9, -5.2)} />
-        )}
 
         {/* Glowing Park Lamp Posts along the spacious paths (cleanly on dry path edges) */}
         <ParkLampPost position={atGround(-4.6, -4.4)} lanternGlow={timeState.lanternGlow} />
@@ -782,9 +797,6 @@ export function ParkScene({
         <ParkLampPost position={atGround(0.25, 1.95)} lanternGlow={timeState.lanternGlow} />
         <ParkLampPost position={atGround(-7.6, 0.9)} lanternGlow={timeState.lanternGlow} />
         <ParkLampPost position={atGround(-6.8, 5.1)} lanternGlow={timeState.lanternGlow} />
-        {equippedUpgrades?.exterior === 'exterior_fairy' && (
-          <ParkLampPost position={atGround(3.2, -5.2)} lanternGlow={timeState.lanternGlow} />
-        )}
 
         {/* Multi-Puff Handcrafted Clay Trees — Matcha Cart area kept completely clear & unobstructed! */}
         <StylizedTree position={atGround(-3.6, -9.8)} scale={1.12} variant="main" phase={0.0} />
@@ -800,9 +812,6 @@ export function ParkScene({
         <MossBush position={atGround(9.4, 3.2)} scale={1.12} />
         <MossBush position={atGround(-11.0, 7.6)} scale={1.22} />
         <MossBush position={atGround(6.4, 8.2)} scale={0.96} />
-        {equippedUpgrades?.exterior === 'exterior_ferns' && (
-          <MossBush position={atGround(13.2, -3.2)} scale={0.9} />
-        )}
 
         <OrganicBoulder position={atGround(-0.9, -0.4)} scale={0.95} rotationY={0.4} />
         <OrganicBoulder position={atGround(8.2, 2.6)} scale={0.82} rotationY={1.7} />

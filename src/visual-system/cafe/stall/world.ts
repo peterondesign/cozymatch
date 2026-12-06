@@ -22,7 +22,7 @@ export const PARK_SCALE = CUSTOMER_SCALE / 0.92
 /** Turns the park so the café's front faces the stall camera. */
 export const PARK_YAW = Math.PI - CAFE_IN_PARK.yaw
 
-const CAFE_GROUND_Y = sampleParkTerrainY(CAFE_IN_PARK.x, CAFE_IN_PARK.z)
+export const CAFE_GROUND_Y = sampleParkTerrainY(CAFE_IN_PARK.x, CAFE_IN_PARK.z)
 
 /** A park ground point in stall coordinates. */
 export function parkToStall(x: number, z: number, out = new THREE.Vector3()) {

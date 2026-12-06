@@ -6,7 +6,7 @@ import {
   getStockInfo,
   hashRecoveryCode,
 } from './gameData'
-import { getEarnedInWindow, getLevelCompletion, useGameStore } from './gameStore'
+import { getEarnedInWindow, getLevelCompletion, normalizeEquipped, useGameStore } from './gameStore'
 
 describe('gameData helpers', () => {
   it('classifies inventory stock thresholds and caps progress bar at 20 units', () => {
@@ -93,5 +93,35 @@ describe('useGameStore', () => {
     expect(restored.audio).toEqual({ music: 40, sfx: 90, ambient: 25 })
     expect(restored.equippedUpgrades.greenery).toBe('greenery_fern')
     expect(useGrocerStore.getState().pantry.matcha).toBe(12)
+  })
+})
+
+describe('café decorations', () => {
+  beforeEach(() => {
+    useGameStore.getState().resetAllGameData()
+  })
+
+  it('stacks decorations instead of replacing one per category', () => {
+    useGrocerStore.setState({ coins: 5000 })
+    const store = useGameStore.getState()
+    store.buyUpgrade('interior_toy')
+    store.buyUpgrade('interior_lanterns')
+    store.buyUpgrade('exterior_oak')
+    expect(useGameStore.getState().equippedUpgrades.decor).toEqual(['interior_toy', 'interior_lanterns', 'exterior_oak'])
+
+    useGameStore.getState().equipUpgrade('interior_toy')
+    expect(useGameStore.getState().equippedUpgrades.decor).toEqual(['interior_lanterns', 'exterior_oak'])
+    useGameStore.getState().equipUpgrade('interior_toy')
+    expect(useGameStore.getState().equippedUpgrades.decor).toContain('interior_toy')
+  })
+
+  it('carries one-per-category decorations from older saves into the list', () => {
+    const migrated = normalizeEquipped(
+      { size: 'size_small', interior: 'interior_flower', exterior: 'exterior_fairy', seating: null, lighting: null, greenery: null } as never,
+      ['size_small', 'interior_flower', 'exterior_fairy'],
+    )
+    expect(migrated.decor).toEqual(['exterior_fairy', 'interior_flower'])
+    // Anything not owned is dropped
+    expect(normalizeEquipped({ decor: ['exterior_oak'] }, ['size_small']).decor).toEqual([])
   })
 })

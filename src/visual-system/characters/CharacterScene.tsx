@@ -148,14 +148,16 @@ export function CharacterScene({
           </mesh>
           <group>
             {CHARACTER_PROFILES.map((profile, index) => {
-              const totalChars = CHARACTER_PROFILES.length
-              const spread = 1.45
-              const xPos = (index - (totalChars - 1) / 2) * spread
+              // Two staggered rows so the whole cast fits: back row offset by half a step
+              const perRow = Math.ceil(CHARACTER_PROFILES.length / 2)
+              const row = index < perRow ? 0 : 1
+              const col = row === 0 ? index : index - perRow
+              const xPos = (col - (perRow - 1) / 2) * 1.05 + (row ? 0.52 : 0)
               return (
                 <Character
                   key={profile.id}
                   profile={profile}
-                  position={[xPos, 0, 0]}
+                  position={[xPos, 0, row ? -1.1 : 0.4]}
                   animationState={animationState}
                   direction={direction}
                 />
