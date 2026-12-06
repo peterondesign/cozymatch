@@ -5,11 +5,12 @@ import './garden.css'
 import type { ParkLook } from '../park/park-look'
 import { GARDEN_INGREDIENTS } from './garden-ingredients'
 import { GardenScene } from './GardenScene'
-import { GARDEN_PLANTS, GARDEN_STAGES, stageIndex, type GardenPlantId } from '../../garden/gardenCatalog'
+import { GARDEN_PLANTS, type GardenPlantDef, type GardenPlantId } from '../../garden/gardenCatalog'
 import { useGardenStore } from '../../garden/gardenStore'
 import { useGrocerStore } from '../../store'
-import { formatGrowth, getPlantStatus } from '../../garden/gardenLogic'
+import { getPlantStatus } from '../../garden/gardenLogic'
 import { playSfx } from '../../sfx'
+import { GardenCropCard } from './GardenCropCard'
 import { GameHudBar } from '../../game/GameHudBar'
 import { useGameStore } from '../../game/gameStore'
 
@@ -18,45 +19,56 @@ const LOOKS: { id: ParkLook; label: string }[] = [
   { id: 'clay', label: 'Clay' },
 ]
 
-/** Design-system Garden showcase: handcrafted planter box, soil, small shovel & 13-ingredient 3-stage swiper. */
+/** The 3D ingredient that shows each growable crop */
+const CROP_INGREDIENT: Record<GardenPlantId, string> = {
+  matcha: 'matcha-powder',
+  strawberry: 'strawberries',
+  blueberry: 'blueberries',
+  peach: 'peach-slices',
+  tea: 'tea',
+  honey: 'honey',
+}
+
+/** Growth shown through the three sculpted stages: young, growing, ready */
+function visualStage(growth: number, harvested: boolean): 0 | 1 | 2 {
+  if (harvested || growth < 40) return 0
+  return growth >= 100 ? 2 : 1
+}
+
+const AD_SECONDS = 1.6
+
+/**
+ * The garden. Playable: every crop with its growth, care countdown, rewarded ad, harvest and
+ * activity, beside a planter showing the selected crop at its real stage. In the visual system it
+ * also keeps the 13-ingredient, 3-stage reference swiper.
+ */
 export function GardenPage({ playable = false }: { playable?: boolean }) {
   const [look, setLook] = useState<ParkLook>('colour')
   const [index, setIndex] = useState(0)
+  const [selected, setSelected] = useState<GardenPlantId>('matcha')
   const [notice, setNotice] = useState<string | null>(null)
+  const [adPlaying, setAdPlaying] = useState<GardenPlantId | null>(null)
   const [now, setNow] = useState(() => useGardenStore.getState().now())
   const menuOpen = useGameStore(state => state.menuOpen)
   const activeLook = playable ? 'colour' : look
   const plants = useGardenStore(state => state.plants)
   const syncGarden = useGardenStore(state => state.sync)
-  const maintain = useGardenStore(state => state.maintain)
-  const harvest = useGardenStore(state => state.harvest)
-  const growAgain = useGardenStore(state => state.growAgain)
   const addToPantry = useGrocerStore(state => state.addToPantry)
 
   const current = GARDEN_INGREDIENTS[index]
-  const matchingPlant = GARDEN_PLANTS.find(plant =>
-    (plant.id === 'matcha' && current.id === 'matcha-powder') ||
-    (plant.id === 'strawberry' && current.id === 'strawberries') ||
-    (plant.id === 'blueberry' && current.id === 'blueberries') ||
-    (plant.id === 'peach' && current.id === 'peach-slices') ||
-    (plant.id === 'tea' && current.id === 'tea') ||
-    (plant.id === 'honey' && current.id === 'honey')
-  )
-  const plantProgress = matchingPlant ? plants[matchingPlant.id as GardenPlantId] : null
-  const status = plantProgress ? getPlantStatus(plantProgress, now) : null
-  const growth = plantProgress?.growth ?? 0
+  const selectedPlant = plants[selected]
 
-  useEffect(() => {
-    syncGarden()
-  }, [syncGarden])
-
+  // Passive growth, daily ad resets and missed windows catch up every second
   useEffect(() => {
     if (playable && menuOpen) return
-    const updateNow = () => setNow(useGardenStore.getState().now())
-    updateNow()
-    const id = window.setInterval(updateNow, 1000)
+    const tick = () => {
+      syncGarden()
+      setNow(useGardenStore.getState().now())
+    }
+    tick()
+    const id = window.setInterval(tick, 1000)
     return () => window.clearInterval(id)
-  }, [menuOpen, playable])
+  }, [menuOpen, playable, syncGarden])
 
   const prev = useCallback(() => {
     setIndex(i => (i - 1 + GARDEN_INGREDIENTS.length) % GARDEN_INGREDIENTS.length)
@@ -67,46 +79,74 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
   }, [])
 
   useEffect(() => {
+    if (playable) return
     const onKey = (e: KeyboardEvent) => {
-      if (playable && menuOpen) return
       if (e.key === 'ArrowLeft') prev()
       else if (e.key === 'ArrowRight') next()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [menuOpen, next, playable, prev])
+  }, [next, playable, prev])
 
-  const handlePrimaryAction = useCallback(() => {
-    if (!matchingPlant) {
-      setNotice('This ingredient is available in the visual stage reference, but it is not yet a growable game plant.')
-      return
-    }
-    const garden = useGardenStore.getState()
-    const currentStatus = getPlantStatus(garden.plants[matchingPlant.id], garden.now())
-    if (currentStatus === 'ready') {
-      const result = harvest(matchingPlant.id)
-      if (result.ok) {
-        addToPantry(matchingPlant.pantryId, matchingPlant.harvestYield)
-        playSfx('checkout')
-        setNotice(`Harvested ${matchingPlant.harvestYield} ${matchingPlant.rewardName}.`)
-      } else {
-        setNotice(result.reason ?? null)
-      }
-      return
-    }
-    if (currentStatus === 'harvested') {
-      const result = growAgain(matchingPlant.id)
-      setNotice(result.ok ? 'Growing again.' : result.reason ?? null)
-      return
-    }
-    const result = maintain(matchingPlant.id, matchingPlant.maintenance[0].id)
-    if (result.ok) {
+  const say = useCallback((text: string | null | undefined) => setNotice(text ?? null), [])
+
+  const care = useCallback((def: GardenPlantDef, actionId: string) => {
+    const result = useGardenStore.getState().maintain(def.id, actionId)
+    if (!result.ok) return say(result.reason)
+    playSfx('addToCart')
+    useGameStore.getState().recordEvent('maintain_garden', 1)
+    say(`${def.maintenance.find(a => a.id === actionId)?.done ?? 'Tended'}: ${def.name} are growing happily.`)
+  }, [say])
+
+  const watchAd = useCallback((def: GardenPlantDef) => {
+    if (adPlaying) return
+    setAdPlaying(def.id)
+    say('A short sponsored message…')
+    window.setTimeout(() => {
+      setAdPlaying(null)
+      const result = useGardenStore.getState().watchAd(def.id)
+      if (!result.ok) return say(result.reason)
       playSfx('addToCart')
-      setNotice(`${matchingPlant.maintenance[0].done}.`)
-    } else {
-      setNotice(result.reason ?? null)
-    }
-  }, [addToPantry, growAgain, harvest, maintain, matchingPlant])
+      say(`${def.name} got a growth boost.`)
+    }, AD_SECONDS * 1000)
+  }, [adPlaying, say])
+
+  const harvest = useCallback((def: GardenPlantDef) => {
+    const result = useGardenStore.getState().harvest(def.id)
+    if (!result.ok) return say(result.reason)
+    addToPantry(def.pantryId, def.harvestYield)
+    playSfx('checkout')
+    useGameStore.getState().recordEvent('harvest_garden', 1)
+    say(`Harvested ${def.harvestYield} ${def.rewardName}. They're in your pantry for the café.`)
+  }, [addToPantry, say])
+
+  const growAgain = useCallback((def: GardenPlantDef) => {
+    const result = useGardenStore.getState().growAgain(def.id)
+    say(result.ok ? `${def.name} planted again.` : result.reason)
+  }, [say])
+
+  const cropList = (
+    <aside className="vs-garden-crops" aria-label="Your crops">
+      <h2>Your garden</h2>
+      {GARDEN_PLANTS.map(def => (
+        <GardenCropCard
+          key={def.id}
+          def={def}
+          plant={plants[def.id]}
+          status={getPlantStatus(plants[def.id], now)}
+          now={now}
+          selected={selected === def.id}
+          adBusy={adPlaying !== null}
+          onSelect={() => setSelected(def.id)}
+          onCare={actionId => { setSelected(def.id); care(def, actionId) }}
+          onAd={() => { setSelected(def.id); watchAd(def) }}
+          onHarvest={() => { setSelected(def.id); harvest(def) }}
+          onGrowAgain={() => { setSelected(def.id); growAgain(def) }}
+        />
+      ))}
+      {notice && <p className="vs-garden-notice" role="status">{notice}</p>}
+    </aside>
+  )
 
   return (
     <div className={`vs-garden vs-garden--${activeLook}${playable ? ' vs-garden--playable' : ''}`}>
@@ -114,7 +154,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
         {!playable && <div>
           <h1 className="vs-garden-title">Garden</h1>
           <p className="vs-garden-sub">
-            Wooden planter box, sculpted soil, small shovel &amp; 3-stage ingredient growth swiper
+            Wooden planter box, sculpted soil, small shovel, 3-stage ingredient swiper and the crop cards
           </p>
         </div>}
 
@@ -135,29 +175,39 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
         </div>
       </header>
 
-      <div className="vs-garden-stage">
-        <div className="vs-garden-stage-labels" aria-hidden="true">
-          {current.stages.map((label, sIdx) => (
-            <span key={label} className="vs-garden-stage-pill">
-              Stage {sIdx + 1}: {label}
-            </span>
-          ))}
+      <div className="vs-garden-main">
+        <div className="vs-garden-stage">
+          {!playable && (
+            <div className="vs-garden-stage-labels" aria-hidden="true">
+              {current.stages.map((label, sIdx) => (
+                <span key={label} className="vs-garden-stage-pill">
+                  Stage {sIdx + 1}: {label}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <Canvas
+            frameloop={playable && menuOpen ? 'never' : 'always'}
+            shadows="soft"
+            dpr={playable ? [1, 1.25] : [1, 2]}
+            camera={{ fov: 32, near: 0.2, far: 60, position: playable ? [0, 3.9, 8.6] : [0, 3.1, 6.2] }}
+            gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
+            role="img"
+            aria-label={playable ? `Garden planter with ${GARDEN_PLANTS.find(p => p.id === selected)?.name}` : `Garden planter box showing 3 stages of ${current.name}`}
+          >
+            <GardenScene
+              look={activeLook}
+              ingredientId={playable ? CROP_INGREDIENT[selected] : current.id}
+              stage={playable ? visualStage(selectedPlant.growth, selectedPlant.harvested) : undefined}
+            />
+          </Canvas>
         </div>
 
-        <Canvas
-          frameloop={playable && menuOpen ? 'never' : 'always'}
-          shadows="soft"
-          dpr={playable ? [1, 1.25] : [1, 2]}
-          camera={{ fov: 32, near: 0.2, far: 60, position: [0, 3.1, 6.2] }}
-          gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
-          role="img"
-          aria-label={`Garden planter box showing 3 stages of ${current.name}`}
-        >
-          <GardenScene look={activeLook} ingredientId={current.id} />
-        </Canvas>
+        {cropList}
       </div>
 
-      <footer className="vs-garden-swiper">
+      {!playable && <footer className="vs-garden-swiper">
         <div className="vs-garden-swiper-nav">
           <button type="button" className="vs-garden-nav-btn" onClick={prev} aria-label="Previous ingredient">
             ◀ Prev
@@ -183,26 +233,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
             </button>
           ))}
         </div>
-        {matchingPlant && plantProgress && (
-          <div className="vs-garden-live-row">
-            <button type="button" className="vs-garden-live-btn" onClick={handlePrimaryAction}>
-              {status === 'ready'
-                ? 'Harvest'
-                : status === 'harvested'
-                  ? 'Grow Again'
-                  : matchingPlant.maintenance[0].verb}
-            </button>
-            <span className="vs-garden-live-progress">
-              {formatGrowth(growth)}% · {GARDEN_STAGES[stageIndex(growth)]}
-            </span>
-          </div>
-        )}
-        {notice && (
-          <div className="vs-garden-notice" role="status">
-            {notice}
-          </div>
-        )}
-      </footer>
+      </footer>}
     </div>
   )
 }

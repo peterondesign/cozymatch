@@ -28,7 +28,11 @@ To regenerate the GIFs, run the Vite dev server, then `python3 scripts/export-ma
 
 The active grocer uses procedural produce, shelving, fixtures, and a first-person cart. Optional ingredient GLBs remain in `public/assets/grocer` for the React Three Fiber prototype. The asset pipeline creates isolated FLUX references, converts them with Tripo, and can compress embedded textures and geometry with glTF Transform. The generator reads `FAL_AI_KEY` only from the ignored `.env`; credentials are never sent to the browser.
 
-The earlier React Three Fiber scene remains in `src/App.tsx` and `src/GrocerScene.tsx` as an inactive prototype. The live route uses `src/grocer3d/` and shares inventory, cart, coins, and pantry state with the park through `src/store.ts`.
+The live store lives in `src/visual-system/grocer/shop/` (mounted by `GrocerShop.tsx`) and shares inventory, cart, coins, and pantry state with the park through `src/store.ts`.
+
+### Park conversations
+
+Walk up to a park visitor and press **Wave** (or F). They wave back and come over, the camera moves in, and you have three decisions to make (tap a reply or press 1, 2, 3). Read the person: find common ground, then judge whether your café is welcome. The outcome sets a 60-second gold multiplier for the café (2×, 1.5×, 1× or 0.5×), shown beside your gold everywhere. See `docs/gameplay-specification.md` for the rules and `/visual-system/conversation` for the components.
 
 ### Park visits and seating
 

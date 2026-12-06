@@ -13,7 +13,7 @@
 - Gameplay Zustand stores and Supabase save integration.
 - Production route promotion for `/park`, `/garden`, `/cafe`, and `/grocer`; playable routes now compose visual-system scene components and the shared game shell.
 - Garden live maintenance/harvest bridge for growable visual ingredients.
-- Unified 20-level progression catalog adapter under `src/game/core/`.
+- One level catalog (`LEVELS` in `gameData.ts`) and one progression store (`useGameStore`); the legacy `levels/` store and catalog adapter are gone.
 - Shared onboarding/menu/HUD/Inventory UI shell using the loader background and UI Kit progress/tokens.
 - `/garden`, `/park`, `/cafe`, and `/grocer` now expose the global GameHudBar through shared visual route components where applicable.
 - Added `docs/architecture.md` with the visual-system/game boundary and route ownership rules.
@@ -21,7 +21,6 @@
 
 ## Follow-up
 
-- The remaining `gameData.ts` and `levelCatalog.ts` duplicate catalogs are intentionally retained for backward compatibility until both stores use the unified adapter.
 - Authored/generated Grocer models should replace compact local fallback geometry before production asset certification.
 - Legacy files remain on disk for a reversible migration and are no longer selected by the primary playable Park, Garden, or Café routes.
 
@@ -59,3 +58,36 @@ Frames per second, measured in headless Chromium on the Apple M1 GPU. Each pair 
 | 5 | 17 | 17 | 43 | 42 |
 
 Taken together, this pass shows no regression against the previous commit under the same load.
+
+## Park conversations and gameplay pass
+
+Screenshots from an automated playthrough on a fresh save are in [conversation-pass/](./conversation-pass/).
+
+- **Conversations:** wave to a visitor, they wave back and walk over, the camera eases into an over-the-shoulder shot, and three decisions follow. Hidden personalities, moods and interests are rolled per encounter, so answers cannot be memorised. Outcomes award a 60-second gold multiplier (2×, 1.5×, 1× or 0.5×). Components are previewed at `/visual-system/conversation`.
+- **Economy:** the multiplier lives in shared game state and applies to every café payout, tip included. It shows beside the gold balance in the park, café, prep and QTEs, garden, grocer and menu. Excellent conversations make every satisfied guest tip. Won-over visitors arrive as the next café guest.
+- **Park:** a slower 3.2 m/s stroll with matching stride cadence; at most two visitors on purposeful routes in place of the looping strollers; new talk, listen, nod, happy, confused, disappointed and goodbye gestures with matching expressions.
+- **Progression:** ten levels, one system each; the levels screen is now a journey. Café orders record the serve last so a level-completing order never spills into the next level.
+- **Garden:** every crop listed with growth, stage, care countdown, rewarded ad, harvest and activity; passive growth of 0.5% every 10 minutes; care and harvest count towards levels.
+- **Grocer:** the original first-person store is restored on `/grocer` and lives in the visual system.
+- **Leaderboard:** real players only, with loading, empty and error states. Café earnings are written to the cloud ledger.
+
+Verified on a fresh, isolated save (cloud writes blocked):
+
+| Step | Result |
+|---|---|
+| Levels 1–3 | Completed through the café, garden and grocer |
+| Pushy conversation | 0.5×; next order 32 → 16 gold |
+| Excellent / positive conversation | 2× (32 → 64, 53 → 106) and 1.5× (32 → 48, 53 → 80) |
+| Level 4 | Completed by two conversations, one good, and three serves |
+| Walk away mid-conversation | Camera restored, controls back, no reward or penalty |
+| During dialogue | Movement keys ignored; a second conversation is refused |
+
+Frames per second, headless Chromium on the Apple M1 GPU, alternating with the previous commit in a `git worktree` under the same load:
+
+| Scene | Previous commit | This pass |
+|---|---|---|
+| Park | 36 / 31.3 / 33.5 (avg 33.6) | 33.9 / 32.7 / 38 (avg 34.9) |
+| Café | 57.7 / 59.4 / 58.8 (avg 58.6) | 60.1 / 60.1 / 54.6 (avg 58.3) |
+| Park, in a conversation | n/a | 28.2 |
+
+The conversation close-up costs a few frames; its background blur switches off by itself when the frame rate declines.

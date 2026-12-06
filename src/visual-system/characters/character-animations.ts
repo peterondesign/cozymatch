@@ -13,6 +13,36 @@ export type AnimationState =
   | 'walk-nw'
   | 'wave'
   | 'sit'
+  // Conversation
+  | 'listen'
+  | 'talk'
+  | 'nod'
+  | 'happy'
+  | 'confused'
+  | 'disappointed'
+  | 'goodbye'
+
+/** The face that goes with a state; conversations read mostly through these. */
+export type Expression = 'smile' | 'neutral' | 'frown' | 'puzzled' | 'beam'
+
+export function expressionFor(state: AnimationState): Expression {
+  switch (state) {
+    case 'happy':
+      return 'beam'
+    case 'wave':
+    case 'goodbye':
+    case 'nod':
+    case 'talk':
+    case 'listen':
+      return 'smile'
+    case 'confused':
+      return 'puzzled'
+    case 'disappointed':
+      return 'frown'
+    default:
+      return 'smile'
+  }
+}
 
 export const DIRECTION_YAW: Record<Direction8, number> = {
   s: 0,
@@ -96,6 +126,8 @@ export function evaluateCharacterPose(
   time: number,
   direction: Direction8 = 's',
   staticPose = false,
+  /** Walk cadence multiplier, so faster movers take quicker, longer steps instead of sliding */
+  pace = 1,
 ): CharacterPose {
   const pose = getRestPose()
   const activeDir = getDirectionFromState(state, direction)
@@ -117,13 +149,14 @@ export function evaluateCharacterPose(
   }
 
   if (state === 'walk' || state.startsWith('walk-')) {
-    const freq = 5.4
+    const freq = 5.4 * Math.sqrt(pace)
+    const reach = Math.min(1.35, Math.sqrt(pace))
     const phase = time * freq
     const s = Math.sin(phase)
     const c = Math.cos(phase)
 
     // Bouncy cozy stride bob (double frequency)
-    pose.rootY = Math.abs(s) * 0.038
+    pose.rootY = Math.abs(s) * 0.038 * reach
     pose.torsoPitch = 0.06 + Math.abs(c) * 0.02
     pose.torsoYaw = -s * 0.11
     pose.torsoRoll = s * 0.03
@@ -131,7 +164,7 @@ export function evaluateCharacterPose(
     pose.headYaw = s * 0.06
 
     // Legs swing opposite each other with knee bend on lift
-    const strideAmp = 0.52
+    const strideAmp = 0.52 * reach
     pose.leftHipX = s * strideAmp
     pose.rightHipX = -s * strideAmp
 
@@ -143,7 +176,7 @@ export function evaluateCharacterPose(
     pose.rightAnkleX = -pose.rightKneeX * 0.35
 
     // Arms swing opposite to legs
-    const armAmp = 0.44
+    const armAmp = 0.44 * reach
     pose.leftShoulderX = -s * armAmp
     pose.rightShoulderX = s * armAmp
     pose.leftShoulderZ = 0.14
@@ -194,6 +227,106 @@ export function evaluateCharacterPose(
     pose.rightShoulderX = -0.45
     pose.rightShoulderZ = -0.14
     pose.rightElbowX = -0.58
+    return pose
+  }
+
+  // ── Conversation ──
+  const breath = Math.sin(time * 2.0)
+  pose.rootY = breath * 0.006
+  pose.torsoPitch = breath * 0.012
+  pose.leftShoulderZ = 0.16
+  pose.rightShoulderZ = -0.16
+
+  if (state === 'listen') {
+    // Attentive: a slight lean in and a gently tilted head
+    pose.torsoPitch += 0.04
+    pose.headRoll = 0.09 + Math.sin(time * 0.8) * 0.03
+    pose.headPitch = 0.03
+    pose.leftShoulderX = -0.12
+    pose.rightShoulderX = -0.12
+    pose.leftElbowX = -0.5
+    pose.rightElbowX = -0.5
+    return pose
+  }
+
+  if (state === 'talk') {
+    // Open-palm gestures that rise and fall with the phrasing
+    const a = Math.sin(time * 3.1)
+    const b = Math.sin(time * 2.3 + 1.4)
+    pose.headYaw = Math.sin(time * 1.3) * 0.08
+    pose.headPitch = -0.02 + Math.sin(time * 4.2) * 0.03
+    pose.torsoYaw = a * 0.05
+    pose.leftShoulderX = -0.35 - Math.max(0, a) * 0.35
+    pose.leftShoulderZ = 0.3
+    pose.leftElbowX = -0.9 - Math.max(0, a) * 0.3
+    pose.rightShoulderX = -0.3 - Math.max(0, b) * 0.3
+    pose.rightShoulderZ = -0.32
+    pose.rightElbowX = -0.85 - Math.max(0, b) * 0.35
+    return pose
+  }
+
+  if (state === 'nod') {
+    pose.headPitch = 0.12 + Math.max(0, Math.sin(time * 6.5)) * 0.16
+    pose.torsoPitch += 0.03
+    pose.leftShoulderX = -0.1
+    pose.rightShoulderX = -0.1
+    pose.leftElbowX = -0.45
+    pose.rightElbowX = -0.45
+    return pose
+  }
+
+  if (state === 'happy') {
+    // A delighted little bounce with hands clasped in front
+    const hop = Math.max(0, Math.sin(time * 7))
+    pose.rootY = hop * 0.035
+    pose.headRoll = Math.sin(time * 3.5) * 0.08
+    pose.headPitch = -0.08
+    pose.leftShoulderX = -0.75
+    pose.leftShoulderZ = -0.05
+    pose.leftElbowX = -1.25
+    pose.rightShoulderX = -0.75
+    pose.rightShoulderZ = 0.05
+    pose.rightElbowX = -1.25
+    return pose
+  }
+
+  if (state === 'confused') {
+    // Head tilt and a small shrug
+    const shrug = (Math.sin(time * 2.4) + 1) / 2
+    pose.headRoll = -0.2
+    pose.headYaw = 0.1
+    pose.rootY = shrug * 0.01
+    pose.leftShoulderZ = 0.42 + shrug * 0.12
+    pose.rightShoulderZ = -0.42 - shrug * 0.12
+    pose.leftElbowX = -0.9
+    pose.rightElbowX = -0.9
+    pose.leftElbowZ = -0.3
+    pose.rightElbowZ = 0.3
+    return pose
+  }
+
+  if (state === 'disappointed') {
+    // Shoulders drop, head bows, arms hang heavy
+    pose.rootY = -0.012
+    pose.torsoPitch = 0.14
+    pose.headPitch = 0.28
+    pose.headYaw = Math.sin(time * 0.9) * 0.05
+    pose.leftShoulderZ = 0.06
+    pose.rightShoulderZ = -0.06
+    pose.leftElbowX = 0
+    pose.rightElbowX = 0
+    return pose
+  }
+
+  if (state === 'goodbye') {
+    // A small, friendly wave at shoulder height
+    const wave = Math.sin(time * 8)
+    pose.headRoll = 0.06
+    pose.rightShoulderX = -0.4
+    pose.rightShoulderZ = -1.45 + wave * 0.1
+    pose.rightElbowX = -1.1
+    pose.rightElbowZ = wave * 0.35
+    pose.leftShoulderZ = 0.18
     return pose
   }
 

@@ -457,6 +457,12 @@
   background: rgba(255, 251, 240, 0.65);
 }
 
+.cozy-menu-header-end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .cozy-player-badge {
   display: flex;
   align-items: center;
@@ -2703,4 +2709,188 @@
 @keyframes cozy-upg-badge {
   from { transform: scale(0) rotate(-40deg); }
   to { transform: scale(1) rotate(0); }
+}
+
+/* ---------- Level journey: one world, milestones behind you ---------- */
+.cozy-journey {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  width: min(620px, 100%);
+  display: grid;
+  gap: 10px;
+  position: relative;
+}
+
+.cozy-journey::before {
+  content: "";
+  position: absolute;
+  left: 21px;
+  top: 20px;
+  bottom: 20px;
+  width: 3px;
+  border-radius: 2px;
+  background: #e5d2b1;
+}
+
+.cozy-journey-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.cozy-journey-num {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-weight: 900;
+  font-size: 16px;
+  background: #f1e4cc;
+  color: #a08260;
+  border: 3px solid #fffaf0;
+}
+
+.cozy-journey-step.is-completed .cozy-journey-num {
+  background: #7fa83a;
+  color: #fff;
+}
+
+.cozy-journey-step.is-current .cozy-journey-num {
+  background: linear-gradient(180deg, #ffdf7d, #f2b73e);
+  color: #573717;
+  box-shadow: 0 0 0 4px rgba(242, 183, 62, 0.3);
+}
+
+.cozy-journey-body {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(255, 253, 248, 0.7);
+}
+
+.cozy-journey-step.is-current .cozy-journey-body {
+  background: linear-gradient(180deg, #fffdf8 0%, #f8ebd3 100%);
+  border: 2.5px solid #e8c37a;
+  box-shadow: 0 4px 0 #d9ae62;
+  gap: 6px;
+}
+
+.cozy-journey-step.is-locked .cozy-journey-body {
+  opacity: 0.6;
+}
+
+.cozy-journey-body strong {
+  color: #4b2f19;
+  font-size: 15px;
+}
+
+.cozy-journey-body small {
+  color: #7e5f41;
+  font-size: 12.5px;
+}
+
+.cozy-journey-tag {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5f8a2a;
+}
+
+.cozy-journey-objectives {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.cozy-journey-objectives li {
+  display: grid;
+  grid-template-columns: 1fr 110px 38px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #5b3c1f;
+}
+
+.cozy-journey-objectives li.is-done span {
+  text-decoration: line-through;
+  color: #8a9a6a;
+}
+
+.cozy-journey-objectives i {
+  height: 7px;
+  border-radius: 4px;
+  background: #ecdfc8;
+  overflow: hidden;
+}
+
+.cozy-journey-objectives b {
+  display: block;
+  height: 100%;
+  background: #7fb24a;
+}
+
+.cozy-journey-objectives em {
+  font-style: normal;
+  font-weight: 800;
+  text-align: right;
+}
+
+.cozy-journey-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #6b4827;
+}
+
+.cozy-journey-foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- Leaderboard states ---------- */
+.cozy-leader-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  padding: 22px 18px;
+  border: 2px dashed #e1ca9f;
+  border-radius: 18px;
+  background: rgba(255, 253, 247, 0.7);
+  color: #6b4a2e;
+  font-weight: 700;
+  text-align: center;
+}
+
+.cozy-leader-state p {
+  margin: 0;
+}
+
+.cozy-leader-state.is-error {
+  border-color: #e0b3a5;
+  color: #7a3a2b;
+}
+
+.cozy-leader-row.is-loading span {
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #f1e3c8 0%, #fbf3e2 50%, #f1e3c8 100%);
+  background-size: 200% 100%;
+  animation: cozy-leader-shimmer 1.2s linear infinite;
+}
+
+@keyframes cozy-leader-shimmer {
+  to { background-position: -200% 0; }
 }

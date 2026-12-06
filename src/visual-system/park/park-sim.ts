@@ -46,6 +46,20 @@ const SOLID_OBSTACLES: { x: number; z: number; rx: number; rz: number }[] = [
   { x: -11.8, z: 2.8, rx: 1.6, rz: 1.4 },  // Garden bed
   { x: -0.9, z: -0.4, rx: 0.9, rz: 0.8 },  // Meadow boulder
   { x: 8.2, z: 2.6, rx: 0.8, rz: 0.7 },    // East boulder
+  // Lamp posts
+  { x: -4.6, z: -4.4, rx: 0.32, rz: 0.32 },
+  { x: 5.4, z: -3.8, rx: 0.32, rz: 0.32 },
+  { x: 0.25, z: 1.95, rx: 0.32, rz: 0.32 },
+  { x: -7.6, z: 0.9, rx: 0.32, rz: 0.32 },
+  { x: -6.8, z: 5.1, rx: 0.32, rz: 0.32 },
+  // Tree trunks
+  { x: -3.6, z: -9.8, rx: 0.55, rz: 0.55 },
+  { x: 4.2, z: -9.2, rx: 0.55, rz: 0.55 },
+  { x: -16.2, z: -0.8, rx: 0.55, rz: 0.55 },
+  { x: 15.6, z: 5.2, rx: 0.55, rz: 0.55 },
+  { x: 11.4, z: 9.6, rx: 0.55, rz: 0.55 },
+  { x: -16.2, z: -10.4, rx: 0.6, rz: 0.6 },
+  { x: 1.2, z: -13.6, rx: 0.5, rz: 0.5 },
 ]
 
 export interface ParkPlayerSim {
@@ -94,6 +108,12 @@ export function isPointOnBridge(x: number, z: number): { onBridge: boolean; y: n
   return { onBridge: false, y: sampleParkTerrainY(x, z) + 0.04 }
 }
 
+/** Outside the park or inside a building, tree or other solid object (the river is not counted) */
+export function isParkPointBlocked(x: number, z: number): boolean {
+  if (x < -20 || x > 20 || z < -14 || z > 11.5) return true
+  return SOLID_OBSTACLES.some(obs => ((x - obs.x) / obs.rx) ** 2 + ((z - obs.z) / obs.rz) ** 2 < 1)
+}
+
 export function isParkPointWalkable(x: number, z: number): boolean {
   if (x < -20 || x > 20 || z < -14 || z > 11.5) return false
   if (isPointOnBridge(x, z).onBridge) return true
@@ -105,16 +125,27 @@ export function isParkPointWalkable(x: number, z: number): boolean {
   }
 
   // Check distance to organic river curve so player crosses ONLY via the wooden bridge
+  for (const sample of riverSamples()) {
+    if (Math.hypot(x - sample.x, z - sample.z) < sample.reach) return false
+  }
+  return true
+}
+
+let riverCache: { x: number; z: number; reach: number }[] | null = null
+
+/** The river never moves, so its outline is sampled once rather than on every walkability check */
+function riverSamples() {
+  if (riverCache) return riverCache
   const curve = getParkRiverCurve()
   const pt = curve.getPoint(0)
   const samples = 48
+  riverCache = []
   for (let i = 0; i <= samples; i++) {
     const t = i / samples
     curve.getPointAt(t, pt)
-    const hw = parkRiverHalfWidth(t) + 0.35
-    if (Math.hypot(x - pt.x, z - pt.z) < hw) return false
+    riverCache.push({ x: pt.x, z: pt.z, reach: parkRiverHalfWidth(t) + 0.35 })
   }
-  return true
+  return riverCache
 }
 
 export function computeParkContext(sim: ParkPlayerSim): ParkContextInfo {
@@ -140,6 +171,9 @@ function lerpAngle(a: number, b: number, t: number): number {
   if (diff < -Math.PI) diff += Math.PI * 2
   return a + diff * t
 }
+
+/** A relaxed stroll: unhurried enough to take in the park, quick enough to get places */
+export const PLAYER_WALK_SPEED = 3.2
 
 export function stepPlayerSim(sim: ParkPlayerSim, movement: Movement, dt: number): void {
   const clampedDt = Math.min(dt, 0.05)
@@ -173,7 +207,8 @@ export function stepPlayerSim(sim: ParkPlayerSim, movement: Movement, dt: number
   if (len > 0.001) {
     const nx = dx / len
     const nz = dz / len
-    const speed = 5.4
+    // Ease into the stride rather than starting at full pace
+    const speed = sim.walkSpeed + (PLAYER_WALK_SPEED - sim.walkSpeed) * (1 - Math.exp(-clampedDt * 8))
     const nextX = sim.x + nx * speed * clampedDt
     const nextZ = sim.z + nz * speed * clampedDt
 
@@ -190,7 +225,7 @@ export function stepPlayerSim(sim: ParkPlayerSim, movement: Movement, dt: number
     }
 
     const targetYaw = Math.atan2(nx, nz)
-    sim.yaw = lerpAngle(sim.yaw, targetYaw, 1 - Math.exp(-clampedDt * 14))
+    sim.yaw = lerpAngle(sim.yaw, targetYaw, 1 - Math.exp(-clampedDt * 10))
     sim.y = isPointOnBridge(sim.x, sim.z).y
     sim.walkSpeed = speed
     sim.animationState = sim.waveTimer > 0 ? 'wave' : 'walk'

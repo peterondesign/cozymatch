@@ -19,18 +19,48 @@ The café counter is the central earnings activity. Park, Garden, and Grocer sup
 
 The park is a 3D exploration scene with player movement and nearby NPCs.
 
-- The player moves with WASD-style input or the scene D-pad.
+- The player moves with WASD-style input or the scene D-pad at a relaxed 3.2 m/s, easing into the stride; the walk cadence follows the speed.
 - Movement supports the four cardinals and diagonals.
 - Ground collision prevents walking through obstacles and sealed river zones.
 - The bridge provides a walkable crossing elevated by `groundElevation`.
 - The player can click walk to a destination or bench.
 - A bench click seats the player and removes bench occupancy from other characters.
 - Manual movement stands the player up from a bench.
-- Waving targets the nearest visible NPC within range.
-- NPCs follow generated routes, may sit, enter/leave buildings, and fade in/out.
+- At most two visitors are in the park at once, each on a purposeful walk: to the café, out of the grocer and over the bridge, a turn of the loop then into the grocer, or a rest on a bench. They arrive and leave at the park's edges and doorways, keep to the paths, step around the player and give a conversation a wide berth.
+- Waving to someone within 5.2 m with a clear line between you starts a conversation (see Park conversations); otherwise it is just a friendly wave.
 - Gold portal markers indicate Grocer, Matcha Café, and Garden entrances.
 - Interactable context should switch between portal, sit, and stand actions.
 - The in-game clock continues to drive day/night state.
+
+### Park conversations
+
+1. A "Wave to <name>" button appears beside the action buttons when someone is close enough.
+2. The visitor turns, waves back, then walks to a comfortable 1.35 m and both face each other.
+3. The camera saves its position, target, zoom and orientation and eases into a three-quarter over-the-shoulder shot on whichever side is clear of scenery. The background softens where the frame rate allows.
+4. Three decisions follow, each with three replies (tap, or press 1, 2, 3): find common ground, discover whether the café would be welcome, then act on it.
+5. The visitor reacts, the outcome stamps in, and the multiplier starts.
+6. The camera returns exactly to where it was; the visitor heads for the café if they were won over, otherwise for an exit. Movement comes back.
+
+Rules (`src/game/conversation/`):
+
+- Every encounter rolls a hidden persona from that character's tendencies: personality (friendly, reserved, busy, curious, sceptical, enthusiastic, indifferent, hostile), mood (bright, calm, rushed, weary, guarded), two interests (gardening, fashion, food, fitness, relaxation, tea, work, local businesses, healthy living) and whether a café is welcome today. None of it is shown; players read it from what is said.
+- Options are written to all sound reasonable. Hidden rapport and pressure decide what lands: being too forward with someone guarded backfires, being too passive with someone keen wastes the chance.
+- Stepping back from someone who wants to leave ends the conversation well. Pressing someone openly unreceptive ends it at once as a poor outcome.
+- "Walk away" cancels at any point with no reward and no penalty.
+- Only one conversation can run at a time, and someone already spoken to cannot be waved over again.
+
+| Outcome | Multiplier |
+|---|---|
+| Excellent conversation and natural promotion | 2× |
+| Positive social interaction | 1.5× |
+| Neutral, or respectful disengagement | 1× (any running boost is kept) |
+| Poor, insensitive or pushy | 0.5× |
+
+- The multiplier lasts 60 seconds of real time from the moment it is awarded and is stored in `useGameStore.goldBoost`, so the countdown continues unchanged across every scene and the menus. A new non-neutral outcome replaces it.
+- It multiplies the whole café payout (drink, tip, streak and pantry bonus); the result card shows the difference as "Park chat 2× +53" or "−16".
+- After an excellent conversation every satisfied guest tips; otherwise a satisfied (non-excellent) guest tips 70% of the time.
+- Visitors won over walk off towards the café and become the next guest at the counter ("met you in the park").
+- Every finished conversation records `converse`; positive outcomes and respectful disengagement also record `good_conversation`.
 
 ### Grocer
 
@@ -47,7 +77,9 @@ The park is a 3D exploration scene with player movement and nearby NPCs.
 ### Garden
 
 - Six plant definitions exist: strawberry, matcha, honey, blueberry, peach, and tea.
+- The garden lists every crop with its growth, stage, what it needs and when, a rewarded ad, harvest, and a folded activity history; the planter shows the selected crop at its real stage.
 - Every plant has growth from 0 to 100 in 0.5% increments.
+- Plants also grow on their own: +0.5% every 10 minutes. Left alone a crop ripens in about 33 hours, so the garden moves between sessions, while caring for it every window and using the daily ads brings a harvest within a day.
 - Initial growth is zero and the first maintenance window opens immediately.
 - Maintenance adds 5 growth.
 - After maintenance, the next window opens after two in-game real-time hours.
@@ -58,6 +90,7 @@ The park is a 3D exploration scene with player movement and nearby NPCs.
 - Ads add 25 growth and are limited to three watches per plant per day.
 - Daily ad reset follows local calendar date.
 - Activity history is retained for 12 recent entries.
+- Caring for a plant records `maintain_garden`; harvesting records `harvest_garden` and adds the yield to the pantry.
 - Garden timers and action availability use `Date.now()` plus an optional clock offset.
 
 ### Café
@@ -71,7 +104,8 @@ The park is a 3D exploration scene with player movement and nearby NPCs.
 - Ruined steps are tracked and can cause a low-quality or failed order.
 - Patience decreases in timed play.
 - Successful outcomes award base pay, quality/tip/stock/streak bonuses where available.
-- Successful and excellent outcomes add coins and progression/leaderboard events.
+- Successful and excellent outcomes add coins and progression/leaderboard events. The serve is recorded last, so an order that completes a level never also counts towards the next one.
+- The active park conversation multiplier applies to the payout (see Park conversations).
 - Loss outcomes add no serve reward and reset streak.
 - Pantry checks consume the relevant ingredient for completed steps.
 - Stock warnings can reduce or adjust reward logic.
@@ -80,7 +114,8 @@ The park is a 3D exploration scene with player movement and nearby NPCs.
 
 - The player can open a pause/game menu.
 - The menu supports main navigation, levels, inventory, upgrades, leaderboard, settings, and account/recovery.
-- Nine progression levels exist.
+- Ten levels, each teaching one system; the Levels screen is a journey of milestones with the current lesson, its objectives, the reward and a shortcut to the right scene.
+- The leaderboard ranks real players only, by gold earned in the last 24 hours or 7 days from the cloud ledger. It shows loading, empty and error states and never invents rivals.
 - Café upgrades are grouped into size, interior and exterior. Decorations stack: any number can be shown at once (`equippedUpgrades.decor`).
 - Every decoration has a 3D component in `visual-system/cafe/decor/`. Stall-mounted items appear behind the counter; forecourt items stand in the park, so they show from the park and through the café window. Shop thumbnails are renders of those components (`scripts/render-decor-thumbnails.mjs`).
 - Audio settings control music, SFX, and ambient levels.
@@ -92,26 +127,26 @@ The park is a 3D exploration scene with player movement and nearby NPCs.
 - `useGameStore` owns onboarding, profile, level, objective progress, in-game time, audio, upgrades, equipped upgrades, earnings, menu state, sync state, and cloud snapshot creation.
 - `useGrocerStore` owns coins, cart, pantry, and shelf stock.
 - `useGardenStore` owns garden clock offset and plant maintenance/growth state.
-- `useProgressionStore` owns a second local progression model used by some legacy/scene code.
+- `useGameStore.goldBoost` holds the conversation multiplier; `useGameStore.invitedGuests` queues visitors heading for the café.
+- `useConversationStore` (not persisted) owns the one conversation that can be running in the park.
 - `useGardenStore` and `useGrocerStore` persist to localStorage through Zustand.
 - `useGameStore` snapshots all major state for Supabase recovery save/restore.
 - Supabase RPC functions are used for save, restore, leaderboard, and coin earning.
 
 ## 4. Level objectives
 
-Level definitions in `gameData.ts` and `levelCatalog.ts` contain overlapping but not identical progression implementations. The migration must establish one authoritative level catalog before integration.
+`LEVELS` in `src/game/gameData.ts` is the single level catalog; events only count towards the current level.
 
-Known level themes:
-
-1. First Whisk
-2. Garden Sprouts
-3. Morning Rush
-4. Cozy Glow
-5. Harvest Festival
-6. Tea House Expansion
-7. Matcha Connoisseur
-8. Sakura Season
-9. Grand Matcha Master
+1. First Whisk: serve 2, earn 40 gold.
+2. Garden Sprouts: visit the garden, care for a plant, serve 2.
+3. Supply Run: visit the grocer, buy 3 items, serve 3.
+4. Hello, Neighbour: talk with 2 park visitors, have 1 good conversation, serve 3.
+5. Cozy Glow: buy a decoration, 1 excellent drink, serve 4.
+6. Harvest Festival: harvest, buy 5 items, serve 5.
+7. Tea House Expansion: buy an upgrade, 2 excellent drinks, earn 250.
+8. Matcha Connoisseur: 3 excellent drinks, care for plants 3 times, 2 good conversations.
+9. Sakura Season: buy 8 items, earn 450, serve 10.
+10. Grand Matcha Master: buy an upgrade, 5 excellent drinks, earn 700.
 
 ## 5. Existing recipes
 
@@ -119,8 +154,6 @@ Ten recipes, each a distinct sequence of preparation actions: Traditional Hot Ma
 
 ## 6. Unresolved or divergent rules
 
-- `gameData.ts` and `levelCatalog.ts` represent overlapping progression systems with different objective schemas and reward behavior.
-- `gameStore.ts` and `progressionStore.ts` may double-count or disagree on level/serve/harvest event totals.
 - The exact customer patience loss formula and stock penalty formula require tests/trace validation before migration.
 - Cloud save conflict resolution is not defined for simultaneous devices.
 - Public route naming and legacy `/park`, `/cafe`, `/garden`, `/grocer` paths need an explicit new route strategy.

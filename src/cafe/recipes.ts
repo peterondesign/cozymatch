@@ -95,6 +95,10 @@ export type OrderOutcome = {
   tipCoins: number
   pantryBonus: number
   streakBonus: number
+  /** Gold added (or, under a poor-conversation penalty, removed) by the active park multiplier */
+  boostCoins: number
+  /** The park conversation multiplier applied to this order */
+  multiplier: number
   totalCoins: number
   ruinedSteps: number
   reason?: 'low-quality' | 'ruined-steps' | 'patience'
@@ -444,8 +448,13 @@ export function evaluateOrderOutcome(params: {
   streak: number
   pantryMatches: number
   patienceDepleted?: boolean
+  /** Active gold multiplier from park conversations */
+  goldMultiplier?: number
+  /** Chance that a satisfied (non-excellent) guest tips, and the roll it is tested against */
+  tipChance?: number
+  tipRoll?: number
 }): OrderOutcome {
-  const { recipe, stepScores, streak, pantryMatches, patienceDepleted = false } = params
+  const { recipe, stepScores, streak, pantryMatches, patienceDepleted = false, goldMultiplier = 1, tipChance = 1, tipRoll = 0 } = params
   const quality = averageQuality(stepScores)
   const ruinedSteps = stepScores.filter(score => score < RUINED_STEP_THRESHOLD).length
 
@@ -460,6 +469,8 @@ export function evaluateOrderOutcome(params: {
       tipCoins: 0,
       pantryBonus: 0,
       streakBonus: 0,
+      boostCoins: 0,
+      multiplier: goldMultiplier,
       totalCoins: 0,
       ruinedSteps,
       reason: 'patience',
@@ -477,6 +488,8 @@ export function evaluateOrderOutcome(params: {
       tipCoins: 0,
       pantryBonus: 0,
       streakBonus: 0,
+      boostCoins: 0,
+      multiplier: goldMultiplier,
       totalCoins: 0,
       ruinedSteps,
       reason: 'ruined-steps',
@@ -494,6 +507,8 @@ export function evaluateOrderOutcome(params: {
       tipCoins: 0,
       pantryBonus: 0,
       streakBonus: 0,
+      boostCoins: 0,
+      multiplier: goldMultiplier,
       totalCoins: 0,
       ruinedSteps,
       reason: 'low-quality',
@@ -504,7 +519,8 @@ export function evaluateOrderOutcome(params: {
   if (quality >= EXCELLENT_THRESHOLD && ruinedSteps === 0) {
     const tipCoins = Math.round(recipe.basePay * 0.6)
     const streakBonus = Math.min(streak, 5) * 5
-    const totalCoins = recipe.basePay + tipCoins + pantryBonus + streakBonus
+    const earned = recipe.basePay + tipCoins + pantryBonus + streakBonus
+    const totalCoins = Math.max(0, Math.round(earned * goldMultiplier))
     return {
       kind: 'excellent',
       stars: 3,
@@ -515,14 +531,17 @@ export function evaluateOrderOutcome(params: {
       tipCoins,
       pantryBonus,
       streakBonus,
+      boostCoins: totalCoins - earned,
+      multiplier: goldMultiplier,
       totalCoins,
       ruinedSteps,
     }
   }
 
-  const tipCoins = Math.round(recipe.basePay * 0.25)
+  const tipCoins = tipRoll < tipChance ? Math.round(recipe.basePay * 0.25) : 0
   const streakBonus = Math.min(streak, 3) * 2
-  const totalCoins = recipe.basePay + tipCoins + pantryBonus + streakBonus
+  const earned = recipe.basePay + tipCoins + pantryBonus + streakBonus
+  const totalCoins = Math.max(0, Math.round(earned * goldMultiplier))
   return {
     kind: 'win',
     stars: 2,
@@ -533,6 +552,8 @@ export function evaluateOrderOutcome(params: {
     tipCoins,
     pantryBonus,
     streakBonus,
+    boostCoins: totalCoins - earned,
+    multiplier: goldMultiplier,
     totalCoins,
     ruinedSteps,
   }

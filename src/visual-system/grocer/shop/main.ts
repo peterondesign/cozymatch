@@ -1,8 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
-import { useProgressionStore } from '../levels/progressionStore'
-import { playSfx } from '../sfx'
+import { playSfx } from '../../../sfx'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 import { Merger, canvas, contactShadow, drawIcon, floorTexture, glowSprite, mats, mulberry, PLAQUE, rbox, tex, xf } from './kit'
 import { createProduce, type ProduceId } from './produce'
@@ -11,12 +10,12 @@ import {
   fm, getPaneMaterial, outlineMaterial,
 } from './furniture'
 import { buildCart, CART_FLOOR_OFFSET } from './cart'
-import { grocerCatalog } from '../grocerCatalog'
-import { useGrocerStore } from '../store'
-import { useGameStore } from '../game/gameStore'
-import { isNight, markSceneReady, saveNight } from '../sceneLifecycle'
-import { frameReporter, ResolutionBudget } from '../renderPerformance'
-import { useSceneLighting } from '../sceneLighting'
+import { grocerCatalog } from '../../../grocerCatalog'
+import { useGrocerStore } from '../../../store'
+import { useGameStore } from '../../../game/gameStore'
+import { isNight, markSceneReady, saveNight } from '../../../sceneLifecycle'
+import { frameReporter, ResolutionBudget } from '../../../renderPerformance'
+import { useSceneLighting } from '../../../sceneLighting'
 import './style.css'
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)
@@ -656,7 +655,6 @@ let coinAnim = 0
 function pay() {
   playSfx('checkout')
   if (inCart.length > 0) {
-    useProgressionStore.getState().recordGrocerPurchase(inCart.length)
     useGameStore.getState().recordEvent('purchase_items', inCart.length)
   }
   const total = cartSum()

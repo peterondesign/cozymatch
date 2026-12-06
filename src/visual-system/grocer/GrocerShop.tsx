@@ -1,12 +1,14 @@
 import { useEffect } from 'react'
-import { SceneHud } from './SceneHud'
-import { useProgressionStore } from './levels/progressionStore'
-import { UiButton } from './visual-system/ui/Button'
+import { SceneHud } from '../../SceneHud'
+import { UiButton } from '../ui/Button'
 
-export function Grocer3D() {
+/**
+ * The first-person grocery store: push the cart between the produce crates, add ingredients and
+ * check out at the counter. The scene itself is built imperatively in `./shop`.
+ */
+export function GrocerShop() {
   useEffect(() => {
-    useProgressionStore.getState().recordGrocerVisit()
-    void import('./grocer3d/main').catch(error => {
+    void import('./shop/main').catch(error => {
       console.error('Unable to open the grocer:', error)
       window.dispatchEvent(new Event('cozy-scene-error'))
     })

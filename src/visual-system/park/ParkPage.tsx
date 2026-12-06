@@ -3,6 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 import { DPad, emptyMovement, type Movement } from '../../Hud'
 import { GameHudBar } from '../../game/GameHudBar'
 import { useGameStore } from '../../game/gameStore'
+import { useConversationStore } from '../../game/conversation/conversationStore'
+import { useConversationFlow } from '../../game/conversation/useConversationFlow'
+import { ConversationOutcome } from '../conversation/ConversationOutcome'
+import { DialogueOptions } from '../conversation/DialogueOptions'
+import { DialogueProgress } from '../conversation/DialogueProgress'
+import { WaveInteraction } from '../conversation/WaveInteraction'
+import { UiButton } from '../ui/Button'
 import '../ui/styles.css'
 import './park.css'
 import type { MatchaCartSlotProps } from './park-architecture'
@@ -10,6 +17,7 @@ import type { ParkLook } from './park-look'
 import { IDLE_PARK_CONTEXT, type ParkContextInfo } from './park-sim'
 import { evaluateParkTime, formatClockHour, TIME_PRESETS } from './park-time'
 import { ParkScene, type ParkSceneControls } from './ParkScene'
+import type { WaveTargetInfo } from './ParkVisitors'
 import type { ParkPortalId } from './park-sim'
 
 const LOOKS: { id: ParkLook; label: string }[] = [
@@ -53,6 +61,13 @@ export function ParkPage({
   const inGameMinutes = useGameStore(state => state.inGameMinutes)
   const equippedUpgrades = useGameStore(state => state.equippedUpgrades)
   const activeLook = playable ? 'colour' : look
+  const [waveTarget, setWaveTarget] = useState<WaveTargetInfo | null>(null)
+  const phase = useConversationStore(state => state.phase)
+  const beat = useConversationStore(state => state.beat)
+  const dialogue = useConversationStore(state => state.dialogue)
+  const choose = useConversationStore(state => state.choose)
+  const conversing = phase !== 'idle'
+  useConversationFlow(playable && menuOpen)
   const activeHour = playable ? ((inGameMinutes / 60) % 24 + 24) % 24 : hour
 
   const movementRef = useRef<Movement>(emptyMovement())
@@ -81,8 +96,15 @@ export function ParkPage({
   }, [onEnterLocation, showNotice])
 
   const handleWave = useCallback(() => {
-    controlsRef.current?.wave()
-    showNotice('👋 Waving hello to the park!')
+    if (useConversationStore.getState().phase !== 'idle') return
+    const greeted = controlsRef.current?.wave()
+    if (greeted) {
+      // Held movement keys should not carry on once the conversation is over
+      movementRef.current = emptyMovement()
+      setNotice(null)
+    } else {
+      showNotice('👋 Waving hello to the park!')
+    }
   }, [showNotice])
 
   const handleSitToggle = useCallback(() => {
@@ -104,6 +126,8 @@ export function ParkPage({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       if (playable && (menuOpen || !onboarded)) return
+      // Movement and actions wait until the conversation is over; replies use 1, 2 and 3
+      if (useConversationStore.getState().phase !== 'idle') return
       const dir = keyMap[e.code]
       if (dir) {
         movementRef.current[dir] = true
@@ -200,6 +224,7 @@ export function ParkPage({
             movementRef={movementRef}
             controlsRef={controlsRef}
             onContextChange={setContext}
+            onWaveTargetChange={setWaveTarget}
             CartComponent={CartComponent}
             equippedUpgrades={equippedUpgrades}
           />
@@ -212,25 +237,55 @@ export function ParkPage({
           </div>
         )}
 
-        {/* On-Screen 8-Directional D-Pad (bottom-left of stage) */}
-        <div className="vs-park-dpad-wrap">
-          <DPad movement={movementRef} horizontalVerb="Move" diagonals />
-        </div>
+        {!conversing && <>
+          {/* On-Screen 8-Directional D-Pad (bottom-left of stage) */}
+          <div className="vs-park-dpad-wrap">
+            <DPad movement={movementRef} horizontalVerb="Move" diagonals />
+          </div>
 
-        {/* Action Buttons: Contextual Portal/Sit + Sit + Wave (bottom-right of stage) */}
-        <div className="vs-park-actions">
-          {context.action && (
-            <button type="button" className="vs-park-action-btn vs-park-action-btn--primary" onClick={handleInteract}>
-              {context.label}
+          {/* Actions: greet someone nearby, enter a place, sit or stand */}
+          <div className="vs-park-actions">
+            <WaveInteraction targetName={waveTarget?.name ?? null} onWave={handleWave} />
+            {context.action && (
+              <button type="button" className="vs-park-action-btn vs-park-action-btn--primary" onClick={handleInteract}>
+                {context.label}
+              </button>
+            )}
+            <button type="button" className="vs-park-action-btn" onClick={handleSitToggle}>
+              {context.action === 'stand' ? '🧍 Stand' : '🪑 Sit'}
             </button>
-          )}
-          <button type="button" className="vs-park-action-btn" onClick={handleSitToggle}>
-            {context.action === 'stand' ? '🧍 Stand' : '🪑 Sit'}
-          </button>
-          <button type="button" className="vs-park-action-btn" onClick={handleWave}>
-            👋 Wave
-          </button>
-        </div>
+            {!waveTarget && (
+              <button type="button" className="vs-park-action-btn" onClick={handleWave}>
+                👋 Wave
+              </button>
+            )}
+          </div>
+        </>}
+
+        {/* Conversation: progress and replies along the bottom, the result stamp up top */}
+        {phase === 'talking' && dialogue && (
+          <div className="vs-park-dialogue">
+            <div className="vs-park-dialogue-meta">
+              <DialogueProgress current={Math.min(3, dialogue.step + 1)} />
+              {!dialogue.result && (
+                <UiButton variant="tertiary" className="vs-park-walkaway" onClick={() => useConversationStore.getState().cancel()}>
+                  Walk away
+                </UiButton>
+              )}
+            </div>
+            {beat === 'choosing' && <DialogueOptions options={dialogue.options} onSelect={choose} />}
+          </div>
+        )}
+        {phase === 'outcome' && dialogue?.result && (
+          <div className="vs-park-outcome">
+            <ConversationOutcome
+              outcome={dialogue.result.outcome}
+              multiplier={dialogue.result.multiplier}
+              insight={dialogue.result.insight}
+              onDone={() => useConversationStore.getState().part()}
+            />
+          </div>
+        )}
       </div>
 
       {!playable && <footer className="vs-park-dock">

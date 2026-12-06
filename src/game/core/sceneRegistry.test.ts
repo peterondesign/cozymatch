@@ -21,6 +21,7 @@ describe('sceneRegistry', () => {
   it('maps visual-system routes and unknown routes', () => {
     expect(visualSystemSceneFromRoute('/visual-system/park')).toBe('park')
     expect(visualSystemSceneFromRoute('/visual-system/characters')).toBe('characters')
+    expect(visualSystemSceneFromRoute('/visual-system/conversation')).toBe('conversation')
     expect(visualSystemSceneFromRoute('/park')).toBeNull()
   })
 

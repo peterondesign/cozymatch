@@ -126,11 +126,13 @@ function FloatingStageItem({
   stage,
   x,
   clay,
+  scale = 1.18,
 }: {
   ingredientId: string
   stage: 0 | 1 | 2
   x: number
   clay: boolean
+  scale?: number
 }) {
   const ref = useRef<THREE.Group>(null)
   useFrame(({ clock }) => {
@@ -140,13 +142,18 @@ function FloatingStageItem({
     ref.current.rotation.y = Math.sin(t * 0.8 + stage) * 0.18
   })
   return (
-    <group ref={ref} position={[x, 0.98, 0]} scale={1.18}>
+    <group ref={ref} position={[x, 0.98, 0]} scale={scale}>
       <IngredientStageModel ingredientId={ingredientId} stage={stage} clay={clay} />
     </group>
   )
 }
 
-export function GardenScene({ look, ingredientId }: { look: ParkLook; ingredientId: string }) {
+export function GardenScene({ look, ingredientId, stage }: {
+  look: ParkLook
+  ingredientId: string
+  /** Show just this growth stage, centred (the playable garden); otherwise all three side by side */
+  stage?: 0 | 1 | 2
+}) {
   const isClay = look === 'clay'
 
   return (
@@ -190,10 +197,16 @@ export function GardenScene({ look, ingredientId }: { look: ParkLook; ingredient
       <PlanterBox look={look} />
       <SmallGardenShovel look={look} />
 
-      {/* All 3 Stages of the Selected Ingredient Displayed Side-by-Side */}
-      <FloatingStageItem ingredientId={ingredientId} stage={0} x={-1.45} clay={isClay} />
-      <FloatingStageItem ingredientId={ingredientId} stage={1} x={0} clay={isClay} />
-      <FloatingStageItem ingredientId={ingredientId} stage={2} x={1.45} clay={isClay} />
+      {stage === undefined ? (
+        <>
+          {/* All 3 Stages of the Selected Ingredient Displayed Side-by-Side */}
+          <FloatingStageItem ingredientId={ingredientId} stage={0} x={-1.45} clay={isClay} />
+          <FloatingStageItem ingredientId={ingredientId} stage={1} x={0} clay={isClay} />
+          <FloatingStageItem ingredientId={ingredientId} stage={2} x={1.45} clay={isClay} />
+        </>
+      ) : (
+        <FloatingStageItem key={`${ingredientId}-${stage}`} ingredientId={ingredientId} stage={stage} x={0} clay={isClay} scale={1.75} />
+      )}
 
       <EffectComposer multisampling={0} enableNormalPass={false}>
         <N8AO halfRes quality="medium" aoRadius={0.55} distanceFalloff={0.6} intensity={2.0} />

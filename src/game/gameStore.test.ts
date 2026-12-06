@@ -48,15 +48,16 @@ describe('useGameStore', () => {
     const store = useGameStore.getState()
     const startCoins = useGrocerStore.getState().coins
 
+    // Level 1 teaches serving: events for other systems do not count towards it
     store.recordEvent('visit_grocer', 1)
-    store.recordEvent('purchase_items', 1)
-    expect(getLevelCompletion(1, useGameStore.getState().objectiveProgress).completedCount).toBe(2)
-
     store.recordEvent('serve_customer', 2)
+    expect(getLevelCompletion(1, useGameStore.getState().objectiveProgress).completedCount).toBe(1)
+
+    store.recordEvent('earn_gold', 40)
     const after = useGameStore.getState()
     expect(after.completedLevels).toContain(1)
     expect(after.currentLevel).toBe(2)
-    expect(useGrocerStore.getState().coins).toBe(startCoins + 100)
+    expect(useGrocerStore.getState().coins).toBe(startCoins + 60)
   })
 
   it('keeps leaderboard gold earned intact when spending gold on café upgrades', () => {
@@ -123,5 +124,48 @@ describe('café decorations', () => {
     expect(migrated.decor).toEqual(['exterior_fairy', 'interior_flower'])
     // Anything not owned is dropped
     expect(normalizeEquipped({ decor: ['exterior_oak'] }, ['size_small']).decor).toEqual([])
+  })
+})
+
+describe('park conversation rewards', () => {
+  beforeEach(() => {
+    useGameStore.getState().resetAllGameData()
+  })
+
+  it('starts a 60 second multiplier, which a neutral chat leaves alone and time removes', () => {
+    const store = useGameStore.getState()
+    store.applyConversationOutcome({ outcome: 'excellent', goodRead: true, headsToCafe: true }, 'woman-bun')
+    const boost = useGameStore.getState().goldBoost!
+    expect(boost.multiplier).toBe(2)
+    expect(boost.expiresAt - boost.startedAt).toBe(60_000)
+    expect(useGameStore.getState().invitedGuests).toEqual(['woman-bun'])
+
+    store.applyConversationOutcome({ outcome: 'neutral', goodRead: true, headsToCafe: false }, 'man-beard')
+    expect(useGameStore.getState().goldBoost).toEqual(boost)
+
+    store.applyConversationOutcome({ outcome: 'poor', goodRead: false, headsToCafe: false }, 'man-beard')
+    expect(useGameStore.getState().goldBoost!.multiplier).toBe(0.5)
+
+    store.clearExpiredGoldBoost(Date.now() + 61_000)
+    expect(useGameStore.getState().goldBoost).toBeNull()
+  })
+
+  it('counts conversations and good reads towards the conversation level', () => {
+    useGameStore.setState({ currentLevel: 4 })
+    const store = useGameStore.getState()
+    store.applyConversationOutcome({ outcome: 'neutral', goodRead: true, headsToCafe: false }, 'man-beard')
+    store.applyConversationOutcome({ outcome: 'poor', goodRead: false, headsToCafe: false }, 'woman-hoodie')
+    const level = getLevelCompletion(4, useGameStore.getState().objectiveProgress)
+    expect(level.items.find(item => item.eventType === 'converse')?.current).toBe(2)
+    expect(level.items.find(item => item.eventType === 'good_conversation')?.current).toBe(1)
+  })
+
+  it('hands invited guests to the café one at a time', () => {
+    const store = useGameStore.getState()
+    store.applyConversationOutcome({ outcome: 'excellent', goodRead: true, headsToCafe: true }, 'woman-bun')
+    store.applyConversationOutcome({ outcome: 'positive', goodRead: true, headsToCafe: true }, 'man-beard')
+    expect(useGameStore.getState().takeInvitedGuest()).toBe('woman-bun')
+    expect(useGameStore.getState().takeInvitedGuest()).toBe('man-beard')
+    expect(useGameStore.getState().takeInvitedGuest()).toBeNull()
   })
 })

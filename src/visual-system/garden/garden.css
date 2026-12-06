@@ -44,9 +44,12 @@
   pointer-events: auto;
 }
 
-.vs-garden--playable .vs-garden-stage {
+.vs-garden--playable .vs-garden-main {
   height: 100vh;
-  min-height: 100vh;
+}
+
+.vs-garden--playable .vs-garden-crops {
+  padding-top: 84px;
 }
 
 .vs-garden-title {
@@ -218,35 +221,14 @@
   color: #ffffff;
 }
 
-.vs-garden-live-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 2px;
-}
-
-.vs-garden-live-btn {
-  padding: 7px 14px;
-  border: 1px solid rgba(56, 72, 50, 0.22);
-  border-radius: 999px;
-  background: #556d43;
-  color: #ffffff;
-  font-size: 0.78rem;
-  font-weight: 750;
-  cursor: pointer;
-}
-
-.vs-garden-live-progress {
-  min-width: 120px;
-  text-align: left;
-  font-size: 0.78rem;
-  font-weight: 700;
-  opacity: 0.82;
-}
-
 .vs-garden-notice {
-  min-height: 20px;
+  position: sticky;
+  bottom: 0;
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(244, 249, 234, 0.96);
+  box-shadow: 0 4px 12px rgba(56, 72, 50, 0.12);
   text-align: center;
   font-size: 0.78rem;
   font-weight: 700;
@@ -255,4 +237,200 @@
 
 .vs-garden--clay .vs-garden-notice {
   color: #d4d7df;
+}
+
+/* ---------- Planter + crop list ---------- */
+.vs-garden-main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.vs-garden-main .vs-garden-stage {
+  flex: 1 1 auto;
+}
+
+.vs-garden-crops {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(400px, 42vw);
+  padding: 14px 16px 16px;
+  overflow-y: auto;
+  background: linear-gradient(180deg, rgba(252, 248, 240, 0.97), rgba(244, 236, 220, 0.97));
+  border-left: 1px solid rgba(56, 72, 50, 0.14);
+  font-family: ui-rounded, "Nunito", "Trebuchet MS", "Avenir Next", system-ui, sans-serif;
+  color: #3e2414;
+}
+
+.vs-garden-crops h2 {
+  margin: 0 0 2px;
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6f7f52;
+}
+
+.vs-crop {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 2px solid #ead8b6;
+  border-radius: 18px;
+  background: #fffdf7;
+  box-shadow: 0 4px 10px rgba(108, 74, 38, 0.07);
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.vs-crop.is-selected {
+  border-color: #9fc46a;
+  box-shadow: 0 6px 16px rgba(80, 110, 40, 0.16);
+}
+
+.vs-crop.is-due,
+.vs-crop.is-missed {
+  border-color: #e7c27a;
+}
+
+.vs-crop-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vs-crop-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #f3ead6;
+  font-size: 1.35rem;
+}
+
+.vs-crop-title {
+  display: grid;
+  flex: 1;
+  line-height: 1.15;
+}
+
+.vs-crop-title small {
+  color: #7a8a5a;
+  font-weight: 700;
+}
+
+.vs-crop-growth {
+  font-size: 1.05rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.vs-crop-bar {
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #efe3c9;
+}
+
+.vs-crop-bar b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #a7cf6a, #6f9d3d);
+  transition: width 0.5s ease;
+}
+
+.vs-crop-bar i {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.vs-crop-status {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: #6b4a2e;
+}
+
+.vs-crop.is-missed .vs-crop-status {
+  color: #a2523f;
+}
+
+.vs-crop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vs-crop-actions .cozy-ui-btn {
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 16px;
+  font-size: 0.86rem;
+}
+
+.vs-crop-actions .cozy-ui-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.vs-crop-history summary {
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #8a6a4e;
+}
+
+.vs-crop-history ul {
+  display: grid;
+  gap: 3px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.78rem;
+}
+
+.vs-crop-history li {
+  display: flex;
+  gap: 8px;
+}
+
+.vs-crop-history time {
+  min-width: 58px;
+  color: #a08668;
+  font-variant-numeric: tabular-nums;
+}
+
+.vs-crop-history li.is-good {
+  color: #4f7a2c;
+}
+
+.vs-crop-history li.is-bad {
+  color: #a2523f;
+}
+
+@media (max-width: 760px) {
+  .vs-garden-main {
+    flex-direction: column;
+  }
+
+  .vs-garden-main .vs-garden-stage {
+    flex: 0 0 38vh;
+  }
+
+  .vs-garden-crops {
+    width: auto;
+    flex: 1;
+    border-left: 0;
+    border-top: 1px solid rgba(56, 72, 50, 0.14);
+  }
+
+  .vs-garden--playable .vs-garden-crops {
+    padding-top: 14px;
+  }
 }

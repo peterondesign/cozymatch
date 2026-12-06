@@ -1,14 +1,20 @@
-import { Environment, Lightformer, OrbitControls } from '@react-three/drei'
+import { Environment, Html, Lightformer, OrbitControls, PerformanceMonitor } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
+import { Bloom, DepthOfField, EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
-import { useMemo, useRef, type ComponentType, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type RefObject } from 'react'
 import * as THREE from 'three'
 import type { Movement } from '../../Hud'
+import { exposeDev } from '../../game/devHooks'
+import { useConversationStore } from '../../game/conversation/conversationStore'
+import { lerpAngle } from '../characters/character-animations'
 import { GUEST_PROFILES } from '../characters/character-profiles'
 import { CharacterLookContext } from '../characters/character-look'
-import { Character } from '../characters/character-props'
+import { playerAnimationFor } from '../conversation/choreography'
+import { ConversationCamera, type ConversationFocus } from '../conversation/ConversationCamera'
+import { clampedBubblePosition, NPCSpeechBubble } from '../conversation/NPCSpeechBubble'
 import { MatchaOwnerCharacter, type PlayableOwnerState } from './MatchaOwnerCharacter'
+import { choreographyInput, choreographyKey, ParkVisitors, useChoreographyClock, type ParkVisitorsApi, type WaveTargetInfo } from './ParkVisitors'
 import {
   ArchedBridge,
   DistantHorizonHills,
@@ -39,7 +45,9 @@ import { getGrassTexture, getPathTexture, ParkLanternLightsContext, ParkLookCont
 import {
   computeParkContext,
   createInitialPlayerSim,
+  isParkPointBlocked,
   isParkPointWalkable,
+  isPointOnBridge,
   PARK_BENCHES,
   PARK_PORTALS,
   stepPlayerSim,
@@ -296,62 +304,11 @@ function ParkAmbientLife({ timeState }: { timeState: ParkTimeState }) {
   )
 }
 
-// ── Strolling Animated Park Visitors ─────────────────────────────────────────
-
-function StrollingVisitor({
-  profileIndex,
-  waypoints,
-  speed = 0.032,
-  phaseOffset = 0,
-  bridgeArc = false,
-}: {
-  profileIndex: number
-  waypoints: THREE.Vector3[]
-  speed?: number
-  phaseOffset?: number
-  bridgeArc?: boolean
-}) {
-  const groupRef = useRef<THREE.Group>(null)
-  const curve = useMemo(() => new THREE.CatmullRomCurve3(waypoints, true), [waypoints])
-  const bridge = useMemo(() => getBridgeLayout(), [])
-  const pt = useMemo(() => new THREE.Vector3(), [])
-  const tan = useMemo(() => new THREE.Vector3(), [])
-
-  useFrame(({ clock }) => {
-    if (!groupRef.current) return
-    const u = (clock.elapsedTime * speed + phaseOffset) % 1
-    curve.getPointAt(u, pt)
-    curve.getTangentAt(u, tan).normalize()
-
-    let y = sampleParkTerrainY(pt.x, pt.z) + 0.055
-    if (bridgeArc) {
-      const dx = pt.x - bridge.center.x
-      const dz = pt.z - bridge.center.z
-      const along = dx * bridge.crossDir.x + dz * bridge.crossDir.z
-      const perp = Math.abs(-dx * bridge.crossDir.z + dz * bridge.crossDir.x)
-      const halfSpan = bridge.span * 0.5
-      if (Math.abs(along) < halfSpan && perp < 1.35) {
-        const tBridge = (along + halfSpan) / bridge.span
-        const deckBaseY = sampleParkTerrainY(bridge.westEnd.x, bridge.westEnd.z)
-        y = deckBaseY + Math.sin(tBridge * Math.PI) * 0.72 + 0.11
-      }
-    }
-
-    groupRef.current.position.set(pt.x, y, pt.z)
-    groupRef.current.rotation.y = Math.atan2(tan.x, tan.z)
-  })
-
-  return (
-    <group ref={groupRef}>
-      <Character profile={GUEST_PROFILES[profileIndex]} animationState="walk" scale={0.92} />
-    </group>
-  )
-}
-
 // ── Playable Character Controller & Click-to-Walk Ripple ────────────────────
 
 export interface ParkSceneControls {
-  wave: () => void
+  /** Waves; if someone is close enough, starts a conversation and returns their name */
+  wave: () => string | null
   interact: () => ParkContextInfo
   toggleSit: () => void
 }
@@ -389,22 +346,39 @@ function PlayerSimController({
   movementRef,
   simRef,
   actorStateRef,
+  focusRef,
   onContextChange,
 }: {
   movementRef: RefObject<Movement>
   simRef: RefObject<ParkPlayerSim>
   actorStateRef: RefObject<PlayableOwnerState>
+  focusRef: RefObject<ConversationFocus | null>
   onContextChange: (ctx: ParkContextInfo) => void
 }) {
   const lastCtxKey = useRef('')
+  const clock = useChoreographyClock()
 
-  useFrame((_, dt) => {
+  useFrame(({ clock: frameClock }, dt) => {
     const sim = simRef.current
     const move = movementRef.current
     const actor = actorStateRef.current
     if (!sim || !move || !actor) return
 
-    stepPlayerSim(sim, move, dt)
+    const conversation = useConversationStore.getState()
+    if (conversation.phase !== 'idle') {
+      // In conversation: rooted to the spot, turned towards the other person, gesturing along
+      sim.clickTarget = null
+      sim.sittingBench = null
+      sim.walkSpeed = 0
+      sim.y = isPointOnBridge(sim.x, sim.z).y
+      const focus = focusRef.current
+      if (focus && conversation.phase !== 'parting') {
+        sim.yaw = lerpAngle(sim.yaw, Math.atan2(focus.npc.x - sim.x, focus.npc.z - sim.z), 1 - Math.exp(-Math.min(dt, 0.05) * 6))
+      }
+      sim.animationState = playerAnimationFor(choreographyInput(clock(choreographyKey(), frameClock.elapsedTime)))
+    } else {
+      stepPlayerSim(sim, move, dt)
+    }
     actor.x = sim.x
     actor.y = sim.y
     actor.z = sim.z
@@ -464,6 +438,72 @@ function CafeForecourt({ decor, look }: { decor: readonly string[]; look: ParkLo
   )
 }
 
+/** Scenery the conversation camera must not end up inside */
+const CAMERA_BLOCKERS: { x: number; z: number; r: number }[] = [
+  { x: -3.6, z: -9.8, r: 2.6 }, { x: 4.2, z: -9.2, r: 2.8 }, { x: -16.2, z: -0.8, r: 2.8 }, { x: 15.6, z: 5.2, r: 2.9 },
+  { x: 11.4, z: 9.6, r: 2.6 }, { x: -16.2, z: -10.4, r: 3 }, { x: 1.2, z: -13.6, r: 2.2 },
+  { x: -4.6, z: -4.4, r: 0.7 }, { x: 5.4, z: -3.8, r: 0.7 }, { x: 0.25, z: 1.95, r: 0.7 }, { x: -7.6, z: 0.9, r: 0.7 }, { x: -6.8, z: 5.1, r: 0.7 },
+  // Benches
+  { x: 1.4, z: -2.9, r: 1.4 }, { x: 11.5, z: 3.8, r: 1.4 },
+  // The bridge's four lantern posts
+  ...(() => {
+    const bridge = getBridgeLayout()
+    const half = 2.05 * 0.47
+    return [-1, 1].flatMap(end => [-1, 1].map(side => ({
+      x: bridge.center.x + bridge.crossDir.x * bridge.span * 0.5 * end + bridge.crossDir.z * half * side,
+      z: bridge.center.z + bridge.crossDir.z * bridge.span * 0.5 * end - bridge.crossDir.x * half * side,
+      r: 0.9,
+    })))
+  })(),
+]
+
+function isCameraSpotClear(x: number, z: number, y: number, sightline = false) {
+  if (sampleParkTerrainY(x, z) > y - (sightline ? 0.3 : 0.9)) return false
+  if (sightline) return CAMERA_BLOCKERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r * 0.6)
+  // Never inside a building or the bridge's railings; hovering over the low river is fine
+  if (isParkPointBlocked(x, z) || isPointOnBridge(x, z).onBridge) return false
+  return CAMERA_BLOCKERS.every(b => Math.hypot(x - b.x, z - b.z) > b.r)
+}
+
+function focusTarget(focus: ConversationFocus | null): [number, number, number] | undefined {
+  if (!focus) return undefined
+  return [(focus.player.x + focus.npc.x) / 2, Math.max(focus.player.y, focus.npc.y) + 1.05, (focus.player.z + focus.npc.z) / 2]
+}
+
+const PLAYER_BUBBLE_BOUNDS = clampedBubblePosition({ top: 140, side: 60, bottom: 200 })
+
+/**
+ * The player's chosen line. The player is nearest the camera in a conversation shot, so the bubble
+ * sits beside their head, on the side away from the other person, rather than above the frame.
+ */
+function PlayerSpeech({ actorRef, focusRef }: { actorRef: RefObject<PlayableOwnerState>; focusRef: RefObject<ConversationFocus | null> }) {
+  const groupRef = useRef<THREE.Group>(null)
+  const [side, setSide] = useState<'left' | 'right'>('left')
+  const line = useConversationStore(state => (state.phase === 'talking' && state.beat === 'player' ? state.playerLine : null))
+  const projected = useMemo(() => ({ player: new THREE.Vector3(), npc: new THREE.Vector3() }), [])
+  useFrame(({ camera }) => {
+    const actor = actorRef.current
+    if (actor && groupRef.current) groupRef.current.position.set(actor.x, actor.y, actor.z)
+    const focus = focusRef.current
+    if (!line || !focus) return
+    projected.player.copy(focus.player).project(camera)
+    projected.npc.copy(focus.npc).project(camera)
+    const next = projected.player.x < projected.npc.x ? 'left' : 'right'
+    if (next !== side) setSide(next)
+  })
+  return (
+    <group ref={groupRef}>
+      {line && (
+        <Html position={[0, 1.42, 0]} zIndexRange={[30, 0]} style={{ pointerEvents: 'none' }} calculatePosition={PLAYER_BUBBLE_BOUNDS}>
+          <div className={`vs-speech-anchor is-beside is-${side}`}>
+            <NPCSpeechBubble key={line} name="You" text={line} speaker="player" />
+          </div>
+        </Html>
+      )}
+    </group>
+  )
+}
+
 export function ParkScene({
   look,
   timeState,
@@ -473,12 +513,14 @@ export function ParkScene({
   CartComponent = StarterMatchaCart,
   equippedUpgrades,
   windowView = false,
+  onWaveTargetChange,
 }: {
   look: ParkLook
   timeState: ParkTimeState
   movementRef: RefObject<Movement>
   controlsRef: RefObject<ParkSceneControls | null>
   onContextChange: (ctx: ParkContextInfo) => void
+  onWaveTargetChange?: (target: WaveTargetInfo | null) => void
   CartComponent?: ComponentType<MatchaCartSlotProps>
   equippedUpgrades?: { decor?: readonly string[] }
   windowView?: boolean
@@ -499,6 +541,34 @@ export function ParkScene({
   })
   const clickMarkerRef = useRef<{ x: number; y: number; z: number; time: number } | null>(null)
   const clockNowRef = useRef(0)
+  const visitorsRef = useRef<ParkVisitorsApi | null>(null)
+  const focusRef = useRef<ConversationFocus | null>(null)
+  const phase = useConversationStore(state => state.phase)
+  const conversing = !windowView && (phase === 'talking' || phase === 'outcome')
+  const [framed, setFramed] = useState(false)
+  // The background blur is a nicety: it switches off for good if the frame rate cannot afford it
+  const [blurAffordable, setBlurAffordable] = useState(true)
+  const cameraEngaged = useRef(false)
+  if (conversing) cameraEngaged.current = true
+  if (!windowView) exposeDev('__cozyPark', { player: simRef, visitors: visitorsRef, walkable: isParkPointWalkable })
+
+  const onCameraSettled = useCallback((state: 'framed' | 'restored') => {
+    setFramed(state === 'framed')
+    if (state === 'restored') {
+      cameraEngaged.current = false
+      if (useConversationStore.getState().phase === 'parting') useConversationStore.getState().end()
+    }
+  }, [])
+
+  // Walked away before the camera ever moved in: there is nothing to restore, so finish up directly
+  useEffect(() => {
+    if (phase !== 'parting' || cameraEngaged.current) return
+    const timer = window.setTimeout(() => useConversationStore.getState().end(), 900)
+    return () => window.clearTimeout(timer)
+  }, [phase])
+  useEffect(() => {
+    if (!conversing) setFramed(false)
+  }, [conversing])
 
   useFrame(({ clock }) => {
     clockNowRef.current = clock.elapsedTime
@@ -507,7 +577,17 @@ export function ParkScene({
   // Wire up imperative Sit / Wave / Interact controls for HUD & keyboard shortcuts
   controlsRef.current = {
     wave: () => {
-      simRef.current.waveTimer = 2.0
+      const sim = simRef.current
+      const conversation = useConversationStore.getState()
+      if (conversation.phase !== 'idle') return null
+      sim.waveTimer = 2.0
+      const target = visitorsRef.current?.waveTarget()
+      if (!target || !visitorsRef.current?.engage(target.id)) return null
+      const profile = GUEST_PROFILES[target.profileIndex]
+      sim.clickTarget = null
+      sim.sittingBench = null
+      conversation.begin(target.id, profile.id, profile.name)
+      return profile.name
     },
     toggleSit: () => {
       const sim = simRef.current
@@ -542,8 +622,8 @@ export function ParkScene({
   }
 
   const handleGroundClick = (e: ThreeEvent<MouseEvent>) => {
-    // Only respond to crisp clicks (not orbit drags)
-    if (e.delta > 6) return
+    // Only respond to crisp clicks (not orbit drags), and never mid-conversation
+    if (e.delta > 6 || useConversationStore.getState().phase !== 'idle') return
     e.stopPropagation()
     const pt = e.point
     if (!isParkPointWalkable(pt.x, pt.z)) return
@@ -643,37 +723,6 @@ export function ParkScene({
     }
   }, [bridge])
 
-  // Walking routes for our animated visitors
-  const loopWaypoints = useMemo(
-    () => [
-      new THREE.Vector3(-0.6, 0, -4.45),
-      new THREE.Vector3(4.35, 0, -3.10),
-      new THREE.Vector3(4.55, 0, 0.35),
-      new THREE.Vector3(-0.25, 0, 2.55),
-      new THREE.Vector3(-5.65, 0, 0.95),
-      new THREE.Vector3(-5.85, 0, -2.85),
-    ],
-    [],
-  )
-
-  const bridgeWaypoints = useMemo(
-    () => [
-      new THREE.Vector3(1.8, 0, 1.5),
-      bridge.westEnd.clone(),
-      bridge.center.clone(),
-      bridge.eastEnd.clone(),
-      new THREE.Vector3(8.6, 0, 6.4),
-      new THREE.Vector3(11.8, 0, 6.5),
-      new THREE.Vector3(8.6, 0, 6.4),
-      bridge.eastEnd.clone(),
-      bridge.center.clone(),
-      bridge.westEnd.clone(),
-      new THREE.Vector3(-0.25, 0, 2.55),
-      new THREE.Vector3(-4.5, 0, 1.3),
-    ],
-    [bridge],
-  )
-
   const bgColor = look === 'clay' ? '#1c1d20' : `#${timeState.fogColor.getHexString()}`
   const bridgeBaseY = useMemo(
     () => Math.max(sampleParkTerrainY(bridge.westEnd.x, bridge.westEnd.z), sampleParkTerrainY(bridge.eastEnd.x, bridge.eastEnd.z)),
@@ -729,6 +778,10 @@ export function ParkScene({
             enableDamping
           />
         )}
+        {!windowView && <PerformanceMonitor onDecline={() => setBlurAffordable(false)} />}
+        {!windowView && (
+          <ConversationCamera active={conversing} focusRef={focusRef} isClear={isCameraSpotClear} onSettled={onCameraSettled} />
+        )}
 
         {/* Continuous Gently Rolling Park Terrain with Carved River Valley (Click-to-Walk enabled) */}
         <mesh geometry={terrainGeom} receiveShadow onClick={handleGroundClick}>
@@ -773,9 +826,11 @@ export function ParkScene({
             movementRef={movementRef}
             simRef={simRef}
             actorStateRef={actorStateRef}
+            focusRef={focusRef}
             onContextChange={onContextChange}
           />
-          <MatchaOwnerCharacter actorRef={actorStateRef} scale={0.96} />
+          <MatchaOwnerCharacter actorRef={actorStateRef} scale={0.96} hideStar={phase !== 'idle'} />
+          <PlayerSpeech actorRef={actorStateRef} focusRef={focusRef} />
         </>}
 
         {/* Flowing Reflective River, Rounded Organic Pebble Banks & Stepping Stones */}
@@ -867,30 +922,8 @@ export function ParkScene({
           <GrassTuft key={i} position={atGround(x, z)} scale={1.0 + (i % 3) * 0.14} />
         ))}
 
-        {/* Living Animated Park Visitors */}
-        {<>
-          <StrollingVisitor profileIndex={0} waypoints={loopWaypoints} speed={0.028} phaseOffset={0.0} />
-          <StrollingVisitor profileIndex={1} waypoints={bridgeWaypoints} speed={0.024} phaseOffset={0.22} bridgeArc />
-          <StrollingVisitor profileIndex={2} waypoints={loopWaypoints} speed={0.026} phaseOffset={0.55} />
-        </>}
-
-        {/* Character 4 (Man with sculpted full beard & sunglasses) relaxing by the south-east bench */}
-        <Character
-          profile={GUEST_PROFILES[3]}
-          position={atGround(11.5, 3.62, 0.24)}
-          rotationY={-0.42}
-          animationState="sit"
-          scale={0.92}
-        />
-
-        {/* Character 5 waving warmly beside the Grocer plaza */}
-        <Character
-          profile={GUEST_PROFILES[4]}
-          position={atGround(-7.2, -3.6, 0.05)}
-          rotationY={0.45}
-          animationState="wave"
-          scale={0.92}
-        />
+        {/* Park visitors on purposeful walks; wave to one to start a conversation */}
+        <ParkVisitors playerRef={actorStateRef} apiRef={visitorsRef} focusRef={focusRef} onWaveTargetChange={windowView ? undefined : onWaveTargetChange} />
 
         {/* Butterflies by day, glowing fireflies by night */}
         <ParkAmbientLife timeState={timeState} />
@@ -903,6 +936,8 @@ export function ParkScene({
             luminanceSmoothing={0.25}
             intensity={look === 'clay' ? 0.06 : timeState.bloomIntensity}
           />
+          {/* A gentle background blur once the conversation is framed */}
+          {framed && blurAffordable ? <DepthOfField target={focusTarget(focusRef.current)} worldFocusRange={2.6} bokehScale={2.4} resolutionScale={0.5} /> : <></>}
           <ToneMapping mode={ToneMappingMode.NEUTRAL} />
           <SMAA />
         </EffectComposer>}

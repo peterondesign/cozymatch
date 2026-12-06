@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { playSfx } from '../sfx'
+import { ActiveGoldBoost } from './ActiveGoldBoost'
 import { useGrocerStore } from '../store'
 import {
   AVATARS,
@@ -7,10 +8,10 @@ import {
   CONTACT_US_URL,
   INVENTORY_CATALOG,
   LEVELS,
-  RIVAL_LEADERBOARD_PLAYERS,
   avatarSrc,
   getStockInfo,
   scenePath,
+  type SceneId,
 } from './gameData'
 import {
   getEarnedInWindow,
@@ -116,7 +117,6 @@ export function PauseMenu() {
   const equippedUpgrades = useGameStore(s => s.equippedUpgrades)
   const earningsHistory = useGameStore(s => s.earningsHistory)
 
-  const selectLevel = useGameStore(s => s.selectLevel)
   const buyUpgrade = useGameStore(s => s.buyUpgrade)
   const equipUpgrade = useGameStore(s => s.equipUpgrade)
   const setAudio = useGameStore(s => s.setAudio)
@@ -133,8 +133,9 @@ export function PauseMenu() {
   const [justChanged, setJustChanged] = useState<{ id: string; key: number } | null>(null)
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null)
   const [leaderPeriod, setLeaderPeriod] = useState<'24h' | '7d'>('24h')
-  const [cloudRows, setCloudRows] = useState<CloudLeaderboardRow[] | null>(null)
-  const [leaderLoading, setLeaderLoading] = useState(false)
+  const [cloudRows, setCloudRows] = useState<CloudLeaderboardRow[]>([])
+  const [leaderStatus, setLeaderStatus] = useState<'offline' | 'loading' | 'ready' | 'error'>('loading')
+  const [leaderRetry, setLeaderRetry] = useState(0)
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false)
   const [nameDraft, setNameDraft] = useState(playerName)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
@@ -146,75 +147,40 @@ export function PauseMenu() {
 
   useEffect(() => { setNameDraft(playerName) }, [playerName])
 
+  // Only real players from the cloud ledger: no placeholder rivals, nothing made up locally
   useEffect(() => {
     if (!menuOpen || screen !== 'leaderboard') return
     if (!isSupabaseConfigured()) {
-      setCloudRows(null)
+      setLeaderStatus('offline')
       return
     }
     let cancelled = false
-    setLeaderLoading(true)
+    setLeaderStatus('loading')
     void fetchCloudLeaderboard(leaderPeriod === '24h' ? 24 : 168).then(res => {
       if (cancelled) return
-      setLeaderLoading(false)
-      if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
+      if (res.ok && Array.isArray(res.data)) {
         setCloudRows(res.data)
+        setLeaderStatus('ready')
       } else {
-        setCloudRows(null)
+        setLeaderStatus('error')
       }
     })
     return () => { cancelled = true }
-  }, [menuOpen, screen, leaderPeriod])
+  }, [menuOpen, screen, leaderPeriod, leaderRetry])
 
-  const leaderboardEntries = useMemo(() => {
-    const myEarned = getEarnedInWindow(earningsHistory, leaderPeriod === '24h' ? DAY_MS : WEEK_MS)
-    if (cloudRows && cloudRows.length > 0) {
-      const mapped = cloudRows.map(r => ({
-        id: r.player_id,
-        displayName: r.display_name,
-        avatarId: r.avatar_id,
-        level: r.current_level,
-        goldEarned: Number(r.gold_earned) || 0,
-        isYou: r.display_name === playerName && r.avatar_id === avatarId,
-      }))
-      if (!mapped.some(e => e.isYou)) {
-        mapped.push({
-          id: 'you',
-          displayName: playerName,
-          avatarId,
-          level: currentLevel,
-          goldEarned: myEarned,
-          isYou: true,
-        })
-      }
-      return mapped.sort((a, b) => b.goldEarned - a.goldEarned)
-    }
-
-    const rivals = RIVAL_LEADERBOARD_PLAYERS.map(r => ({
-      id: r.id,
-      displayName: r.displayName,
-      avatarId: r.avatarId,
-      level: r.level,
-      goldEarned: leaderPeriod === '24h' ? r.gold24h : r.gold7d,
-      isYou: false,
+  const leaderboardEntries = useMemo(() => cloudRows
+    .map(r => ({
+      id: r.player_id,
+      displayName: r.display_name,
+      avatarId: r.avatar_id,
+      level: r.current_level,
+      goldEarned: Number(r.gold_earned) || 0,
+      isYou: r.display_name === playerName && r.avatar_id === avatarId,
     }))
-    rivals.push({
-      id: 'you',
-      displayName: playerName,
-      avatarId,
-      level: currentLevel,
-      goldEarned: myEarned,
-      isYou: true,
-    })
-    return rivals.sort((a, b) => b.goldEarned - a.goldEarned)
-  }, [cloudRows, earningsHistory, leaderPeriod, playerName, avatarId, currentLevel])
+    .sort((a, b) => b.goldEarned - a.goldEarned), [cloudRows, playerName, avatarId])
+  const myRecentGold = getEarnedInWindow(earningsHistory, leaderPeriod === '24h' ? DAY_MS : WEEK_MS)
 
   if (!menuOpen) return null
-
-  const maxUnlocked = Math.min(
-    LEVELS.length,
-    Math.max(currentLevel, ...(completedLevels.length ? completedLevels.map(l => l + 1) : [1])),
-  )
 
   const handleClose = () => {
     playSfx('menuClose')
@@ -242,19 +208,13 @@ export function PauseMenu() {
     setScreen(item.id)
   }
 
-  const handleSelectLevel = (level: number) => {
-    if (level > maxUnlocked) return
+  const goToRecommended = (scene: SceneId) => {
     playSfx('menuSelect')
-    const wasCurrent = level === currentLevel
-    selectLevel(level)
-    if (wasCurrent) {
-      // Restore player's saved location without restarting the level
-      const savedPath = scenePath(currentScene)
-      if (window.location.pathname.toLowerCase() !== savedPath) {
-        window.location.assign(savedPath)
-      }
-    }
+    const path = scenePath(scene)
+    if (window.location.pathname.toLowerCase() !== path) window.location.assign(path)
+    else handleClose()
   }
+
 
   const handleUpgradeAction = (upgradeId: string) => {
     setJustChanged({ id: upgradeId, key: Date.now() })
@@ -407,6 +367,8 @@ export function PauseMenu() {
             </div>
           )}
 
+          <div className="cozy-menu-header-end">
+          <ActiveGoldBoost />
           <UiIconButton
             label="Resume game"
             className="cozy-close-btn"
@@ -415,6 +377,7 @@ export function PauseMenu() {
           >
             <CloseIcon size={22} />
           </UiIconButton>
+          </div>
         </header>
 
         {/* MAIN MENU */}
@@ -456,34 +419,46 @@ export function PauseMenu() {
           <div className="cozy-menu-body">
             <div className="cozy-screen-head">
               <h2>Your café journey</h2>
-              <p>Choose a level to continue playing. Your current location, pantry, and progress are preserved.</p>
+              <p>One world, one step at a time. Finished levels stay here as milestones.</p>
             </div>
 
-            <div className="cozy-level-grid">
+            <ol className="cozy-journey">
               {LEVELS.map(lvl => {
                 const isCompleted = completedLevels.includes(lvl.level)
-                const isCurrent = lvl.level === currentLevel
-                const isLocked = lvl.level > maxUnlocked
+                const isCurrent = lvl.level === currentLevel && !isCompleted
                 const progress = getLevelCompletion(lvl.level, objectiveProgress)
-
+                const state = isCurrent ? 'is-current' : isCompleted ? 'is-completed' : 'is-locked'
                 return (
-                  <UiButton
-                    key={lvl.level}
-                    variant="tertiary"
-                    disabled={isLocked}
-                    className={`cozy-level-card${isCurrent ? ' is-current' : isCompleted ? ' is-completed' : ' is-locked'}`}
-                    onMouseEnter={() => { if (!isLocked) playSfx('menuHover') }}
-                    onClick={() => handleSelectLevel(lvl.level)}
-                  >
-                    <span className="cozy-level-num">{lvl.level}</span>
-                    <strong className="cozy-level-name">{lvl.title}</strong>
-                    <span className="cozy-level-status">
-                      {isCurrent ? `Current · ${progress.completedCount}/${progress.totalCount}` : isCompleted ? '✓ Completed' : '🔒 Locked'}
-                    </span>
-                  </UiButton>
+                  <li key={lvl.level} className={`cozy-journey-step ${state}`}>
+                    <span className="cozy-journey-num" aria-hidden="true">{isCompleted ? '✓' : lvl.level}</span>
+                    <div className="cozy-journey-body">
+                      <strong>{lvl.title}</strong>
+                      <small>{lvl.lesson}</small>
+                      {isCurrent && (
+                        <>
+                          <ul className="cozy-journey-objectives">
+                            {progress.items.map(item => (
+                              <li key={item.id} className={item.completed ? 'is-done' : ''}>
+                                <span>{item.label}</span>
+                                <i><b style={{ width: `${(item.current / item.target) * 100}%` }} /></i>
+                                <em>{item.current}/{item.target}</em>
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="cozy-journey-foot">
+                            <span><span className="cozy-coin-dot" aria-hidden="true" /> +{lvl.rewardGold} when complete</span>
+                            <UiButton variant="primary" onClick={() => goToRecommended(lvl.recommendedScene)}>
+                              Go to the {lvl.recommendedScene === 'grocer' ? 'grocery store' : lvl.recommendedScene === 'cafe' ? 'café' : lvl.recommendedScene}
+                            </UiButton>
+                          </div>
+                        </>
+                      )}
+                      {isCompleted && <span className="cozy-journey-tag">Milestone · +{lvl.rewardGold} gold earned</span>}
+                    </div>
+                  </li>
                 )
               })}
-            </div>
+            </ol>
           </div>
         )}
 
@@ -612,9 +587,23 @@ export function PauseMenu() {
               </UiButton>
             </div>
 
-            {leaderLoading && <p className="cozy-muted-note">Refreshing café rankings…</p>}
+            {leaderStatus === 'offline' && (
+              <p className="cozy-leader-state">The leaderboard needs a cloud connection, so it isn't available in this build.</p>
+            )}
+            {leaderStatus === 'error' && (
+              <div className="cozy-leader-state is-error">
+                <p>We couldn't reach the leaderboard just now.</p>
+                <UiButton variant="tertiary" onClick={() => { playSfx('menuSelect'); setLeaderRetry(n => n + 1) }}>Try again</UiButton>
+              </div>
+            )}
+            {leaderStatus === 'ready' && leaderboardEntries.length === 0 && (
+              <p className="cozy-leader-state">
+                Nobody has earned gold in the {leaderPeriod === '24h' ? 'last 24 hours' : 'last 7 days'} yet. Serve a guest at the café to take the top spot.
+              </p>
+            )}
 
-            <div className="cozy-leader-table" role="table" aria-label="Player rankings">
+            {(leaderStatus === 'loading' || (leaderStatus === 'ready' && leaderboardEntries.length > 0)) && (
+            <div className="cozy-leader-table" role="table" aria-label="Player rankings" aria-busy={leaderStatus === 'loading'}>
               <div className="cozy-leader-row is-head" role="row">
                 <span role="columnheader">Rank</span>
                 <span role="columnheader">Player</span>
@@ -641,7 +630,17 @@ export function PauseMenu() {
                   </div>
                 )
               })}
+              {leaderStatus === 'loading' && [0, 1, 2].map(i => (
+                <div key={`loading-${i}`} className="cozy-leader-row is-loading" role="row" aria-hidden>
+                  <span /><span /><span /><span />
+                </div>
+              ))}
             </div>
+            )}
+
+            {leaderStatus !== 'offline' && (
+              <p className="cozy-muted-note">You've earned ✦ {myRecentGold.toLocaleString()} gold at the counter in this period.</p>
+            )}
           </div>
         )}
 

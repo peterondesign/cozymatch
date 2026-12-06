@@ -34,6 +34,7 @@ import { CharacterPaletteContext, knitTexture, Mat, useCharacterLook } from './c
 import { createFrontLockGeometry, createHairFallGeometry, createHairShellGeometry, hairShell } from './character-hair'
 import {
   evaluateCharacterPose,
+  expressionFor,
   getRestPose,
   lerpPose,
   type AnimationState,
@@ -48,6 +49,8 @@ export interface CharacterProps {
   direction?: Direction8
   staticPose?: boolean
   scale?: number
+  /** Walk cadence multiplier for faster movers */
+  pace?: number
 }
 
 // Memoized shared geometry cache so multiple characters/turnaround views reuse GPU buffers
@@ -159,6 +162,7 @@ export function Character({
   direction = 's',
   staticPose = false,
   scale = 1,
+  pace = 1,
 }: CharacterProps) {
   const geom = useMemo(() => getSharedGeometries(), [])
 
@@ -183,7 +187,7 @@ export function Character({
 
   useFrame(({ clock }, dt) => {
     // Elders move at a gentler pace and carry a slight forward lean
-    const target = evaluateCharacterPose(animationState, clock.elapsedTime * (elder ? 0.82 : 1), direction, staticPose)
+    const target = evaluateCharacterPose(animationState, clock.elapsedTime * (elder ? 0.82 : 1), direction, staticPose, pace)
     if (elder) {
       target.torsoPitch += 0.07
       target.headPitch -= 0.05
@@ -237,6 +241,8 @@ export function Character({
     }
   })
 
+  const expression = expressionFor(animationState)
+  const browLift = expression === 'beam' ? 0.056 : expression === 'puzzled' ? 0.058 : 0.048
   const headS = profile.headScale
   const bodyS = profile.bodyScale
   const look = useCharacterLook()
@@ -482,15 +488,21 @@ export function Character({
                 </mesh>
               ))}
 
-              <mesh geometry={geom.browL} position={[0, 0.048, 0.165]} scale={[1, elder ? 1.25 : 1.1, 1]}>
+              <mesh geometry={geom.browL} position={[0, browLift, 0.165]} rotation={[0, 0, expression === 'frown' ? -0.18 : expression === 'puzzled' ? 0.12 : 0]} scale={[1, elder ? 1.25 : 1.1, 1]}>
                 <Mat role="eyebrows" />
               </mesh>
-              <mesh geometry={geom.browR} position={[0, 0.048, 0.165]} scale={[1, elder ? 1.25 : 1.1, 1]}>
+              <mesh geometry={geom.browR} position={[0, expression === 'puzzled' ? 0.048 : browLift, 0.165]} rotation={[0, 0, expression === 'frown' ? 0.18 : 0]} scale={[1, elder ? 1.25 : 1.1, 1]}>
                 <Mat role="eyebrows" />
               </mesh>
 
-              <mesh geometry={geom.smile} position={[0, -0.060, 0.174]} scale={[0.88, 0.92, 0.92]}>
-                <Mat role="mouth" />
+              {/* The mouth flips into a frown or rounds into a puzzled "o" with the expression */}
+              <mesh
+                geometry={expression === 'puzzled' ? geom.eye : geom.smile}
+                position={[0, expression === 'frown' ? -0.068 : -0.060, expression === 'puzzled' ? 0.168 : 0.174]}
+                rotation={[0, 0, expression === 'frown' ? Math.PI : 0]}
+                scale={expression === 'puzzled' ? [0.6, 0.75, 0.5] : expression === 'beam' ? [1.12, 1.35, 1] : [0.88, 0.92, 0.92]}
+              >
+                <Mat role={expression === 'puzzled' ? 'eyes' : 'mouth'} />
               </mesh>
 
               {profile.hood ? (

@@ -19,14 +19,28 @@ describe('garden growth rules', () => {
     expect(roundGrowth(120)).toBe(100)
   })
 
+  // Passive growth accrued over a span, for tests that look at other rules
+  const passive = (ms: number) => Math.floor(ms / GARDEN_RULES.passiveIntervalMs) * GARDEN_RULES.passiveGrowth
+
   it('applies the missed penalty once, only after the grace period', () => {
     const plant = { ...grownTo(20), dueAt: start }
-    const duringGrace = syncPlant(strawberry, plant, start + GARDEN_RULES.missGraceMs - 1)
-    expect(duringGrace.growth).toBe(20)
-    const missed = syncPlant(strawberry, plant, start + GARDEN_RULES.missGraceMs)
-    expect(getPlantStatus(missed, start + GARDEN_RULES.missGraceMs)).toBe('missed')
-    expect(missed.growth).toBe(20 - GARDEN_RULES.missedPenalty)
-    expect(syncPlant(strawberry, missed, start + 5 * HOUR).growth).toBe(missed.growth)
+    const graceEnd = start + GARDEN_RULES.missGraceMs
+    const duringGrace = syncPlant(strawberry, plant, graceEnd - 1)
+    expect(duringGrace.growth).toBe(20 + passive(GARDEN_RULES.missGraceMs - 1))
+    const missed = syncPlant(strawberry, plant, graceEnd)
+    expect(getPlantStatus(missed, graceEnd)).toBe('missed')
+    expect(missed.growth).toBe(20 + passive(GARDEN_RULES.missGraceMs) - GARDEN_RULES.missedPenalty)
+    // Later syncs only add passive growth: the penalty is not applied twice
+    expect(syncPlant(strawberry, missed, start + 5 * HOUR).growth).toBe(missed.growth + passive(5 * HOUR - GARDEN_RULES.missGraceMs))
+  })
+
+  it('grows a little on its own, but never once ripe or picked', () => {
+    expect(syncPlant(strawberry, grownTo(10), start + HOUR).growth).toBe(10 + 6 * GARDEN_RULES.passiveGrowth)
+    // Partial intervals carry over rather than being lost
+    const partial = syncPlant(strawberry, grownTo(10), start + 15 * 60 * 1000)
+    expect(syncPlant(strawberry, partial, start + 20 * 60 * 1000).growth).toBe(11)
+    const picked = { ...grownTo(100), harvested: true }
+    expect(syncPlant(strawberry, picked, start + 10 * HOUR).growth).toBe(100)
   })
 
   it('moves maintenance to a two-hour countdown and adds reward growth', () => {

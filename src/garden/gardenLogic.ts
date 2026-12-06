@@ -15,6 +15,13 @@ export const GARDEN_RULES = {
   adReward: 25,
   adsPerPlantPerDay: 3,
   historyLimit: 12,
+  /**
+   * Plants also grow on their own: +0.5% every 10 minutes. Left entirely alone a crop ripens in
+   * about 33 hours, so the garden keeps going between sessions, while caring for it every window
+   * (+5% each) and the daily ads bring a harvest within a day, which keeps tending worthwhile.
+   */
+  passiveGrowth: 0.5,
+  passiveIntervalMs: 10 * 60 * 1000,
 } as const
 
 export type PlantStatus = 'due' | 'waiting' | 'missed' | 'ready' | 'harvested'
@@ -31,6 +38,8 @@ export type PlantProgress = {
   adDay: string
   adsWatched: number
   history: Activity[]
+  /** Up to when passive growth has been counted */
+  grownAt?: number
 }
 
 export type ActionOutcome = { ok: boolean; plant: PlantProgress; reason?: string; quantity?: number }
@@ -43,7 +52,7 @@ export function roundGrowth(value: number) {
 }
 
 export function createPlantProgress(now: number): PlantProgress {
-  return { growth: 0, dueAt: now, penalizedDueAt: null, harvested: false, adDay: dayKey(now), adsWatched: 0, history: [] }
+  return { growth: 0, dueAt: now, penalizedDueAt: null, harvested: false, adDay: dayKey(now), adsWatched: 0, history: [], grownAt: now }
 }
 
 export function getPlantStatus(plant: PlantProgress, now: number): PlantStatus {
@@ -59,9 +68,20 @@ const withActivity = (plant: PlantProgress, activity: Activity): PlantProgress =
 
 const fail = (plant: PlantProgress, reason: string): ActionOutcome => ({ ok: false, plant, reason })
 
-/** Applies the new-day ad reset and the one-time missed penalty. Call before every read or action. */
+/** Growth that accrued on its own since it was last counted; nothing accrues once ripe or picked */
+function applyPassiveGrowth(plant: PlantProgress, now: number): PlantProgress {
+  if (plant.grownAt === undefined) return { ...plant, grownAt: now }
+  if (plant.harvested || plant.growth >= GARDEN_RULES.maxGrowth) return plant
+  const { passiveGrowth, passiveIntervalMs } = GARDEN_RULES
+  const steps = Math.floor((now - plant.grownAt) / passiveIntervalMs)
+  if (steps <= 0) return plant
+  return { ...plant, growth: roundGrowth(plant.growth + steps * passiveGrowth), grownAt: plant.grownAt + steps * passiveIntervalMs }
+}
+
+/** Applies passive growth, the new-day ad reset and the one-time missed penalty. Call before every read or action. */
 export function syncPlant(def: GardenPlantDef, plant: PlantProgress, now: number): PlantProgress {
-  let next = plant.adDay === dayKey(now) ? plant : { ...plant, adDay: dayKey(now), adsWatched: 0 }
+  let next = applyPassiveGrowth(plant, now)
+  next = next.adDay === dayKey(now) ? next : { ...next, adDay: dayKey(now), adsWatched: 0 }
   if (getPlantStatus(next, now) === 'missed' && next.penalizedDueAt !== next.dueAt) {
     const { missedPenalty } = GARDEN_RULES
     next = withActivity(
@@ -112,7 +132,7 @@ export function growAgain(def: GardenPlantDef, plant: PlantProgress, now: number
   const synced = syncPlant(def, plant, now)
   if (getPlantStatus(synced, now) !== 'harvested') return fail(synced, 'Harvest the plant before growing it again.')
   const next = withActivity(
-    { ...synced, growth: 0, harvested: false, dueAt: now, penalizedDueAt: null },
+    { ...synced, growth: 0, harvested: false, dueAt: now, penalizedDueAt: null, grownAt: now },
     { text: 'Growing again. Maintenance restarted.', tone: 'neutral', at: now },
   )
   return { ok: true, plant: next }

@@ -392,3 +392,40 @@
 .vs-park-action-btn--primary:hover {
   background: linear-gradient(180deg, #ffe285 0%, #f0be4a 100%);
 }
+
+/* ---------- Conversations ---------- */
+.vs-park-dialogue {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  z-index: 7;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.vs-park-dialogue-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.vs-park-dialogue-meta .vs-park-walkaway {
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 14px;
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
+.vs-park-outcome {
+  position: absolute;
+  bottom: 70px;
+  left: 50%;
+  z-index: 8;
+  transform: translateX(-50%);
+  pointer-events: none;
+}

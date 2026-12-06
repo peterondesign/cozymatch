@@ -11,6 +11,8 @@ import {
 } from './gameData'
 import { useGrocerStore } from '../store'
 import { useGardenStore, type GardenProgress } from '../garden/gardenStore'
+import { createGoldBoost, type ConversationOutcomeKind, type GoldBoost } from './goldBoost'
+import { recordCloudGoldEarning } from './supabaseSync'
 
 export type MenuScreen =
   | 'main'
@@ -91,6 +93,10 @@ type GameStore = {
   equippedUpgrades: EquippedUpgrades
   earningsHistory: GoldEarningEntry[]
   lastSyncedAt: number | null
+  /** The active conversation gold multiplier; wall-clock based, so it keeps counting across scenes */
+  goldBoost: GoldBoost | null
+  /** Park visitors who were won over and are on their way to the café (character profile ids) */
+  invitedGuests: string[]
 
   // Non-persisted UI runtime state
   menuOpen: boolean
@@ -113,7 +119,9 @@ type GameStore = {
 
   recordEvent: (eventType: GameEventType, amount?: number) => void
   recordGoldEarned: (amount: number, source?: string) => void
-  selectLevel: (level: number) => void
+  applyConversationOutcome: (result: { outcome: ConversationOutcomeKind; goodRead: boolean; headsToCafe: boolean }, profileId: string) => void
+  clearExpiredGoldBoost: (now?: number) => void
+  takeInvitedGuest: () => string | null
   buyUpgrade: (upgradeId: string) => { ok: boolean; message: string }
   equipUpgrade: (upgradeId: string) => void
   markSynced: (timestamp?: number) => void
@@ -194,6 +202,8 @@ export const useGameStore = create<GameStore>()(
       equippedUpgrades: { ...DEFAULT_EQUIPPED, decor: [] },
       earningsHistory: [],
       lastSyncedAt: null,
+      goldBoost: null,
+      invitedGuests: [],
 
       menuOpen: false,
       activeMenuScreen: 'main',
@@ -292,14 +302,31 @@ export const useGameStore = create<GameStore>()(
         set(state => ({
           earningsHistory: [...state.earningsHistory, entry].slice(-MAX_EARNINGS_HISTORY),
         }))
+        // The leaderboard ranks the shared ledger, so every earning is recorded there too
+        void recordCloudGoldEarning(get().recoveryCode, clean, source).catch(() => {})
         get().recordEvent('earn_gold', clean)
       },
 
-      selectLevel: (level) => {
-        const state = get()
-        const maxUnlocked = Math.min(LEVELS.length, Math.max(state.currentLevel, ...(state.completedLevels.length ? state.completedLevels.map(l => l + 1) : [1])))
-        if (level < 1 || level > maxUnlocked) return
-        set({ currentLevel: level, menuOpen: false })
+
+      applyConversationOutcome: (result, profileId) => {
+        get().recordEvent('converse', 1)
+        if (result.goodRead) get().recordEvent('good_conversation', 1)
+        // A new outcome replaces the running one; a neutral chat leaves any running boost alone
+        const boost = createGoldBoost(result.outcome)
+        if (boost) set({ goldBoost: boost })
+        if (result.headsToCafe) set(state => ({ invitedGuests: [...state.invitedGuests, profileId].slice(-3) }))
+      },
+
+      clearExpiredGoldBoost: (now = Date.now()) => {
+        const boost = get().goldBoost
+        if (boost && boost.expiresAt <= now) set({ goldBoost: null })
+      },
+
+      takeInvitedGuest: () => {
+        const [next, ...rest] = get().invitedGuests
+        if (!next) return null
+        set({ invitedGuests: rest })
+        return next
       },
 
       buyUpgrade: (upgradeId) => {
@@ -437,6 +464,8 @@ export const useGameStore = create<GameStore>()(
           equippedUpgrades: { ...DEFAULT_EQUIPPED, decor: [] },
           earningsHistory: [],
           lastSyncedAt: null,
+          goldBoost: null,
+          invitedGuests: [],
           menuOpen: false,
           activeMenuScreen: 'main',
           levelUpToast: null,
@@ -465,6 +494,8 @@ export const useGameStore = create<GameStore>()(
         equippedUpgrades,
         earningsHistory,
         lastSyncedAt,
+        goldBoost,
+        invitedGuests,
       }) => ({
         onboarded,
         playerName,
@@ -480,6 +511,8 @@ export const useGameStore = create<GameStore>()(
         equippedUpgrades,
         earningsHistory,
         lastSyncedAt,
+        goldBoost,
+        invitedGuests,
       }),
     },
   ),

@@ -15,6 +15,10 @@ export type GameEventType =
   | 'harvest_garden'
   | 'buy_upgrade'
   | 'earn_gold'
+  /** Finished a park conversation, whatever the outcome */
+  | 'converse'
+  /** A socially good read: a positive outcome (1.5× or 2×), or respectfully stepping back from someone who wanted to go */
+  | 'good_conversation'
 
 export type LevelObjective = {
   id: string
@@ -27,116 +31,143 @@ export type LevelDef = {
   level: number
   title: string
   subtitle: string
+  /** The one thing this level teaches, shown on the level map */
+  lesson: string
   rewardGold: number
   recommendedScene: SceneId
   objectives: LevelObjective[]
 }
 
+/**
+ * One persistent world, one level at a time. Each level teaches a single system and builds on the
+ * ones before it; completed levels become milestones rather than places to go back to.
+ */
 export const LEVELS: LevelDef[] = [
   {
     level: 1,
     title: 'First Whisk',
-    subtitle: 'Stock your pantry and greet your first guests',
-    rewardGold: 100,
-    recommendedScene: 'grocer',
+    subtitle: 'Your matcha stall opens for the very first time',
+    lesson: 'Prepare and serve matcha at the café',
+    rewardGold: 60,
+    recommendedScene: 'cafe',
     objectives: [
-      { id: 'visit_grocer', label: 'Visit the grocery store', eventType: 'visit_grocer', target: 1 },
-      { id: 'buy_items', label: 'Purchase ingredients', eventType: 'purchase_items', target: 1 },
       { id: 'serve_2', label: 'Serve two customers', eventType: 'serve_customer', target: 2 },
+      { id: 'earn_40', label: 'Earn 40 gold at the counter', eventType: 'earn_gold', target: 40 },
     ],
   },
   {
     level: 2,
     title: 'Garden Sprouts',
-    subtitle: 'Grow fresh tea leaves and berries outside',
-    rewardGold: 140,
+    subtitle: 'Grow your own ingredients',
+    lesson: 'Care for a plant in the garden',
+    rewardGold: 80,
     recommendedScene: 'garden',
     objectives: [
-      { id: 'visit_garden', label: 'Visit the matcha garden', eventType: 'visit_garden', target: 1 },
-      { id: 'tend_1', label: 'Tend a garden plant', eventType: 'maintain_garden', target: 1 },
-      { id: 'serve_3', label: 'Serve three customers', eventType: 'serve_customer', target: 3 },
+      { id: 'visit_garden', label: 'Visit the garden', eventType: 'visit_garden', target: 1 },
+      { id: 'tend_1', label: 'Care for a plant', eventType: 'maintain_garden', target: 1 },
+      { id: 'serve_2', label: 'Serve two customers', eventType: 'serve_customer', target: 2 },
     ],
   },
   {
     level: 3,
-    title: 'Morning Rush',
-    subtitle: 'Keep the counter stocked and guests smiling',
-    rewardGold: 180,
-    recommendedScene: 'cafe',
+    title: 'Supply Run',
+    subtitle: 'Keep the pantry stocked',
+    lesson: 'Buy ingredients at the grocery store',
+    rewardGold: 100,
+    recommendedScene: 'grocer',
     objectives: [
       { id: 'visit_grocer', label: 'Visit the grocery store', eventType: 'visit_grocer', target: 1 },
-      { id: 'buy_3', label: 'Purchase ingredients', eventType: 'purchase_items', target: 3 },
-      { id: 'serve_4', label: 'Serve four customers', eventType: 'serve_customer', target: 4 },
+      { id: 'buy_3', label: 'Buy three ingredients', eventType: 'purchase_items', target: 3 },
+      { id: 'serve_3', label: 'Serve three customers', eventType: 'serve_customer', target: 3 },
     ],
   },
   {
     level: 4,
-    title: 'Cozy Glow',
-    subtitle: 'Personalise your café and craft great drinks',
-    rewardGold: 220,
-    recommendedScene: 'cafe',
+    title: 'Hello, Neighbour',
+    subtitle: 'Make friends in the park',
+    lesson: 'Wave to someone in the park and have a good conversation',
+    rewardGold: 120,
+    recommendedScene: 'park',
     objectives: [
-      { id: 'upgrade_1', label: 'Purchase a café upgrade', eventType: 'buy_upgrade', target: 1 },
-      { id: 'excellent_1', label: 'Serve an excellent drink', eventType: 'excellent_order', target: 1 },
-      { id: 'serve_5', label: 'Serve five customers', eventType: 'serve_customer', target: 5 },
+      { id: 'talk_2', label: 'Talk with two park visitors', eventType: 'converse', target: 2 },
+      { id: 'good_talk_1', label: 'Have one good conversation', eventType: 'good_conversation', target: 1 },
+      { id: 'serve_3', label: 'Serve three customers', eventType: 'serve_customer', target: 3 },
     ],
   },
   {
     level: 5,
-    title: 'Harvest Festival',
-    subtitle: 'Bring home-grown ingredients to the counter',
-    rewardGold: 260,
-    recommendedScene: 'garden',
+    title: 'Cozy Glow',
+    subtitle: 'Make the café your own',
+    lesson: 'Buy a decoration for your café',
+    rewardGold: 150,
+    recommendedScene: 'cafe',
     objectives: [
-      { id: 'harvest_1', label: 'Harvest from the garden', eventType: 'harvest_garden', target: 1 },
-      { id: 'buy_5', label: 'Purchase five ingredients', eventType: 'purchase_items', target: 5 },
-      { id: 'serve_6', label: 'Serve six customers', eventType: 'serve_customer', target: 6 },
+      { id: 'upgrade_1', label: 'Buy a café decoration', eventType: 'buy_upgrade', target: 1 },
+      { id: 'excellent_1', label: 'Serve an excellent drink', eventType: 'excellent_order', target: 1 },
+      { id: 'serve_4', label: 'Serve four customers', eventType: 'serve_customer', target: 4 },
     ],
   },
   {
     level: 6,
+    title: 'Harvest Festival',
+    subtitle: 'From garden to cup',
+    lesson: 'Harvest a fully grown ingredient',
+    rewardGold: 200,
+    recommendedScene: 'garden',
+    objectives: [
+      { id: 'harvest_1', label: 'Harvest from the garden', eventType: 'harvest_garden', target: 1 },
+      { id: 'buy_5', label: 'Buy five ingredients', eventType: 'purchase_items', target: 5 },
+      { id: 'serve_5', label: 'Serve five customers', eventType: 'serve_customer', target: 5 },
+    ],
+  },
+  {
+    level: 7,
     title: 'Tea House Expansion',
-    subtitle: 'Grow your café reputation across the park',
-    rewardGold: 320,
+    subtitle: 'A reputation for quality',
+    lesson: 'Combine great drinks with a more beautiful café',
+    rewardGold: 260,
     recommendedScene: 'cafe',
     objectives: [
-      { id: 'upgrade_2', label: 'Unlock another café upgrade', eventType: 'buy_upgrade', target: 1 },
+      { id: 'upgrade_2', label: 'Buy another decoration', eventType: 'buy_upgrade', target: 1 },
       { id: 'excellent_2', label: 'Serve two excellent drinks', eventType: 'excellent_order', target: 2 },
       { id: 'earn_250', label: 'Earn 250 gold at the counter', eventType: 'earn_gold', target: 250 },
     ],
   },
   {
-    level: 7,
+    level: 8,
     title: 'Matcha Connoisseur',
-    subtitle: 'Master smooth foams and layered pours',
-    rewardGold: 380,
-    recommendedScene: 'cafe',
+    subtitle: 'Every part of the business, working together',
+    lesson: 'Grow, charm and craft in the same day',
+    rewardGold: 320,
+    recommendedScene: 'park',
     objectives: [
       { id: 'excellent_3', label: 'Serve three excellent drinks', eventType: 'excellent_order', target: 3 },
-      { id: 'tend_3', label: 'Tend garden plants three times', eventType: 'maintain_garden', target: 3 },
-      { id: 'serve_8', label: 'Serve eight customers', eventType: 'serve_customer', target: 8 },
+      { id: 'tend_3', label: 'Care for plants three times', eventType: 'maintain_garden', target: 3 },
+      { id: 'good_talk_2', label: 'Have two good conversations', eventType: 'good_conversation', target: 2 },
     ],
   },
   {
-    level: 8,
+    level: 9,
     title: 'Sakura Season',
-    subtitle: 'Welcome a bustling spring crowd',
-    rewardGold: 450,
+    subtitle: 'The busiest week of spring',
+    lesson: 'Keep up with a busy crowd',
+    rewardGold: 400,
     recommendedScene: 'cafe',
     objectives: [
-      { id: 'buy_8', label: 'Purchase eight ingredients', eventType: 'purchase_items', target: 8 },
+      { id: 'buy_8', label: 'Buy eight ingredients', eventType: 'purchase_items', target: 8 },
       { id: 'earn_450', label: 'Earn 450 gold at the counter', eventType: 'earn_gold', target: 450 },
       { id: 'serve_10', label: 'Serve ten customers', eventType: 'serve_customer', target: 10 },
     ],
   },
   {
-    level: 9,
+    level: 10,
     title: 'Grand Matcha Master',
-    subtitle: 'The coziest tea house in town',
+    subtitle: 'The coziest tea house in the park',
+    lesson: 'Master every part of the café',
     rewardGold: 600,
     recommendedScene: 'cafe',
     objectives: [
-      { id: 'upgrade_3', label: 'Purchase a café upgrade', eventType: 'buy_upgrade', target: 1 },
+      { id: 'upgrade_3', label: 'Buy a café decoration', eventType: 'buy_upgrade', target: 1 },
       { id: 'excellent_5', label: 'Serve five excellent drinks', eventType: 'excellent_order', target: 5 },
       { id: 'earn_700', label: 'Earn 700 gold at the counter', eventType: 'earn_gold', target: 700 },
     ],
@@ -422,14 +453,6 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     price: 420,
     previewKind: 'sakura-bonsai',
   },
-]
-
-export const RIVAL_LEADERBOARD_PLAYERS = [
-  { id: 'npc-mochi', displayName: 'MatchaMochi', avatarId: 'avatar-4', level: 8, gold24h: 640, gold7d: 2450 },
-  { id: 'npc-honey', displayName: 'HoneyLeaf', avatarId: 'avatar-9', level: 7, gold24h: 520, gold7d: 2100 },
-  { id: 'npc-bean', displayName: 'CozyBean', avatarId: 'avatar-14', level: 6, gold24h: 430, gold7d: 1850 },
-  { id: 'npc-whisk', displayName: 'LittleWhisk', avatarId: 'avatar-2', level: 5, gold24h: 310, gold7d: 1420 },
-  { id: 'npc-yuzu', displayName: 'YuzuCloud', avatarId: 'avatar-17', level: 4, gold24h: 220, gold7d: 980 },
 ]
 
 const CODE_WORDS_A = [

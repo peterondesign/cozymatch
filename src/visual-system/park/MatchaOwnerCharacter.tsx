@@ -75,19 +75,26 @@ const sharedAssets = () => (shared ??= { star: makeGoldStarGeom(), halo: makeHal
 export function MatchaOwnerCharacter({
   actorRef,
   scale = 0.96,
+  hideStar = false,
 }: {
   actorRef: React.RefObject<PlayableOwnerState>
   scale?: number
+  /** Close-ups (conversations) put the star away so it never fills the frame */
+  hideStar?: boolean
 }) {
   const assets = useMemo(sharedAssets, [])
   const rootRef = useRef<THREE.Group>(null)
   const starRef = useRef<THREE.Group>(null)
   const [animation, setAnimation] = useState<AnimationState>('idle')
+  // Stride cadence follows the actual walking speed, so feet keep up with the ground
+  const [pace, setPace] = useState(1)
 
   useFrame(({ clock }) => {
     const actor = actorRef.current
     if (!actor) return
     if (actor.animationState !== animation) setAnimation(actor.animationState)
+    const nextPace = actor.walkSpeed > 0 ? Math.round((actor.walkSpeed / 1.05) * 4) / 4 : 1
+    if (nextPace !== pace) setPace(nextPace)
     if (rootRef.current) {
       rootRef.current.position.set(actor.x, actor.y, actor.z)
       rootRef.current.rotation.y = actor.yaw
@@ -107,9 +114,9 @@ export function MatchaOwnerCharacter({
           <planeGeometry args={[1.05, 1.05]} />
           <meshBasicMaterial map={assets.shadow} transparent depthWrite={false} />
         </mesh>
-        <Character profile={OWNER} animationState={animation} scale={scale} />
+        <Character profile={OWNER} animationState={animation} scale={scale} pace={pace} />
       </group>
-      <group ref={starRef}>
+      <group ref={starRef} visible={!hideStar}>
         <sprite scale={[1.15, 1.15, 1.15]}>
           <spriteMaterial map={assets.halo} transparent depthWrite={false} toneMapped={false} fog={false} />
         </sprite>

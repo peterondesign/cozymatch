@@ -15,6 +15,7 @@ import './styles.css'
 // WebGL page: loaded on demand so three.js stays out of the entry bundle
 const CafePage = lazy(() => import('./visual-system/cafe/CafePage').then(m => ({ default: m.CafePage })))
 const DecorPreviewPage = lazy(() => import('./visual-system/cafe/decor/DecorPreviewPage').then(m => ({ default: m.DecorPreviewPage })))
+const ConversationPreviewPage = lazy(() => import('./visual-system/conversation/ConversationPreviewPage').then(m => ({ default: m.ConversationPreviewPage })))
 
 const path = normalizeRoutePath(window.location.pathname)
 const visualSystemScene = visualSystemSceneFromRoute(path)
@@ -26,6 +27,7 @@ const visualScene = visualSystemScene === null ? null
           : visualSystemScene === 'cafe' ? <CafePage />
             : visualSystemScene === 'garden' ? <GardenPage />
               : visualSystemScene === 'decor' ? <DecorPreviewPage />
+              : visualSystemScene === 'conversation' ? <ConversationPreviewPage />
               : <CharactersPage />
 
 // Playable routes intentionally live outside the visual-system registry.

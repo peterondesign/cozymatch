@@ -44,6 +44,22 @@ describe('cafe recipes and order outcomes', () => {
     expect(outcome.totalCoins).toBe(hotMatcha.basePay + outcome.tipCoins + 18)
   })
 
+  it('applies the park conversation multiplier to the whole payout, tip included', () => {
+    const base = evaluateOrderOutcome({ recipe: hotMatcha, stepScores: [95, 92, 98, 90, 96, 94], streak: 2, pantryMatches: 2 })
+    const boosted = evaluateOrderOutcome({ recipe: hotMatcha, stepScores: [95, 92, 98, 90, 96, 94], streak: 2, pantryMatches: 2, goldMultiplier: 2 })
+    expect(boosted.totalCoins).toBe(base.totalCoins * 2)
+    expect(boosted.boostCoins).toBe(base.totalCoins)
+    const penalised = evaluateOrderOutcome({ recipe: hotMatcha, stepScores: [75, 80, 70, 82, 78, 72], streak: 0, pantryMatches: 0, goldMultiplier: 0.5 })
+    expect(penalised.boostCoins).toBeLessThan(0)
+    expect(penalised.totalCoins).toBe(Math.round((hotMatcha.basePay + penalised.tipCoins) * 0.5))
+  })
+
+  it('only tips a satisfied guest when the tip roll succeeds', () => {
+    const scores = [75, 80, 70, 82, 78, 72]
+    expect(evaluateOrderOutcome({ recipe: hotMatcha, stepScores: scores, streak: 0, pantryMatches: 0, tipChance: 0.7, tipRoll: 0.9 }).tipCoins).toBe(0)
+    expect(evaluateOrderOutcome({ recipe: hotMatcha, stepScores: scores, streak: 0, pantryMatches: 0, tipChance: 1, tipRoll: 0.9 }).tipCoins).toBeGreaterThan(0)
+  })
+
   it('awards standard Win (2 stars) between 60% and 89%', () => {
     const outcome = evaluateOrderOutcome({
       recipe: hotMatcha,

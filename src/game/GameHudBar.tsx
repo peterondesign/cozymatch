@@ -7,9 +7,10 @@ import { getLevelCompletion, useGameStore } from './gameStore'
 import { UiButton } from '../visual-system/ui/Button'
 import { HudChip } from '../visual-system/ui/HudChip'
 import { CoinIcon, MoonIcon, SunIcon, CoreIcon, MenuIcon } from '../visual-system/ui/icons'
+import { ActiveGoldBoost } from './ActiveGoldBoost'
 
 type Props = {
-  /** When true (Grocer3D), renders id="coins" so the imperative grocer script can drive the number directly. */
+  /** When true (the grocery store), renders id="coins" so the imperative grocer script can drive the number directly. */
   grocerManaged?: boolean
   /** Optional coin delta pop (e.g. +45 in Café). */
   earnedPop?: { key: number; amount: number }
@@ -65,6 +66,9 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
           <em key={earnedPop.key} className="cozy-gold-pop">+{earnedPop.amount}</em>
         )}
       </HudChip>
+
+      {/* Conversation gold multiplier, counting down beside the balance it boosts */}
+      <ActiveGoldBoost />
 
       {/* Time pill */}
       <HudChip variant="cream" icon={isEvening ? <MoonIcon size={22} /> : <SunIcon size={22} />}>

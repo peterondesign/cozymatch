@@ -1,0 +1,569 @@
+/* Park conversations: speech bubbles, replies, progress, outcome stamp, gold multiplier chip */
+
+.vs-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Speech bubble ---------- */
+/* Anchored by its tail: the bubble sits just above the speaker's head */
+.vs-speech-anchor {
+  transform: translate(-50%, calc(-100% - 10px));
+}
+
+/* Beside the head instead, tail pointing back at the speaker */
+.vs-speech-anchor.is-beside.is-left {
+  transform: translate(calc(-100% - 70px), -50%);
+}
+
+.vs-speech-anchor.is-beside.is-right {
+  transform: translate(70px, -50%);
+}
+
+.vs-speech-anchor.is-beside .vs-speech::after {
+  top: 50%;
+  bottom: auto;
+  left: auto;
+  margin: -7.5px 0 0;
+}
+
+.vs-speech-anchor.is-beside.is-left .vs-speech::after {
+  right: -8px;
+  transform: rotate(-45deg);
+}
+
+.vs-speech-anchor.is-beside.is-right .vs-speech::after {
+  left: -8px;
+  transform: rotate(135deg);
+}
+
+.vs-speech {
+  position: relative;
+  width: max-content;
+  max-width: min(300px, 70vw);
+  padding: 12px 16px 12px;
+  border: 1.5px solid #e2cfa8;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #fffdf7 0%, #fbf1dd 100%);
+  box-shadow:
+    0 10px 22px rgba(74, 44, 20, 0.18),
+    0 2px 1px rgba(255, 255, 255, 0.9) inset;
+  color: #3e2414;
+  font-family: ui-rounded, "Nunito", "Trebuchet MS", "Avenir Next", system-ui, sans-serif;
+  pointer-events: none;
+  animation: vs-speech-in 260ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  transform-origin: 50% 100%;
+}
+
+.vs-speech::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 15px;
+  height: 15px;
+  margin-left: -7.5px;
+  border-right: 1.5px solid #e2cfa8;
+  border-bottom: 1.5px solid #e2cfa8;
+  background: #fbf1dd;
+  transform: rotate(45deg);
+  border-bottom-right-radius: 4px;
+}
+
+.vs-speech.is-player {
+  border-color: #b9d38c;
+  background: linear-gradient(180deg, #f8fdf0 0%, #e8f3d2 100%);
+}
+
+.vs-speech.is-player::after {
+  border-color: #b9d38c;
+  background: #e8f3d2;
+}
+
+.vs-speech-name {
+  position: absolute;
+  top: -11px;
+  left: 14px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #8e613e, #6e4529);
+  color: #fff6e6;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.vs-speech.is-player .vs-speech-name {
+  background: linear-gradient(180deg, #7aa64a, #5c8634);
+}
+
+.vs-speech-text {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+/* Untyped text keeps its space, so the bubble never jumps in size while typing */
+.vs-speech-ghost {
+  color: transparent;
+}
+
+@keyframes vs-speech-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.86); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Replies ---------- */
+.vs-dialogue-options {
+  display: flex;
+  gap: 12px;
+  width: min(1100px, calc(100vw - 32px));
+  pointer-events: auto;
+}
+
+.vs-dialogue-options .vs-dialogue-option {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 66px;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 18px 12px 12px;
+  border-radius: 22px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  animation: vs-option-in 320ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+
+.vs-dialogue-option:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.03);
+}
+
+.vs-dialogue-option:focus-visible {
+  outline: 3px solid #7aa64a;
+  outline-offset: 2px;
+}
+
+.vs-dialogue-option kbd {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #8e613e, #6e4529);
+  color: #fff6e6;
+  font: 800 0.85rem/1 ui-rounded, "Nunito", system-ui, sans-serif;
+  box-shadow: 0 -2px 0 rgba(56, 33, 16, 0.5) inset;
+}
+
+.vs-dialogue-options.is-disabled {
+  opacity: 0.6;
+}
+
+@keyframes vs-option-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 760px) {
+  .vs-dialogue-options {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .vs-dialogue-options .vs-dialogue-option {
+    min-height: 52px;
+    font-size: 0.9rem;
+  }
+}
+
+/* ---------- Progress ---------- */
+.vs-dialogue-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.86);
+  border: 1px solid rgba(222, 194, 153, 0.8);
+  color: #6b4a2e;
+  font: 800 0.78rem/1 ui-rounded, "Nunito", system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(4px);
+}
+
+.vs-dialogue-progress-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.vs-dialogue-progress-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e5d2b1;
+  transition: background 0.3s ease, transform 0.3s ease;
+}
+
+.vs-dialogue-progress-dots i.is-done {
+  background: #8fb35d;
+}
+
+.vs-dialogue-progress-dots i.is-current {
+  background: #6e4529;
+  transform: scale(1.25);
+}
+
+/* ---------- Outcome stamp ---------- */
+.vs-outcome {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-width: min(420px, calc(100vw - 40px));
+  text-align: center;
+  pointer-events: none;
+  animation-name: vs-outcome-life;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  font-family: ui-rounded, "Nunito", "Trebuchet MS", "Avenir Next", system-ui, sans-serif;
+}
+
+.vs-outcome-title {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.9);
+  color: #6b4a2e;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.vs-outcome-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 24px 10px 14px;
+  border-radius: 999px;
+  font-size: 2rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  box-shadow:
+    0 14px 30px rgba(40, 60, 20, 0.25),
+    0 2px 1px rgba(255, 255, 255, 0.7) inset,
+    0 -4px 0 rgba(0, 0, 0, 0.12) inset;
+}
+
+.vs-outcome-stamp small {
+  font-size: 0.85rem;
+  font-weight: 800;
+  opacity: 0.75;
+}
+
+.vs-outcome.is-up .vs-outcome-stamp {
+  color: #24400f;
+  background: linear-gradient(180deg, #effadb 0%, #cfe8a4 100%);
+  border: 2px solid #9fc46a;
+}
+
+.vs-outcome.is-down .vs-outcome-stamp {
+  color: #5e2a1f;
+  background: linear-gradient(180deg, #fbe9e2 0%, #ebc6b9 100%);
+  border: 2px solid #cf9a8a;
+}
+
+.vs-outcome.is-even .vs-outcome-stamp {
+  color: #4a2f1d;
+  background: linear-gradient(180deg, #fffdf8 0%, #f3e0bf 100%);
+  border: 2px solid #dec299;
+}
+
+.vs-outcome-insight {
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 14px;
+  background: rgba(255, 250, 240, 0.92);
+  color: #4a2f1d;
+  font-size: 0.92rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+/* Stamp in, hold, then lift away towards the gold balance */
+@keyframes vs-outcome-life {
+  0% { opacity: 0; transform: scale(0.6) translateY(10px); }
+  9% { opacity: 1; transform: scale(1.08); }
+  14% { transform: scale(1); }
+  82% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translate(-30vw, -62vh) scale(0.3); }
+}
+
+/* ---------- Gold multiplier chip ---------- */
+.vs-gold-boost {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 14px 0 5px;
+  border-radius: 999px;
+  font: 800 0.95rem/1 ui-rounded, "Nunito", "Trebuchet MS", system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  user-select: none;
+  animation: vs-boost-arrive 520ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.vs-gold-boost.is-up {
+  color: #2b4713;
+  background: linear-gradient(180deg, #f1fadf 0%, #d6ebb0 62%, #c4e094 100%);
+  border: 1.5px solid #a7c873;
+  box-shadow:
+    0 6px 12px rgba(80, 110, 40, 0.18),
+    0 2px 1px rgba(255, 255, 255, 0.8) inset,
+    0 -3px 0 rgba(130, 168, 70, 0.45) inset;
+}
+
+.vs-gold-boost.is-down {
+  color: #642c20;
+  background: linear-gradient(180deg, #fcefea 0%, #f0d2c7 62%, #e6bfb2 100%);
+  border: 1.5px solid #d2a090;
+  box-shadow:
+    0 6px 12px rgba(120, 60, 40, 0.16),
+    0 2px 1px rgba(255, 255, 255, 0.8) inset,
+    0 -3px 0 rgba(190, 130, 110, 0.4) inset;
+}
+
+.vs-gold-boost-ring {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+}
+
+.vs-gold-boost-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.vs-gold-boost-ring circle {
+  fill: none;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+
+.vs-gold-boost-track {
+  stroke: rgba(255, 255, 255, 0.65);
+}
+
+.vs-gold-boost.is-up .vs-gold-boost-fill {
+  stroke: #5f9a3c;
+}
+
+.vs-gold-boost.is-down .vs-gold-boost-fill {
+  stroke: #b0614f;
+}
+
+.vs-gold-boost-fill {
+  transition: stroke-dasharray 0.25s linear;
+}
+
+.vs-gold-boost-sep {
+  opacity: 0.45;
+}
+
+.vs-gold-boost time {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.vs-gold-boost.is-ending time {
+  animation: vs-boost-tick 1s ease-in-out infinite;
+}
+
+@keyframes vs-boost-arrive {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes vs-boost-tick {
+  50% { opacity: 0.4; }
+}
+
+@media (max-width: 760px) {
+  .vs-gold-boost {
+    min-height: 34px;
+    gap: 5px;
+    padding-right: 10px;
+    font-size: 0.8rem;
+  }
+
+  .vs-gold-boost-ring {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+/* ---------- Contextual wave ---------- */
+.vs-wave-btn {
+  animation: vs-wave-pop 380ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.vs-wave-btn kbd {
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.35);
+  font: 800 0.78rem/1.2 ui-rounded, "Nunito", system-ui, sans-serif;
+}
+
+.vs-wave-hand {
+  transform-origin: 60% 90%;
+  animation: vs-wave-hand 1.6s ease-in-out infinite;
+}
+
+@keyframes vs-wave-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.8); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes vs-wave-hand {
+  0%, 60%, 100% { transform: rotate(0); }
+  15% { transform: rotate(-16deg); }
+  30% { transform: rotate(12deg); }
+  45% { transform: rotate(-10deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vs-speech,
+  .vs-dialogue-option,
+  .vs-gold-boost,
+  .vs-wave-btn,
+  .vs-wave-hand {
+    animation: none;
+  }
+
+  .vs-outcome {
+    animation-name: vs-outcome-fade;
+  }
+}
+
+@keyframes vs-outcome-fade {
+  0% { opacity: 0; }
+  8%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---------- Visual-system preview page ---------- */
+.vs-convo-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(360px, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 16px 24px;
+  min-height: 100vh;
+  padding: 20px 24px;
+  background: linear-gradient(180deg, #fbf6ea, #f1e6cf);
+  color: #3e2414;
+  font-family: ui-rounded, "Nunito", "Trebuchet MS", "Avenir Next", system-ui, sans-serif;
+}
+
+.vs-convo-preview header {
+  grid-column: 1 / -1;
+}
+
+.vs-convo-preview h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.vs-convo-preview h2 {
+  margin: 18px 0 8px;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8a6a4e;
+}
+
+.vs-convo-preview header p,
+.vs-convo-preview-note {
+  margin: 4px 0 0;
+  color: #7a5c42;
+}
+
+.vs-convo-preview-stage {
+  position: sticky;
+  top: 20px;
+  align-self: start;
+  height: calc(100vh - 130px);
+  min-height: 460px;
+  overflow: hidden;
+  border-radius: 24px;
+  box-shadow: 0 12px 30px rgba(74, 44, 20, 0.15);
+}
+
+.vs-convo-preview-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+}
+
+.vs-convo-preview-outcome {
+  position: absolute;
+  left: 50%;
+  bottom: 60px;
+  transform: translateX(-50%);
+}
+
+.vs-convo-preview-panel {
+  overflow: auto;
+}
+
+.vs-convo-preview-panel .vs-dialogue-options {
+  width: 100%;
+  flex-direction: column;
+}
+
+.vs-convo-preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.vs-convo-preview-row label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.vs-convo-preview-row select {
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1.5px solid #dec299;
+  border-radius: 10px;
+  background: #fffdf8;
+  font: inherit;
+}
+
+.vs-convo-preview-row.is-bubbles {
+  align-items: flex-start;
+  gap: 24px;
+  padding-top: 12px;
+}
+
+@media (max-width: 900px) {
+  .vs-convo-preview {
+    grid-template-columns: 1fr;
+  }
+}

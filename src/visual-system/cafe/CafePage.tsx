@@ -15,11 +15,19 @@ import { cafeSessionReducer, createCafeSession } from '../../game/scenes/cafe/ca
 import { GameHudBar } from '../../game/GameHudBar'
 import { getLevelCompletion, useGameStore } from '../../game/gameStore'
 import { useGrocerStore } from '../../store'
-import { useProgressionStore } from '../../levels/progressionStore'
 import { cafeAudio } from '../../cafe/audio'
 import { isLoaderDone, markSceneReady } from '../../sceneLifecycle'
 import { UiButton } from '../ui/Button'
 import { GUEST_PROFILES } from '../characters/character-profiles'
+import { formatMultiplier, goldMultiplierAt, tipChanceAt } from '../../game/goldBoost'
+import { exposeDev } from '../../game/devHooks'
+
+/** The park conversation boost at the moment an order is paid out */
+function boostAtPayout() {
+  const { goldBoost } = useGameStore.getState()
+  const now = Date.now()
+  return { goldMultiplier: goldMultiplierAt(goldBoost, now), tipChance: tipChanceAt(goldBoost, now), tipRoll: Math.random() }
+}
 
 const LOOKS: { id: Look; label: string }[] = [
   { id: 'clay', label: 'Clay' },
@@ -83,6 +91,7 @@ function ResultCard({ outcome, onNext }: { outcome: OrderOutcome; onNext: () => 
     ['Tip', outcome.tipCoins],
     ['Streak', outcome.streakBonus],
     ['Pantry', outcome.pantryBonus],
+    [`Park chat ${formatMultiplier(outcome.multiplier)}`, outcome.boostCoins],
   ]
   return (
     <section className={`vs-cafe-result-card is-${outcome.kind}`} aria-live="polite">
@@ -97,8 +106,8 @@ function ResultCard({ outcome, onNext }: { outcome: OrderOutcome; onNext: () => 
             <span className="vs-cafe-coin" aria-hidden />+{total}
           </div>
           <ul className="vs-cafe-result-breakdown">
-            {rows.filter(([, amount]) => amount > 0).map(([label, amount]) => (
-              <li key={label}><span>{label}</span><b>+{amount}</b></li>
+            {rows.filter(([, amount]) => amount !== 0).map(([label, amount]) => (
+              <li key={label} className={amount < 0 ? 'is-penalty' : undefined}><span>{label}</span><b>{amount < 0 ? `−${-amount}` : `+${amount}`}</b></li>
             ))}
           </ul>
         </>
@@ -137,8 +146,20 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   const [outcome, setOutcome] = useState<OrderOutcome | null>(null)
   const outcomeAt = useRef(0)
   const recipe = session.recipe
+  // Someone won over in the park takes the next free spot in the queue
+  const [invited, setInvited] = useState<{ order: number; index: number } | null>(null)
+  const invitedOrderRef = useRef(-1)
+  useEffect(() => {
+    if (!playable || session.phase !== 'entering' || invitedOrderRef.current === session.orderIndex) return
+    invitedOrderRef.current = session.orderIndex
+    const id = useGameStore.getState().takeInvitedGuest()
+    const index = id ? GUEST_PROFILES.findIndex(profile => profile.id === id) : -1
+    setInvited(index >= 0 ? { order: session.orderIndex, index } : null)
+  }, [playable, session.phase, session.orderIndex])
+  const invitedGuest = invited?.order === session.orderIndex
+  const guestIndex = invitedGuest ? invited.index : session.orderIndex % GUEST_PROFILES.length
   // The guest at the counter is one of the shared cast; their order lines come from the customer list
-  const customer = { ...CUSTOMERS[session.orderIndex % CUSTOMERS.length], name: GUEST_PROFILES[session.orderIndex % GUEST_PROFILES.length].name }
+  const customer = { ...CUSTOMERS[session.orderIndex % CUSTOMERS.length], name: GUEST_PROFILES[guestIndex].name }
   const step = recipe.steps[session.stepIndex]
   const sessionRef = useRef(session)
   sessionRef.current = session
@@ -184,9 +205,10 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
     setReaction(evaluated.kind === 'loss' ? 'sad' : 'happy')
     if (evaluated.kind !== 'loss') {
       useGrocerStore.getState().addCoins(evaluated.totalCoins)
-      useProgressionStore.getState().recordServe(evaluated.quality, evaluated.totalCoins)
-      useGameStore.getState().recordEvent('serve_customer', 1)
+      // The serve goes last, so an order that completes a level never also counts towards the next
+      if (evaluated.kind === 'excellent') useGameStore.getState().recordEvent('excellent_order', 1)
       useGameStore.getState().recordGoldEarned(evaluated.totalCoins, 'cafe_order')
+      useGameStore.getState().recordEvent('serve_customer', 1)
       cafeAudio.play(evaluated.kind === 'excellent' ? 'excellentWin' : 'win')
     } else {
       cafeAudio.play('loss')
@@ -219,10 +241,13 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
       streak: current.streak,
       pantryMatches: current.pantryMatches + (pantryMatch ? 1 : 0),
       patienceDepleted: current.patience <= 0,
+      ...boostAtPayout(),
     })
     dispatchSession({ type: 'serve', patienceDepleted: current.patience <= 0 })
     finishOrder(evaluated)
   }, [finishOrder, prep])
+
+  exposeDev('__cozyCafe', { startOrder, completeStep, nextGuest, session: sessionRef })
 
   // Patience drains while the guest waits and while the drink is made
   useEffect(() => {
@@ -310,7 +335,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
             equipped={equippedUpgrades}
             parkWindow={playable}
             customerVisible={customerVisible}
-            customerIndex={session.orderIndex}
+            customerIndex={guestIndex}
             customerReaction={reaction}
             onCustomerArrive={onCustomerArrive}
             playable={playable}
@@ -322,7 +347,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
           <div className="vs-cafe-order-bubble" role="dialog" aria-label={`${customer.name} orders ${recipe.name}`}>
             <DrinkSwatch recipe={recipe} />
             <div className="vs-cafe-order-text">
-              <small>{customer.name}</small>
+              <small>{customer.name}{invitedGuest && <em className="vs-cafe-invited"> · met you in the park</em>}</small>
               <strong>{recipe.name}, please!</strong>
               <ol className="vs-cafe-order-steps">
                 {recipe.steps.filter(s => s.action !== 'serve').map(s => <li key={s.id}>{s.label}</li>)}
