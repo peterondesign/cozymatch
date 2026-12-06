@@ -1,47 +1,112 @@
-const pageStyle = {
-  minHeight: '100vh',
-  padding: '42px 24px',
-  background: 'linear-gradient(180deg, #edf9ee 0%, #dfeee0 100%)',
-  color: '#29482d',
-  fontFamily: 'system-ui, sans-serif',
-} as const
+import { Canvas } from '@react-three/fiber'
+import { useCallback, useEffect, useState } from 'react'
+import '../ui/styles.css'
+import './garden.css'
+import type { ParkLook } from '../park/park-look'
+import { GARDEN_INGREDIENTS } from './garden-ingredients'
+import { GardenScene } from './GardenScene'
 
+const LOOKS: { id: ParkLook; label: string }[] = [
+  { id: 'colour', label: 'Colour' },
+  { id: 'clay', label: 'Clay' },
+]
+
+/** Design-system Garden showcase: handcrafted planter box, soil, small shovel & 13-ingredient 3-stage swiper. */
 export function GardenPage() {
+  const [look, setLook] = useState<ParkLook>('colour')
+  const [index, setIndex] = useState(0)
+
+  const current = GARDEN_INGREDIENTS[index]
+
+  const prev = useCallback(() => {
+    setIndex(i => (i - 1 + GARDEN_INGREDIENTS.length) % GARDEN_INGREDIENTS.length)
+  }, [])
+
+  const next = useCallback(() => {
+    setIndex(i => (i + 1) % GARDEN_INGREDIENTS.length)
+  }, [])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') prev()
+      else if (e.key === 'ArrowRight') next()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [prev, next])
+
   return (
-    <div style={pageStyle}>
-      <div style={{ maxWidth: 1100, margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginBottom: 24 }}>
-          <div>
-            <div style={{ display: 'inline-block', padding: '7px 12px', borderRadius: 999, background: '#e6f2d9', border: '1px solid #c7dfb0', color: '#345f2a', fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', fontWeight: 700 }}>
-              Garden / Growth and care
-            </div>
-            <h1 style={{ margin: '14px 0 8px', fontSize: 'clamp(2rem, 4vw, 3.4rem)', lineHeight: 1.08 }}>
-              The garden feels alive, organic, and gently cared for.
-            </h1>
-          </div>
-          <button style={{ border: 0, borderRadius: 16, background: 'linear-gradient(180deg, #cfe5a8 0%, #9ec475 100%)', color: '#23431b', padding: '14px 18px', fontWeight: 800, boxShadow: '0 6px 0 rgba(100, 129, 66, 0.7)' }}>
-            Tend the plants
-          </button>
+    <div className={`vs-garden vs-garden--${look}`}>
+      <header className="vs-garden-bar">
+        <div>
+          <h1 className="vs-garden-title">Garden</h1>
+          <p className="vs-garden-sub">
+            Wooden planter box, sculpted soil, small shovel &amp; 3-stage ingredient growth swiper
+          </p>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20 }}>
-          {[
-            ['Herbs', 'Soft, organic shapes and a natural rhythm that reads as fresh and alive.'],
-            ['Growth cues', 'Clear feedback so the player understands what is thriving and what needs care.'],
-            ['Garden rhythm', 'A slower pace than the market, but no less active or rewarding.'],
-            ['Seasonal mood', 'Cool greens, floral highlights, and warm dirt tones.'],
-          ].map(([title, text]) => (
-            <div key={title} style={{ background: 'rgba(255,255,255,0.46)', border: '1px solid rgba(54, 98, 58, 0.14)', borderRadius: 20, padding: 20 }}>
-              <h3 style={{ margin: '0 0 8px', fontSize: '1.15rem' }}>{title}</h3>
-              <p style={{ margin: 0, lineHeight: 1.7, color: '#375d37' }}>{text}</p>
-            </div>
+        <div className="vs-garden-toggle" role="group" aria-label="Surface look">
+          {LOOKS.map(option => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={look === option.id}
+              onClick={() => setLook(option.id)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div className="vs-garden-stage">
+        <div className="vs-garden-stage-labels" aria-hidden="true">
+          {current.stages.map((label, sIdx) => (
+            <span key={label} className="vs-garden-stage-pill">
+              Stage {sIdx + 1}: {label}
+            </span>
           ))}
         </div>
 
-        <p style={{ marginTop: 28, lineHeight: 1.8, color: '#355a35' }}>
-          This page should feel rooted in care and patience. The garden is not an afterthought; it is part of the emotional rhythm of the town.
-        </p>
+        <Canvas
+          shadows="soft"
+          dpr={[1, 2]}
+          camera={{ fov: 32, near: 0.2, far: 60, position: [0, 3.1, 6.2] }}
+          gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
+          role="img"
+          aria-label={`Garden planter box showing 3 stages of ${current.name}`}
+        >
+          <GardenScene look={look} ingredientId={current.id} />
+        </Canvas>
       </div>
+
+      <footer className="vs-garden-swiper">
+        <div className="vs-garden-swiper-nav">
+          <button type="button" className="vs-garden-nav-btn" onClick={prev} aria-label="Previous ingredient">
+            ◀ Prev
+          </button>
+          <div className="vs-garden-current-name">
+            {index + 1} / {GARDEN_INGREDIENTS.length} · {current.name}
+          </div>
+          <button type="button" className="vs-garden-nav-btn" onClick={next} aria-label="Next ingredient">
+            Next ▶
+          </button>
+        </div>
+
+        <div className="vs-garden-pills" role="group" aria-label="Select ingredient">
+          {GARDEN_INGREDIENTS.map((item, idx) => (
+            <button
+              key={item.id}
+              type="button"
+              className="vs-garden-pill"
+              aria-pressed={idx === index}
+              onClick={() => setIndex(idx)}
+            >
+              {item.name}
+            </button>
+          ))}
+        </div>
+      </footer>
     </div>
   )
 }
