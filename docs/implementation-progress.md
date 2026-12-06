@@ -11,18 +11,19 @@
 - Visual-system Park and Garden demonstrations.
 - Initial visual-system Kiosk, Grocer, Character, and ingredient models.
 - Gameplay Zustand stores and Supabase save integration.
-- Production route promotion for `/park`, `/garden`, and `/cafe`, with `/play/*` legacy fallbacks.
+- Production route promotion for `/park`, `/garden`, `/cafe`, and `/grocer`; playable routes now compose visual-system scene components and the shared game shell.
 - Garden live maintenance/harvest bridge for growable visual ingredients.
 - Unified 20-level progression catalog adapter under `src/game/core/`.
 - Shared onboarding/menu/HUD/Inventory UI shell using the loader background and UI Kit progress/tokens.
 - `/garden`, `/park`, `/cafe`, and `/grocer` now expose the global GameHudBar through shared visual route components where applicable.
+- Added `docs/architecture.md` with the visual-system/game boundary and route ownership rules.
 - Right-side blurred pause/menu shell with Inventory, upgrades, levels, settings, account, leaderboard, contact and resume options.
 
 ## Follow-up
 
 - The remaining `gameData.ts` and `levelCatalog.ts` duplicate catalogs are intentionally retained for backward compatibility until both stores use the unified adapter.
-- Authored/generated Grocer models should replace compact local fallback GLBs before production asset certification.
-- Legacy files remain on disk for a reversible migration; `/play/*` fallbacks are no longer routed.
+- Authored/generated Grocer models should replace compact local fallback geometry before production asset certification.
+- Legacy files remain on disk for a reversible migration and are no longer selected by the primary playable Park, Garden, or Café routes.
 
 ## Verified checkpoint
 

@@ -10,6 +10,8 @@ import { useGardenStore } from '../../garden/gardenStore'
 import { useGrocerStore } from '../../store'
 import { formatGrowth, getPlantStatus } from '../../garden/gardenLogic'
 import { playSfx } from '../../sfx'
+import { GameHudBar } from '../../game/GameHudBar'
+import { useGameStore } from '../../game/gameStore'
 
 const LOOKS: { id: ParkLook; label: string }[] = [
   { id: 'colour', label: 'Colour' },
@@ -17,11 +19,13 @@ const LOOKS: { id: ParkLook; label: string }[] = [
 ]
 
 /** Design-system Garden showcase: handcrafted planter box, soil, small shovel & 13-ingredient 3-stage swiper. */
-export function GardenPage() {
+export function GardenPage({ playable = false }: { playable?: boolean }) {
   const [look, setLook] = useState<ParkLook>('colour')
   const [index, setIndex] = useState(0)
   const [notice, setNotice] = useState<string | null>(null)
   const [now, setNow] = useState(() => useGardenStore.getState().now())
+  const menuOpen = useGameStore(state => state.menuOpen)
+  const activeLook = playable ? 'colour' : look
   const plants = useGardenStore(state => state.plants)
   const syncGarden = useGardenStore(state => state.sync)
   const maintain = useGardenStore(state => state.maintain)
@@ -47,11 +51,12 @@ export function GardenPage() {
   }, [syncGarden])
 
   useEffect(() => {
+    if (playable && menuOpen) return
     const updateNow = () => setNow(useGardenStore.getState().now())
     updateNow()
     const id = window.setInterval(updateNow, 1000)
     return () => window.clearInterval(id)
-  }, [])
+  }, [menuOpen, playable])
 
   const prev = useCallback(() => {
     setIndex(i => (i - 1 + GARDEN_INGREDIENTS.length) % GARDEN_INGREDIENTS.length)
@@ -63,12 +68,13 @@ export function GardenPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (playable && menuOpen) return
       if (e.key === 'ArrowLeft') prev()
       else if (e.key === 'ArrowRight') next()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [prev, next])
+  }, [menuOpen, next, playable, prev])
 
   const handlePrimaryAction = useCallback(() => {
     if (!matchingPlant) {
@@ -103,17 +109,18 @@ export function GardenPage() {
   }, [addToPantry, growAgain, harvest, maintain, matchingPlant])
 
   return (
-    <div className={`vs-garden vs-garden--${look}`}>
+    <div className={`vs-garden vs-garden--${activeLook}${playable ? ' vs-garden--playable' : ''}`}>
       <header className="vs-garden-bar">
-        <div>
+        {!playable && <div>
           <h1 className="vs-garden-title">Garden</h1>
           <p className="vs-garden-sub">
             Wooden planter box, sculpted soil, small shovel &amp; 3-stage ingredient growth swiper
           </p>
-        </div>
+        </div>}
 
         <div className="vs-garden-header-right">
-          <div className="vs-garden-toggle" role="group" aria-label="Surface look">
+          {playable && <GameHudBar showExitToPark />}
+          {!playable && <div className="vs-garden-toggle" role="group" aria-label="Surface look">
             {LOOKS.map(option => (
               <button
                 key={option.id}
@@ -124,7 +131,7 @@ export function GardenPage() {
                 {option.label}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       </header>
 
@@ -138,14 +145,15 @@ export function GardenPage() {
         </div>
 
         <Canvas
+          frameloop={playable && menuOpen ? 'never' : 'always'}
           shadows="soft"
-          dpr={[1, 2]}
+          dpr={playable ? [1, 1.25] : [1, 2]}
           camera={{ fov: 32, near: 0.2, far: 60, position: [0, 3.1, 6.2] }}
           gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
           role="img"
           aria-label={`Garden planter box showing 3 stages of ${current.name}`}
         >
-          <GardenScene look={look} ingredientId={current.id} />
+          <GardenScene look={activeLook} ingredientId={current.id} />
         </Canvas>
       </div>
 

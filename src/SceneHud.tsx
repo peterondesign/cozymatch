@@ -18,7 +18,7 @@ export const SceneHud = memo(function SceneHud({ scene, movement, notice, childr
   // The imperative grocer owns the contents of its stable coin and receipt hosts.
   return <div className="scene-hud" data-scene={scene}>
     <header className="shop-hud">
-      <GameHudBar grocerManaged={grocer} />
+      <GameHudBar grocerManaged={grocer} showExitToPark={grocer} />
     </header>
     {notice && <div className="notice" role="status">{notice}</div>}
     <DPad movement={movement ?? localMovement} horizontalVerb={grocer ? 'Turn' : 'Move'} diagonals={!grocer} />

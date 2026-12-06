@@ -4,12 +4,28 @@ import { RECIPES, evaluateOrderOutcome, gradeStep } from './recipes'
 describe('cafe recipes and order outcomes', () => {
   const hotMatcha = RECIPES[0]
 
-  it('defines 6-step recipes ending with serve', () => {
-    expect(RECIPES.length).toBeGreaterThanOrEqual(3)
+  it('offers the ten café recipes, each ending with serve', () => {
+    expect(RECIPES.map(recipe => recipe.name)).toEqual([
+      'Traditional Hot Matcha',
+      'Honey Iced Matcha Latte',
+      'Strawberry Iced Matcha',
+      'Hot Peach Tea',
+      'Iced Peach Tea',
+      'Iced Mango Tea',
+      'Iced Watermelon',
+      'Berry Banana Matcha',
+      'Warm Honey Matcha Latte',
+      'Hot Green Tea',
+    ])
     for (const recipe of RECIPES) {
-      expect(recipe.steps).toHaveLength(6)
-      expect(recipe.steps[recipe.steps.length - 1].visual).toBe('serve')
+      expect(recipe.steps.at(-1)?.action).toBe('serve')
     }
+  })
+
+  it('composes every recipe from a distinct sequence of actions, not just whisking', () => {
+    const sequences = RECIPES.map(recipe => recipe.steps.map(step => step.action).join('>'))
+    expect(new Set(sequences).size).toBe(RECIPES.length)
+    expect(RECIPES.filter(recipe => recipe.steps.some(step => step.action === 'whisk')).length).toBeLessThanOrEqual(2)
   })
 
   it('awards Excellent Win (3 stars + tip + bonuses) at >= 90% with no ruined steps', () => {

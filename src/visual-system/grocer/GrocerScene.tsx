@@ -3,9 +3,9 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { Bloom, EffectComposer, N8AO, Vignette } from '@react-three/postprocessing'
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode, type RefObject } from 'react'
 import { ACESFilmicToneMapping, Box3, CanvasTexture, Group, InstancedMesh, Material, Matrix4, MathUtils, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PCFSoftShadowMap, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three'
-import { CART_WIDTH, RACK_CENTER, RACK_SIDE_OFFSET, RACK_SIDE_THICKNESS, WALL_RACK_CENTER, cartItemPosition, grocerCatalog, type Ingredient } from './grocerCatalog'
-import { canPlaceCart, nearCheckout, nearExit } from './grocerNavigation'
-import { useGrocerStore } from './store'
+import { CART_WIDTH, RACK_CENTER, RACK_SIDE_OFFSET, RACK_SIDE_THICKNESS, WALL_RACK_CENTER, cartItemPosition, grocerCatalog, type Ingredient } from '../../grocerCatalog'
+import { canPlaceCart, nearCheckout, nearExit } from '../../grocerNavigation'
+import { useGrocerStore } from '../../store'
 
 export type Movement = { up: boolean; down: boolean; left: boolean; right: boolean }
 export type ReturnedItem = { ingredient: Ingredient; index: number; sequence: number }

@@ -10,7 +10,7 @@ import matchaBowlWhiskImg from '../visual-system/ui/assets/personalise/matcha-bo
 import pinkFlowerImg from '../visual-system/ui/assets/personalise/pink-flower.png'
 import stripedAwningImg from '../visual-system/ui/assets/personalise/striped-awning.png'
 
-const PREVIEW_IMAGES: Record<CafeUpgrade['previewKind'], string> = {
+const PREVIEW_IMAGES: Partial<Record<CafeUpgrade['previewKind'], string>> = {
   'small-cafe': starterStandImg,
   'medium-cafe': matchaCafeImg,
   'large-cafe': teaHouseImg,
@@ -23,12 +23,14 @@ const PREVIEW_IMAGES: Record<CafeUpgrade['previewKind'], string> = {
   'matcha-ferns': matchaBowlWhiskImg,
   'hanging-ivy': hangingSignImg,
   'sakura-bonsai': pinkFlowerImg,
+  'interior-lanterns': lanternImg,
+  'interior-flower': pinkFlowerImg,
 }
 
 /** Studio-rendered cozy PNG previews generated via FAL for every café size and decoration upgrade. */
 export function UpgradePreviewArt({ kind }: { kind: CafeUpgrade['previewKind'] }) {
   const [fallback, setFallback] = useState(false)
-  if (!fallback) {
+  if (!fallback && PREVIEW_IMAGES[kind]) {
     return (
       <UiImage
         className="upg-art"
@@ -41,6 +43,31 @@ export function UpgradePreviewArt({ kind }: { kind: CafeUpgrade['previewKind'] }
     )
   }
   switch (kind) {
+    case 'interior-fern':
+      return (
+        <svg viewBox="0 0 160 110" className="upg-art" aria-hidden="true">
+          <rect width="160" height="110" rx="14" fill="#eef4df" />
+          {[54, 106].map((x, i) => (
+            <g key={x}>
+              <path d={`M${x} 68 Q${x - 26} 38 ${x - 16} 22 Q${x - 4} 38 ${x} 68`} fill={i ? '#85ad48' : '#6f9638'} />
+              <path d={`M${x} 68 Q${x + 25} 40 ${x + 17} 23 Q${x + 4} 40 ${x} 68`} fill={i ? '#5c822b' : '#8db94f'} />
+              <path d={`M${x - 16} 64 H${x + 16} L${x + 11} 88 H${x - 11} Z`} fill="#c47e45" stroke="#7d4a23" strokeWidth="2.5" />
+            </g>
+          ))}
+        </svg>
+      )
+    case 'interior-toy':
+      return (
+        <svg viewBox="0 0 160 110" className="upg-art" aria-hidden="true">
+          <rect width="160" height="110" rx="14" fill="#f8ecd2" />
+          <ellipse cx="80" cy="90" rx="36" ry="7" fill="#d4b68c" />
+          <circle cx="80" cy="54" r="25" fill="#f6f0dc" stroke="#b37b44" strokeWidth="3" />
+          <path d="M60 38L68 20L78 36M100 38L92 20L82 36" fill="#f6f0dc" stroke="#b37b44" strokeWidth="3" strokeLinejoin="round" />
+          <circle cx="71" cy="53" r="3" fill="#4a301d" /><circle cx="89" cy="53" r="3" fill="#4a301d" />
+          <path d="M74 66Q80 71 86 66" fill="none" stroke="#b37b44" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M106 52Q124 44 120 68" fill="none" stroke="#b37b44" strokeWidth="5" strokeLinecap="round" />
+        </svg>
+      )
     case 'small-cafe':
       return (
         <svg viewBox="0 0 160 110" className="upg-art" aria-hidden="true">

@@ -189,7 +189,7 @@ export const INVENTORY_CATALOG = grocerCatalog.map(item => ({
   price: item.price,
 }))
 
-export type UpgradeCategory = 'size' | 'seating' | 'lighting' | 'greenery'
+export type UpgradeCategory = 'size' | 'exterior' | 'interior' | 'seating' | 'lighting' | 'greenery'
 
 export type CafeUpgrade = {
   id: string
@@ -210,6 +210,10 @@ export type CafeUpgrade = {
     | 'matcha-ferns'
     | 'hanging-ivy'
     | 'sakura-bonsai'
+    | 'interior-toy'
+    | 'interior-lanterns'
+    | 'interior-flower'
+    | 'interior-fern'
 }
 
 export const CAFE_UPGRADES: CafeUpgrade[] = [
@@ -238,7 +242,96 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     price: 850,
     previewKind: 'large-cafe',
   },
-  // Seating
+  // Exterior
+  {
+    id: 'exterior_oak',
+    category: 'exterior',
+    name: 'Oak Café Tables',
+    subtitle: 'Garden-view wooden tables & chairs',
+    price: 260,
+    previewKind: 'oak-tables',
+  },
+  {
+    id: 'exterior_sakura',
+    category: 'exterior',
+    name: 'Sakura Patio Booths',
+    subtitle: 'Cushioned blossom-shaded benches',
+    price: 450,
+    previewKind: 'sakura-booths',
+  },
+  // Interior
+  {
+    id: 'interior_toy',
+    category: 'interior',
+    name: 'Lucky Cat Toy',
+    subtitle: 'A tiny welcoming detail for the counter',
+    price: 90,
+    previewKind: 'interior-toy',
+  },
+  {
+    id: 'interior_lanterns',
+    category: 'interior',
+    name: 'Warm Paper Lanterns',
+    subtitle: 'Extra glowing washi lanterns overhead',
+    price: 140,
+    previewKind: 'interior-lanterns',
+  },
+  {
+    id: 'interior_flower',
+    category: 'interior',
+    name: 'Pink Hydrangea',
+    subtitle: 'A soft flower arrangement by the window',
+    price: 90,
+    previewKind: 'interior-flower',
+  },
+  {
+    id: 'interior_fern',
+    category: 'interior',
+    name: 'Potted Matcha Ferns',
+    subtitle: 'Ceramic planters framing the sill',
+    price: 110,
+    previewKind: 'interior-fern',
+  },
+  {
+    id: 'exterior_fairy',
+    category: 'exterior',
+    name: 'Fairy String Lights',
+    subtitle: 'Golden draped bulbs across the window beam',
+    price: 280,
+    previewKind: 'fairy-lights',
+  },
+  {
+    id: 'exterior_chandelier',
+    category: 'exterior',
+    name: 'Golden Tea Chandelier',
+    subtitle: 'Handcrafted brass & amber lantern cluster',
+    price: 480,
+    previewKind: 'chandelier',
+  },
+  {
+    id: 'exterior_ferns',
+    category: 'exterior',
+    name: 'Exterior Matcha Ferns',
+    subtitle: 'Greenery around the café frontage',
+    price: 110,
+    previewKind: 'matcha-ferns',
+  },
+  {
+    id: 'exterior_ivy',
+    category: 'exterior',
+    name: 'Hanging Ivy & Ferns',
+    subtitle: 'Trailing botanical vines along the awning',
+    price: 240,
+    previewKind: 'hanging-ivy',
+  },
+  {
+    id: 'exterior_bonsai',
+    category: 'exterior',
+    name: 'Blooming Sakura Bonsai',
+    subtitle: 'Sculpted miniature cherry tree centerpiece',
+    price: 420,
+    previewKind: 'sakura-bonsai',
+  },
   {
     id: 'seating_stools',
     category: 'seating',

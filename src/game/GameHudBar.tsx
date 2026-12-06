@@ -15,9 +15,10 @@ type Props = {
   earnedPop?: { key: number; amount: number }
   /** Optional extra controls rendered just before the Gold pill (e.g. Café mute/exit buttons). */
   extraLeft?: React.ReactNode
+  showExitToPark?: boolean
 }
 
-export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft }: Props) {
+export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showExitToPark = false }: Props) {
   const coins = useGrocerStore(s => s.coins)
   const displayCoins = useAnimatedNumber(coins)
   const currentLevel = useGameStore(s => s.currentLevel)
@@ -52,6 +53,7 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft }: Prop
 
   return (
     <div className="cozy-hud-cluster" ref={popoverRef}>
+      {showExitToPark && <a className="cozy-hud-exit-park" href="/park">← Park</a>}
       {extraLeft}
 
       {/* Gold pill */}

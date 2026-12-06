@@ -13,6 +13,7 @@ import {
   getPlasterTexture,
   getWoodPlankTexture,
   ParkMat,
+  useParkLanternLights,
   useParkLook,
 } from './park-look'
 
@@ -212,6 +213,7 @@ export function StarterMatchaCart({
   rotationY = -0.36,
   lanternGlow,
 }: MatchaCartSlotProps) {
+  const lights = useParkLanternLights()
   const look = useParkLook()
   const isClay = look === 'clay'
   const g = useMemo(() => getArchGeoms(), [])
@@ -459,7 +461,7 @@ export function StarterMatchaCart({
           <coneGeometry args={[0.14, 0.08, 12]} />
           <ParkMat role="metalDark" />
         </mesh>
-        {lanternGlow > 0.05 && (
+        {lights && lanternGlow > 0.05 && (
           <pointLight color="#ffbe62" intensity={lanternGlow * 3.8} distance={9.5} decay={2} />
         )}
       </group>
@@ -528,6 +530,7 @@ export function GrocerBuilding({
   rotationY?: number
   lanternGlow: number
 }) {
+  const lights = useParkLanternLights()
   const look = useParkLook()
   const isClay = look === 'clay'
   const g = useMemo(() => getArchGeoms(), [])
@@ -677,7 +680,7 @@ export function GrocerBuilding({
               roughness={0.28}
             />
           </mesh>
-          {lanternGlow > 0.06 && (
+          {lights && lanternGlow > 0.06 && (
             <pointLight color="#ffbe62" intensity={lanternGlow * 3.2} distance={9.0} decay={2} />
           )}
         </group>
@@ -742,6 +745,7 @@ export function ArchedBridge({
   span?: number
   lanternGlow: number
 }) {
+  const lights = useParkLanternLights()
   const plankCount = 16
   const width = 2.05
   const archH = 0.72
@@ -822,7 +826,7 @@ export function ArchedBridge({
         </group>
       ))}
 
-      {lanternGlow > 0.08 && (
+      {lights && lanternGlow > 0.08 && (
         <pointLight position={[0, 1.65, 0]} color="#ffc168" intensity={lanternGlow * 4.6} distance={10.5} decay={2} />
       )}
     </group>
@@ -910,6 +914,7 @@ export function ParkLampPost({
   position: [number, number, number]
   lanternGlow: number
 }) {
+  const lights = useParkLanternLights()
   const g = useMemo(() => getArchGeoms(), [])
   return (
     <group position={position}>
@@ -932,7 +937,7 @@ export function ParkLampPost({
         <coneGeometry args={[0.26, 0.18, 20]} />
         <ParkMat role="metalDark" />
       </mesh>
-      {lanternGlow > 0.08 && (
+      {lights && lanternGlow > 0.08 && (
         <pointLight position={[0, 2.0, 0]} color="#ffc162" intensity={lanternGlow * 3.8} distance={9.5} decay={2} />
       )}
     </group>

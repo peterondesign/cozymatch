@@ -88,6 +88,13 @@ const PALETTE: Record<ParkLook, Record<ParkRole, MatSpec>> = {
 export const ParkLookContext = createContext<ParkLook>('colour')
 export const useParkLook = () => useContext(ParkLookContext)
 
+/**
+ * Whether lanterns cast real point lights. Off when the park is the view out of another scene:
+ * each light costs every lit pixel there, and the glowing lantern glass already reads as light.
+ */
+export const ParkLanternLightsContext = createContext(true)
+export const useParkLanternLights = () => useContext(ParkLanternLightsContext)
+
 // ── Procedural Canvas Textures ───────────────────────────────────────────────
 
 const texCache = new Map<string, THREE.CanvasTexture>()

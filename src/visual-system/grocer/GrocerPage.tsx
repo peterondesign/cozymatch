@@ -1,3 +1,5 @@
+import { App as PlayableGrocer } from '../../App'
+
 const pageStyle = {
   minHeight: '100vh',
   padding: '42px 24px',
@@ -6,7 +8,9 @@ const pageStyle = {
   fontFamily: 'system-ui, sans-serif',
 } as const
 
-export function GrocerPage() {
+export function GrocerPage({ playable = false }: { playable?: boolean }) {
+  if (playable) return <PlayableGrocer />
+
   return (
     <div style={pageStyle}>
       <div style={{ maxWidth: 1100, margin: '0 auto' }}>

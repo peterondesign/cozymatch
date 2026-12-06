@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { isNight, isSceneReady } from './sceneLifecycle'
+import { isNight, isSceneReady, markLoaderDone } from './sceneLifecycle'
 import { ProgressBar } from './visual-system/ui/HudChip'
 import './visual-system/ui/styles.css'
 import './matchaLoader.css'
@@ -41,6 +41,10 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    if (!visible) markLoaderDone()
+  }, [visible])
+
+  useEffect(() => {
     if (!visible) return
     const blockGameplay = (event: KeyboardEvent) => {
       if (event.code.startsWith('Arrow') || /^(Key[WASDEFN]|Space|ShiftLeft|ShiftRight)$/.test(event.code)) {
@@ -75,7 +79,6 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
         setFading(true)
         window.setTimeout(() => {
           setVisible(false)
-          window.dispatchEvent(new Event('cozy-loader-done'))
         }, 380)
         return
       }
@@ -88,7 +91,6 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
         setFading(true)
         window.setTimeout(() => {
           setVisible(false)
-          window.dispatchEvent(new Event('cozy-loader-done'))
         }, 380)
         return
       }

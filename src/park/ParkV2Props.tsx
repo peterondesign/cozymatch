@@ -1,31 +1,8 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { BENCH_SPOTS, BRIDGE, PORTAL_SPOTS } from './parkV2Sim'
-import { useHeroAsset, type HeroSlot } from './parkHeroAssets'
-import { upgradeParkMaterial } from './parkMaterialLab'
-
-const PROP_GLBS = [
-  '/assets/park-v2/park-grocer.glb',
-  '/assets/park-v2/park-kiosk.glb',
-  '/assets/park-v2/park-bridge.glb',
-  '/assets/park-v2/park-garden.glb',
-  '/assets/park-v2/fal-tree-1.glb',
-  '/assets/park-v2/fal-tree-2.glb',
-  '/assets/park-v2/park-bush.glb',
-  '/assets/park-v2/fal-river-rock.glb',
-  '/assets/park-v2/fal-glossy-rock.glb',
-  '/assets/park-v2/park-bench.glb',
-  '/assets/park-v2/park-lamp.glb',
-  '/assets/grocer/shopping-cart.glb',
-]
-void PROP_GLBS
-
-function stylizeMaterial(material: THREE.Material | THREE.Material[], slotHint?: string): THREE.Material | THREE.Material[] {
-  if (Array.isArray(material)) return material.map((m) => upgradeParkMaterial(m, slotHint))
-  return upgradeParkMaterial(material, slotHint)
-}
+import type { HeroSlot } from './parkHeroAssets'
 
 function PropInstance({
   url,
@@ -42,39 +19,95 @@ function PropInstance({
   targetHeight?: number
   slotHint?: string
 }) {
-  const { scene } = useGLTF(url)
-  const obj = useMemo(() => {
-    const root = new THREE.Group()
-    const cloned = scene.clone(true)
-    cloned.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        const mesh = child as THREE.Mesh
-        mesh.castShadow = true
-        mesh.receiveShadow = true
-        mesh.material = stylizeMaterial(mesh.material, slotHint)
-      }
-    })
-    if (targetHeight) {
-      const box = new THREE.Box3().setFromObject(cloned)
-      const size = new THREE.Vector3()
-      const center = new THREE.Vector3()
-      box.getSize(size)
-      box.getCenter(center)
-      const s = size.y > 0.0001 ? targetHeight / size.y : 1
-      cloned.position.set(-center.x * s, -box.min.y * s, -center.z * s)
-      cloned.scale.setScalar(s)
-    }
-    root.add(cloned)
-    return root
-  }, [scene, targetHeight, slotHint])
-
-  return <primitive object={obj} position={position} rotation={rotation} scale={scale} />
+  const kind = slotHint ?? (url.includes('bench') ? 'bench' : url.includes('cart') ? 'cart' : url.includes('rock') ? 'stone' : 'building')
+  return <ProceduralProp kind={kind} position={position} rotation={rotation} scale={scale} targetHeight={targetHeight} />
 }
 
-/** Uses a hand-made hero GLB when listed in hero/manifest.json, else the procedural placeholder. */
-function HeroProp({ slot, url, ...rest }: { slot: HeroSlot } & Parameters<typeof PropInstance>[0]) {
-  const asset = useHeroAsset(slot, url)
-  return <PropInstance {...rest} url={asset.url} slotHint={slot} targetHeight={asset.targetHeight ?? rest.targetHeight} />
+function ProceduralProp({
+  kind,
+  position,
+  rotation,
+  scale,
+  targetHeight,
+}: {
+  kind: string
+  position: [number, number, number]
+  rotation: [number, number, number]
+  scale: number | [number, number, number]
+  targetHeight?: number
+}) {
+  const height = targetHeight ?? 1
+  if (kind === 'stone') {
+    return (
+      <mesh position={position} rotation={rotation} scale={scale} castShadow receiveShadow>
+        <sphereGeometry args={[height * 0.52, 20, 14]} />
+        <meshStandardMaterial color="#9a968c" roughness={0.92} />
+      </mesh>
+    )
+  }
+  if (kind.includes('tree') || kind === 'bush') {
+    return (
+      <group position={position} rotation={rotation} scale={scale}>
+        <mesh position={[0, height * 0.35, 0]} castShadow>
+          <cylinderGeometry args={[height * 0.08, height * 0.12, height * 0.7, 12]} />
+          <meshStandardMaterial color="#765033" roughness={0.9} />
+        </mesh>
+        {[-0.22, 0, 0.22].map((x, index) => (
+          <mesh key={index} position={[x * height, height * 0.78 + (index % 2) * height * 0.08, index * 0.08]} scale={[1, 0.9, 0.95]} castShadow>
+            <sphereGeometry args={[height * 0.3, 18, 14]} />
+            <meshStandardMaterial color={index === 1 ? '#91ae52' : '#789743'} roughness={0.88} />
+          </mesh>
+        ))}
+      </group>
+    )
+  }
+  if (kind === 'bench') {
+    return (
+      <group position={position} rotation={rotation} scale={scale}>
+        <mesh position={[0, height * 0.55, 0]} castShadow>
+          <boxGeometry args={[height * 1.8, height * 0.16, height * 0.5]} />
+          <meshStandardMaterial color="#a87545" roughness={0.84} />
+        </mesh>
+        {[-0.55, 0.55].map(x => (
+          <mesh key={x} position={[x * height, height * 0.26, 0]}>
+            <cylinderGeometry args={[height * 0.06, height * 0.07, height * 0.5, 10]} />
+            <meshStandardMaterial color="#684226" roughness={0.9} />
+          </mesh>
+        ))}
+      </group>
+    )
+  }
+  if (kind === 'cart') {
+    return (
+      <group position={position} rotation={rotation} scale={scale}>
+        <mesh position={[0, height * 0.55, 0]} castShadow>
+          <boxGeometry args={[height * 1.1, height * 0.08, height * 0.75]} />
+          <meshStandardMaterial color="#b7793e" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, height * 0.95, -height * 0.25]} rotation={[0.2, 0, 0]}>
+          <torusGeometry args={[height * 0.35, height * 0.04, 8, 20, Math.PI]} />
+          <meshStandardMaterial color="#7d542f" roughness={0.76} />
+        </mesh>
+      </group>
+    )
+  }
+  return (
+    <group position={position} rotation={rotation} scale={scale}>
+      <mesh position={[0, height * 0.6, 0]} castShadow>
+        <boxGeometry args={[height * 1.8, height * 1.2, height * 1.15]} />
+        <meshStandardMaterial color={kind === 'garden' ? '#73914a' : kind === 'kiosk' ? '#a97142' : '#b37b4c'} roughness={0.84} />
+      </mesh>
+      <mesh position={[0, height * 1.3, 0]} rotation={[0, 0.785, 0]} castShadow>
+        <coneGeometry args={[height * 1.25, height * 0.55, 4]} />
+        <meshStandardMaterial color={kind === 'kiosk' ? '#708d42' : '#8b5a36'} roughness={0.88} />
+      </mesh>
+    </group>
+  )
+}
+
+/** Uses rounded procedural geometry until an authored hero asset is present. */
+function HeroProp({ slot, ...rest }: { slot: HeroSlot } & Parameters<typeof PropInstance>[0]) {
+  return <PropInstance {...rest} slotHint={slot} />
 }
 
 /** Pulsing golden ground ring highlighting interactive portals. */

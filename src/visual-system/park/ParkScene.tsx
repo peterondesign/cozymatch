@@ -32,7 +32,7 @@ import {
   getBridgeLayout,
   sampleParkTerrainY,
 } from './park-geometry'
-import { getGrassTexture, getPathTexture, ParkLookContext, ParkMat, useParkLook, type ParkLook } from './park-look'
+import { getGrassTexture, getPathTexture, ParkLanternLightsContext, ParkLookContext, ParkMat, useParkLook, type ParkLook } from './park-look'
 import {
   computeParkContext,
   createInitialPlayerSim,
@@ -429,6 +429,8 @@ export function ParkScene({
   controlsRef,
   onContextChange,
   CartComponent = StarterMatchaCart,
+  equippedUpgrades,
+  windowView = false,
 }: {
   look: ParkLook
   timeState: ParkTimeState
@@ -436,6 +438,8 @@ export function ParkScene({
   controlsRef: RefObject<ParkSceneControls | null>
   onContextChange: (ctx: ParkContextInfo) => void
   CartComponent?: ComponentType<MatchaCartSlotProps>
+  equippedUpgrades?: { exterior?: string | null }
+  windowView?: boolean
 }) {
   const grassTex = useMemo(() => getGrassTexture(look), [look])
   const pathTex = useMemo(() => getPathTexture(look), [look])
@@ -638,17 +642,19 @@ export function ParkScene({
 
   return (
     <ParkLookContext.Provider value={look}>
+      <ParkLanternLightsContext.Provider value={!windowView}>
       <CharacterLookContext.Provider value={look}>
         <color attach="background" args={[bgColor]} />
-        <fog attach="fog" args={[bgColor, 38, 92]} />
+        <fog attach="fog" args={[bgColor, windowView ? 120 : 38, windowView ? 420 : 92]} />
 
         <ParkSkyDome timeState={timeState} />
 
-        <Environment resolution={256} frames={1} environmentIntensity={look === 'clay' ? 0.82 : 0.14 + timeState.daylight * 0.78}>
+        {/* Seen from inside the café, the host scene owns reflections, the key light and post-processing */}
+        {!windowView && <Environment resolution={256} frames={1} environmentIntensity={look === 'clay' ? 0.82 : 0.14 + timeState.daylight * 0.78}>
           <color attach="background" args={[look === 'clay' ? '#707070' : '#89a8b8']} />
           <Lightformer form="rect" intensity={1.2} color="#ffffff" position={[0, 18, 6]} target={[0, 0, 0]} scale={[32, 18, 1]} />
           <Lightformer form="rect" intensity={0.65} color="#ffe7c8" position={[-18, 8, 10]} target={[0, 0, 0]} scale={[16, 10, 1]} />
-        </Environment>
+        </Environment>}
 
         <hemisphereLight
           args={[
@@ -658,7 +664,7 @@ export function ParkScene({
           ]}
         />
 
-        <directionalLight
+        {!windowView && <directionalLight
           castShadow
           position={timeState.sunPos}
           intensity={look === 'clay' ? 1.85 : timeState.sunIntensity}
@@ -668,17 +674,19 @@ export function ParkScene({
           shadow-normalBias={0.035}
         >
           <orthographicCamera attach="shadow-camera" args={[-24, 24, 20, -18, 1, 64]} />
-        </directionalLight>
+        </directionalLight>}
 
-        <OrbitControls
-          makeDefault
-          target={[0.0, 0.85, -1.6]}
-          minDistance={10}
-          maxDistance={46}
-          minPolarAngle={0.30}
-          maxPolarAngle={Math.PI / 2 - 0.08}
-          enableDamping
-        />
+        {!windowView && (
+          <OrbitControls
+            makeDefault
+            target={[0.0, 0.85, -1.6]}
+            minDistance={10}
+            maxDistance={46}
+            minPolarAngle={0.30}
+            maxPolarAngle={Math.PI / 2 - 0.08}
+            enableDamping
+          />
+        )}
 
         {/* Continuous Gently Rolling Park Terrain with Carved River Valley (Click-to-Walk enabled) */}
         <mesh geometry={terrainGeom} receiveShadow onClick={handleGroundClick}>
@@ -710,21 +718,23 @@ export function ParkScene({
         </group>
 
         {/* Pulsing Gold Portal Rings at Grocer, Matcha Café, and Garden */}
-        {PARK_PORTALS.map(portal => (
+        {!windowView && PARK_PORTALS.map(portal => (
           <PortalRing key={portal.id} position={atGround(portal.x, portal.z, 0.08)} />
         ))}
 
         {/* Click-to-Walk Golden Ripple Marker */}
-        <ClickRipple clickRef={clickMarkerRef} />
+        {!windowView && <ClickRipple clickRef={clickMarkerRef} />}
 
         {/* Playable Matcha Owner with Floating Gold Star + WASD / DPad / Click-to-Walk Simulation */}
-        <PlayerSimController
-          movementRef={movementRef}
-          simRef={simRef}
-          actorStateRef={actorStateRef}
-          onContextChange={onContextChange}
-        />
-        <MatchaOwnerCharacter actorRef={actorStateRef} scale={0.96} />
+        {!windowView && <>
+          <PlayerSimController
+            movementRef={movementRef}
+            simRef={simRef}
+            actorStateRef={actorStateRef}
+            onContextChange={onContextChange}
+          />
+          <MatchaOwnerCharacter actorRef={actorStateRef} scale={0.96} />
+        </>}
 
         {/* Flowing Reflective River, Rounded Organic Pebble Banks & Stepping Stones */}
         <ParkWater timeState={timeState} />
@@ -735,14 +745,15 @@ export function ParkScene({
         </group>
 
         {/* Interchangeable Matcha Cart Slot (upper-right, swappable component!) */}
-        <group position={atGround(11.4, -6.2)} scale={[1.32, 1.10, 1.18]}>
+        {/* From inside the café the player stands in this cart, so it is not drawn */}
+        {!windowView && <group position={atGround(11.4, -6.2)} scale={[1.32, 1.10, 1.18]}>
           <MatchaCartSlot
             CartComponent={CartComponent}
             position={[0, 0, 0]}
             rotationY={-0.36}
             lanternGlow={timeState.lanternGlow}
           />
-        </group>
+        </group>}
 
         {/* Arched Wooden Footbridge Analytically Aligned Flush to Both Riverbanks & Paths */}
         <ArchedBridge
@@ -758,6 +769,12 @@ export function ParkScene({
         {/* Park Benches (central meadow & south-east meadow) */}
         <ParkBench position={atGround(1.4, -2.9)} rotationY={-0.25} />
         <ParkBench position={atGround(11.5, 3.8)} rotationY={-0.42} />
+        {equippedUpgrades?.exterior === 'exterior_oak' && (
+          <ParkBench position={atGround(4.4, -1.6)} rotationY={0.18} />
+        )}
+        {equippedUpgrades?.exterior === 'exterior_sakura' && (
+          <FlowerCluster position={atGround(8.9, -5.2)} />
+        )}
 
         {/* Glowing Park Lamp Posts along the spacious paths (cleanly on dry path edges) */}
         <ParkLampPost position={atGround(-4.6, -4.4)} lanternGlow={timeState.lanternGlow} />
@@ -765,6 +782,9 @@ export function ParkScene({
         <ParkLampPost position={atGround(0.25, 1.95)} lanternGlow={timeState.lanternGlow} />
         <ParkLampPost position={atGround(-7.6, 0.9)} lanternGlow={timeState.lanternGlow} />
         <ParkLampPost position={atGround(-6.8, 5.1)} lanternGlow={timeState.lanternGlow} />
+        {equippedUpgrades?.exterior === 'exterior_fairy' && (
+          <ParkLampPost position={atGround(3.2, -5.2)} lanternGlow={timeState.lanternGlow} />
+        )}
 
         {/* Multi-Puff Handcrafted Clay Trees — Matcha Cart area kept completely clear & unobstructed! */}
         <StylizedTree position={atGround(-3.6, -9.8)} scale={1.12} variant="main" phase={0.0} />
@@ -780,6 +800,9 @@ export function ParkScene({
         <MossBush position={atGround(9.4, 3.2)} scale={1.12} />
         <MossBush position={atGround(-11.0, 7.6)} scale={1.22} />
         <MossBush position={atGround(6.4, 8.2)} scale={0.96} />
+        {equippedUpgrades?.exterior === 'exterior_ferns' && (
+          <MossBush position={atGround(13.2, -3.2)} scale={0.9} />
+        )}
 
         <OrganicBoulder position={atGround(-0.9, -0.4)} scale={0.95} rotationY={0.4} />
         <OrganicBoulder position={atGround(8.2, 2.6)} scale={0.82} rotationY={1.7} />
@@ -811,9 +834,11 @@ export function ParkScene({
         ))}
 
         {/* Living Animated Park Visitors */}
-        <StrollingVisitor profileIndex={0} waypoints={loopWaypoints} speed={0.028} phaseOffset={0.0} />
-        <StrollingVisitor profileIndex={1} waypoints={bridgeWaypoints} speed={0.024} phaseOffset={0.22} bridgeArc />
-        <StrollingVisitor profileIndex={2} waypoints={loopWaypoints} speed={0.026} phaseOffset={0.55} />
+        {<>
+          <StrollingVisitor profileIndex={0} waypoints={loopWaypoints} speed={0.028} phaseOffset={0.0} />
+          <StrollingVisitor profileIndex={1} waypoints={bridgeWaypoints} speed={0.024} phaseOffset={0.22} bridgeArc />
+          <StrollingVisitor profileIndex={2} waypoints={loopWaypoints} speed={0.026} phaseOffset={0.55} />
+        </>}
 
         {/* Character 4 (Man with sculpted full beard & sunglasses) relaxing by the south-east bench */}
         <Character
@@ -836,8 +861,8 @@ export function ParkScene({
         {/* Butterflies by day, glowing fireflies by night */}
         <ParkAmbientLife timeState={timeState} />
 
-        <EffectComposer multisampling={0} enableNormalPass={false}>
-          <N8AO halfRes quality="medium" aoRadius={0.85} distanceFalloff={0.7} intensity={1.75} />
+        {!windowView && <EffectComposer multisampling={0} enableNormalPass={false}>
+          <N8AO halfRes quality="performance" aoRadius={0.65} distanceFalloff={0.7} intensity={1.35} />
           <Bloom
             mipmapBlur
             luminanceThreshold={0.86}
@@ -846,8 +871,9 @@ export function ParkScene({
           />
           <ToneMapping mode={ToneMappingMode.NEUTRAL} />
           <SMAA />
-        </EffectComposer>
+        </EffectComposer>}
       </CharacterLookContext.Provider>
+      </ParkLanternLightsContext.Provider>
     </ParkLookContext.Provider>
   )
 }

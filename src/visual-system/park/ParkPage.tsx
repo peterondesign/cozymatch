@@ -1,6 +1,8 @@
 import { Canvas } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { DPad, emptyMovement, type Movement } from '../../Hud'
+import { GameHudBar } from '../../game/GameHudBar'
+import { useGameStore } from '../../game/gameStore'
 import '../ui/styles.css'
 import './park.css'
 import type { MatchaCartSlotProps } from './park-architecture'
@@ -8,6 +10,7 @@ import type { ParkLook } from './park-look'
 import { IDLE_PARK_CONTEXT, type ParkContextInfo } from './park-sim'
 import { evaluateParkTime, formatClockHour, TIME_PRESETS } from './park-time'
 import { ParkScene, type ParkSceneControls } from './ParkScene'
+import type { ParkPortalId } from './park-sim'
 
 const LOOKS: { id: ParkLook; label: string }[] = [
   { id: 'colour', label: 'Colour' },
@@ -30,13 +33,27 @@ function getInitialParkParams() {
  * WASD + 8-way DPad + Sit/Wave controls, pulsing gold portals, flowing reflective river,
  * full 24-hour night-to-day transitions, fixed Grocer, and interchangeable Matcha Cart slot.
  */
-export function ParkPage({ CartComponent }: { CartComponent?: ComponentType<MatchaCartSlotProps> }) {
+export function ParkPage({
+  CartComponent,
+  playable = false,
+  onEnterLocation,
+}: {
+  CartComponent?: ComponentType<MatchaCartSlotProps>
+  playable?: boolean
+  onEnterLocation?: (portalId: ParkPortalId) => void
+}) {
   const initial = useMemo(() => getInitialParkParams(), [])
   const [look, setLook] = useState<ParkLook>(initial.look)
   const [hour, setHour] = useState<number>(initial.hour)
   const [playing, setPlaying] = useState<boolean>(false)
   const [context, setContext] = useState<ParkContextInfo>(IDLE_PARK_CONTEXT)
   const [notice, setNotice] = useState<string | null>(null)
+  const menuOpen = useGameStore(state => state.menuOpen)
+  const onboarded = useGameStore(state => state.onboarded)
+  const inGameMinutes = useGameStore(state => state.inGameMinutes)
+  const equippedUpgrades = useGameStore(state => state.equippedUpgrades)
+  const activeLook = playable ? 'colour' : look
+  const activeHour = playable ? ((inGameMinutes / 60) % 24 + 24) % 24 : hour
 
   const movementRef = useRef<Movement>(emptyMovement())
   const controlsRef = useRef<ParkSceneControls | null>(null)
@@ -52,7 +69,8 @@ export function ParkPage({ CartComponent }: { CartComponent?: ComponentType<Matc
     const ctx = controlsRef.current?.interact()
     if (!ctx) return
     if (ctx.action === 'portal') {
-      if (ctx.portalId === 'grocer') showNotice('🛒 Entered Cozy Grocer!')
+      if (ctx.portalId && onEnterLocation) onEnterLocation(ctx.portalId)
+      else if (ctx.portalId === 'grocer') showNotice('🛒 Entered Cozy Grocer!')
       else if (ctx.portalId === 'tea') showNotice('🍵 Entered Matcha Kiosk!')
       else if (ctx.portalId === 'garden') showNotice('🌱 Inspecting Herb Garden!')
     } else if (ctx.action === 'sit') {
@@ -60,7 +78,7 @@ export function ParkPage({ CartComponent }: { CartComponent?: ComponentType<Matc
     } else if (ctx.action === 'stand') {
       showNotice('🧍 Ready to explore!')
     }
-  }, [showNotice])
+  }, [onEnterLocation, showNotice])
 
   const handleWave = useCallback(() => {
     controlsRef.current?.wave()
@@ -85,6 +103,7 @@ export function ParkPage({ CartComponent }: { CartComponent?: ComponentType<Matc
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      if (playable && (menuOpen || !onboarded)) return
       const dir = keyMap[e.code]
       if (dir) {
         movementRef.current[dir] = true
@@ -114,7 +133,7 @@ export function ParkPage({ CartComponent }: { CartComponent?: ComponentType<Matc
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [context.action, handleInteract, handleWave])
+  }, [context.action, handleInteract, handleWave, menuOpen, onboarded, playable])
 
   useEffect(() => {
     if (!playing) return
@@ -130,26 +149,27 @@ export function ParkPage({ CartComponent }: { CartComponent?: ComponentType<Matc
     return () => cancelAnimationFrame(rafId)
   }, [playing])
 
-  const timeState = useMemo(() => evaluateParkTime(hour), [hour])
+  const timeState = useMemo(() => evaluateParkTime(activeHour), [activeHour])
 
   return (
-    <div className={`vs-park vs-park--${look}`}>
+    <div className={`vs-park vs-park--${activeLook}${playable ? ' vs-park--playable' : ''}`}>
       <header className="vs-park-bar">
-        <div>
+        {!playable && <div>
           <h1 className="vs-park-title">Park</h1>
           <p className="vs-park-sub">
             WASD / 8-Way D-Pad / Click-to-Walk · Matcha Owner, gold portals &amp; swappable Matcha Kiosk
           </p>
-        </div>
+        </div>}
 
         <div className="vs-park-header-right">
+          {playable && <GameHudBar />}
           <div className="vs-park-clock-pill" aria-live="polite">
-            <span>{formatClockHour(hour)}</span>
+            <span>{formatClockHour(activeHour)}</span>
             <span>·</span>
             <span>{timeState.phaseLabel}</span>
           </div>
 
-          <div className="vs-park-toggle" role="group" aria-label="Surface look">
+          {!playable && <div className="vs-park-toggle" role="group" aria-label="Surface look">
             {LOOKS.map(option => (
               <button
                 key={option.id}
@@ -160,26 +180,28 @@ export function ParkPage({ CartComponent }: { CartComponent?: ComponentType<Matc
                 {option.label}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       </header>
 
       <div className="vs-park-stage">
         <Canvas
+          frameloop={playable && menuOpen ? 'never' : 'always'}
           shadows="soft"
-          dpr={[1, 2]}
+          dpr={playable ? [1, 1.25] : [1, 2]}
           camera={{ fov: 31, near: 0.4, far: 180, position: [0.2, 11.2, 28.5] }}
           gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
           role="img"
           aria-label="Cozy Matcha Park diorama with playable Matcha Owner, Grocer, high-fidelity Matcha Kiosk, arched bridge, and flowing reflective water"
         >
           <ParkScene
-            look={look}
-            timeState={timeState}
+            look={activeLook}
+            timeState={evaluateParkTime(activeHour)}
             movementRef={movementRef}
             controlsRef={controlsRef}
             onContextChange={setContext}
             CartComponent={CartComponent}
+            equippedUpgrades={equippedUpgrades}
           />
         </Canvas>
 
@@ -211,7 +233,7 @@ export function ParkPage({ CartComponent }: { CartComponent?: ComponentType<Matc
         </div>
       </div>
 
-      <footer className="vs-park-dock">
+      {!playable && <footer className="vs-park-dock">
         <div className="vs-park-scrubber-row">
           <button
             type="button"
@@ -255,7 +277,7 @@ export function ParkPage({ CartComponent }: { CartComponent?: ComponentType<Matc
             </button>
           ))}
         </div>
-      </footer>
+      </footer>}
     </div>
   )
 }

@@ -29,8 +29,13 @@ export type AudioSettings = {
 
 export type EquippedUpgrades = {
   size: string
+  exterior: string | null
+  interior: string | null
+  /** @deprecated kept for save compatibility while older snapshots migrate. */
   seating: string | null
+  /** @deprecated kept for save compatibility while older snapshots migrate. */
   lighting: string | null
+  /** @deprecated kept for save compatibility while older snapshots migrate. */
   greenery: string | null
 }
 
@@ -117,6 +122,8 @@ type GameStore = {
 const DEFAULT_AUDIO: AudioSettings = { music: 70, sfx: 85, ambient: 60 }
 const DEFAULT_EQUIPPED: EquippedUpgrades = {
   size: 'size_small',
+  exterior: null,
+  interior: null,
   seating: null,
   lighting: null,
   greenery: null,

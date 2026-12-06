@@ -18,6 +18,21 @@
   position: relative;
 }
 
+.cozy-hud-exit-park {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1.5px solid #dec299;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fffdf8 0%, #f9ebd2 100%);
+  color: #4a2f1d;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 0 4px 8px rgba(108, 74, 38, 0.12);
+}
+
 .cozy-hud-pill {
   position: relative;
   display: inline-flex;
@@ -2104,6 +2119,19 @@
 
 .cozy-account-name-card input {
   width: 100%;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 2px solid #d9bc8e;
+  background: #fffdf8;
+  color: #4c301a;
+  font: inherit;
+  font-size: 15px;
+}
+
+.cozy-account-name-card input:focus {
+  outline: none;
+  border-color: #7fa63c;
+  box-shadow: 0 0 0 3px rgba(127, 166, 60, 0.22);
 }
 
 @media (max-width: 760px) {
@@ -2279,6 +2307,190 @@
   }
 }
 
+.cozy-menu-shell.is-sub .cozy-menu-header,
+.cozy-menu-shell.is-sub .cozy-menu-body {
+  width: min(620px, calc(100% - 64px));
+  max-width: 620px;
+  margin-inline: auto;
+}
+
+.cozy-menu-shell.is-sub .cozy-menu-header {
+  padding-inline: 0;
+}
+
+.cozy-menu-shell.is-sub .cozy-menu-body {
+  padding-inline: 0;
+}
+
+@media (max-width: 900px) {
+  .cozy-menu-shell.is-sub .cozy-menu-header,
+  .cozy-menu-shell.is-sub .cozy-menu-body {
+    width: calc(100% - 32px);
+  }
+}
+
+/* Keep the compact geometry after the shared tier color rules. */
+.cozy-menu-shell.is-main .cozy-nav-card.cozy-ui-btn {
+  min-height: 44px;
+  height: 58px;
+  padding: 6px 10px;
+}
+
+.cozy-menu-shell.is-main .cozy-nav-card .cozy-ui-btn-icon {
+  width: 32px;
+  height: 32px;
+  flex-basis: 32px;
+}
+
+@media (max-width: 900px) {
+  .cozy-menu-shell.is-main .cozy-nav-card.cozy-ui-btn {
+    min-height: 44px;
+    height: 44px;
+    padding: 4px 9px;
+  }
+
+  .cozy-menu-shell.is-main .cozy-nav-card .cozy-ui-btn-icon {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+  }
+
+  .cozy-menu-shell.is-main .cozy-menu-body {
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-top: 128px;
+  }
+
+  .cozy-menu-shell.is-main .cozy-main-nav {
+    position: relative;
+    inset: auto;
+    width: min(430px, calc(100% - 24px));
+    margin: 0 auto 16px;
+    transform: none;
+  }
+}
+
+/* Final menu geometry: one content rail, compact actions, one back affordance. */
+.cozy-menu-shell.is-main .cozy-menu-header {
+  position: absolute;
+  inset: 18px auto auto 50%;
+  width: min(620px, calc(100% - 48px));
+  height: 112px;
+  padding: 0;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+}
+
+.cozy-menu-main-label {
+  width: 340px;
+  height: 112px;
+  transform: translateX(-62px);
+}
+
+.cozy-menu-main-label img {
+  transform: none;
+}
+
+.cozy-menu-shell.is-main .cozy-main-nav {
+  inset: 142px auto auto 50%;
+  width: min(620px, calc(100% - 48px));
+  height: auto;
+  transform: translateX(-50%);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(4, 58px);
+  gap: 10px;
+  align-content: start;
+}
+
+.cozy-menu-shell.is-main .cozy-nav-card.cozy-ui-btn {
+  min-height: 44px;
+  height: 58px;
+  padding: 6px 10px;
+  border-radius: 16px;
+}
+
+.cozy-menu-shell.is-main .cozy-nav-card .cozy-ui-btn-icon {
+  width: 32px;
+  height: 32px;
+  flex-basis: 32px;
+}
+
+.cozy-menu-shell.is-sub .cozy-menu-header {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 76px;
+  padding: 14px 24px 8px;
+  box-sizing: border-box;
+}
+
+.cozy-menu-shell.is-sub .cozy-back-btn::before {
+  content: none;
+}
+
+.cozy-menu-shell.is-sub .cozy-menu-body {
+  padding: 12px 32px 28px;
+}
+
+.cozy-menu-shell.is-sub .cozy-screen-head,
+.cozy-menu-shell.is-sub .cozy-menu-ui-header,
+.cozy-menu-shell.is-sub .cozy-level-grid,
+.cozy-menu-shell.is-sub .cozy-inventory-grid,
+.cozy-menu-shell.is-sub .cozy-upgrade-sections,
+.cozy-menu-shell.is-sub .cozy-upgrade-grid,
+.cozy-menu-shell.is-sub .cozy-leader-table,
+.cozy-menu-shell.is-sub .cozy-settings-card,
+.cozy-menu-shell.is-sub .cozy-account-hero {
+  width: min(620px, 100%);
+  margin-inline: auto;
+}
+
+.cozy-menu-shell.is-sub .cozy-seg-tabs .cozy-ui-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+@media (max-width: 900px) {
+  .cozy-menu-shell.is-main .cozy-menu-header {
+    inset: 10px auto auto 50%;
+    width: min(430px, calc(100% - 24px));
+    height: 106px;
+  }
+
+  .cozy-menu-main-label {
+    width: 300px;
+    height: 106px;
+    transform: translateX(-51px);
+  }
+
+  .cozy-menu-shell.is-main .cozy-main-nav {
+    inset: 128px auto auto 50%;
+    width: min(430px, calc(100% - 24px));
+    height: auto;
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(8, 44px);
+    gap: 6px;
+  }
+
+  .cozy-menu-shell.is-main .cozy-nav-card.cozy-ui-btn {
+    height: 44px;
+    min-height: 44px;
+    padding: 4px 9px;
+    border-radius: 13px;
+  }
+
+  .cozy-menu-shell.is-main .cozy-nav-card .cozy-ui-btn-icon {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+  }
+
+  .cozy-menu-shell.is-sub .cozy-menu-body {
+    padding-inline: 16px;
+  }
+}
+
 .cozy-upg-btn.cozy-ui-btn {
   min-width: 0;
   min-height: 38px;
@@ -2312,10 +2524,10 @@
 .cozy-menu-shell.is-main .cozy-nav-card.cozy-ui-btn {
   width: 100%;
   min-width: 0;
-  min-height: 68px;
-  height: 100%;
+  min-height: 44px;
+  height: 58px;
   justify-content: flex-start;
-  padding: 10px 12px;
+  padding: 6px 10px;
   border-radius: 18px;
   font-size: 15px;
   text-align: left;
@@ -2379,9 +2591,10 @@
 
 @media (max-width: 900px) {
   .cozy-menu-shell.is-main .cozy-nav-card.cozy-ui-btn {
-    min-height: 52px;
+    min-height: 44px;
+    height: 44px;
     border-radius: 14px;
-    padding: 7px 10px;
+    padding: 4px 9px;
   }
 
   .cozy-menu-shell.is-main .cozy-nav-card .cozy-ui-btn-icon {

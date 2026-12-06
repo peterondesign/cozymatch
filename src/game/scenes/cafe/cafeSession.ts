@@ -36,7 +36,7 @@ export type CafeSessionState = {
 export type CafeSessionAction =
   | { type: 'customer-ready' }
   | { type: 'start-recipe' }
-  | { type: 'complete-step'; score: number }
+  | { type: 'complete-step'; score: number; pantryMatch?: boolean }
   | { type: 'tick-patience'; seconds: number }
   | { type: 'serve'; patienceDepleted?: boolean }
   | { type: 'next-order'; recipe: Recipe }
@@ -91,14 +91,16 @@ export function cafeSessionReducer(
       const stepScores = [...state.stepScores, score]
       const stepGrades = [...state.stepGrades, gradeStep(score)]
       const stepIndex = state.stepIndex + 1
+      const pantryMatches = state.pantryMatches + (action.pantryMatch ? 1 : 0)
       if (stepIndex < state.recipe.steps.length) {
-        return { ...state, stepIndex, stepScores, stepGrades }
+        return { ...state, stepIndex, stepScores, stepGrades, pantryMatches }
       }
       return {
         ...state,
         stepIndex,
         stepScores,
         stepGrades,
+        pantryMatches,
         phase: 'serving',
       }
     }

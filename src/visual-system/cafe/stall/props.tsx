@@ -417,22 +417,25 @@ function Vase(props: GroupProps) {
 }
 
 /** Everything on the stall that is not part of the whisking station. */
-export function StallProps() {
+export function StallProps({ equipped }: { equipped?: { interior?: string | null } }) {
+  const interior = equipped?.interior ?? null
   return (
     <group>
       <StallFrame />
       <Noren />
-      <HangingLantern x={-2.63} phase={0} />
-      <HangingLantern x={2.63} phase={2.4} />
-      <BlossomBranch />
+      {interior === 'interior-lanterns' && <>
+        <HangingLantern x={-2.63} phase={0} />
+        <HangingLantern x={2.63} phase={2.4} />
+      </>}
+      {interior === 'interior-flower' && <BlossomBranch />}
       <FloorLantern position={[-3.69, 0, 0.42]} />
-      <LuckyCat position={[-2.56, 0, -0.34]} />
+      {interior === 'interior-toy' && <LuckyCat position={[-2.56, 0, -0.34]} />}
       <Tin radius={0.39} body={0.44} lid={0.2} position={[-1.48, 0, -0.28]} />
       <PowderTray position={[-1.97, 0, 0.68]} />
       <Slab size={[2.62, 0.05, 1.16]} radius={0.02} role="mat" tex="woven" position={[0.28, 0.025, 0.32]} />
       <Tin radius={0.4} body={0.9} lid={0.23} position={[2, 0, -0.22]} />
       <Cup position={[2.62, 0, 0.8]} />
-      <Vase position={[3.4, 0, 0.22]} />
+      {interior === 'interior-fern' && <Vase position={[3.4, 0, 0.22]} />}
     </group>
   )
 }

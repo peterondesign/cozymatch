@@ -1,4 +1,5 @@
-import { useFrame, useMemo, useRef } from 'react'
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { ParkCharacter3D, contactShadowTexture } from './ParkV2Figures'
 import type { ParkActor } from './parkV2Sim'

@@ -1,88 +1,371 @@
+import { PerformanceMonitor } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
-import { useMemo, useReducer, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react'
 import leafPng from '../ui/assets/qte/png-atoms/step-leaf.png'
 import '../ui/styles.css'
 import './cafe.css'
 import type { Look } from './stall/look'
 import { StallScene } from './stall/StallScene'
-import { createWhiskState, resetWhisk, type Mode } from './stall/whiskState'
-import { WhiskHud } from './WhiskHud'
-import { RECIPES } from '../../cafe/recipes'
+import type { CustomerReaction } from './stall/customer'
+import { createPrepState, resetPrep, type Mode } from './stall/prepState'
+import { PrepQte } from './PrepQte'
+import { RECIPES, CUSTOMERS, evaluateOrderOutcome, type OrderOutcome, type Recipe } from '../../cafe/recipes'
+import { finishedDrink } from '../../cafe/drink'
 import { cafeSessionReducer, createCafeSession } from '../../game/scenes/cafe/cafeSession'
+import { GameHudBar } from '../../game/GameHudBar'
+import { getLevelCompletion, useGameStore } from '../../game/gameStore'
+import { useGrocerStore } from '../../store'
+import { useProgressionStore } from '../../levels/progressionStore'
+import { cafeAudio } from '../../cafe/audio'
+import { isLoaderDone, markSceneReady } from '../../sceneLifecycle'
+import { UiButton } from '../ui/Button'
 
 const LOOKS: { id: Look; label: string }[] = [
   { id: 'clay', label: 'Clay' },
   { id: 'colour', label: 'Colour' },
 ]
 
-/** The café stall as a WebGL scene made only of code: geometry, shaders and canvas-drawn textures. */
-export function CafePage() {
-  const [look, setLook] = useState<Look>('clay')
-  const [mode, setMode] = useState<Mode>('stall')
-  const whisk = useMemo(createWhiskState, [])
-  const [session, dispatchSession] = useReducer(
-    cafeSessionReducer,
-    RECIPES[0],
-    recipe => createCafeSession(recipe),
+/** Seconds between one guest walking off and the next one setting out. */
+const NEXT_GUEST_DELAY = 1.8
+/** The result stays up at least this long, so mashing the last QTE cannot skip it. */
+const RESULT_MIN_SECONDS = 1.2
+
+/** A little swatch of the finished drink, layered like the real one, for the order bubble. */
+function DrinkSwatch({ recipe }: { recipe: Recipe }) {
+  const drink = useMemo(() => finishedDrink(recipe), [recipe])
+  const split = Math.round(drink.split * 100)
+  const style = {
+    '--drink-bottom': drink.bottom,
+    '--drink-top': drink.top,
+    '--drink-split': `${100 - split}%`,
+    '--drink-fill': `${Math.round(drink.fill * 100)}%`,
+    '--drink-foam': drink.foam > 0.3 ? drink.foamColor : 'transparent',
+  } as CSSProperties
+  return (
+    <span className={`vs-drink-swatch is-${recipe.vessel}`} style={style} aria-hidden>
+      <span className="vs-drink-swatch-liquid" />
+      {drink.ice > 0 && <span className="vs-drink-swatch-ice" />}
+      {recipe.hot && <span className="vs-drink-swatch-steam" />}
+    </span>
   )
-  const currentSessionRecipe = session.recipe
-  const sessionProgress = `${session.stepIndex + 1} / ${currentSessionRecipe.steps.length}`
+}
 
-  const restart = () => resetWhisk(whisk)
-  const startWhisking = () => {
-    restart()
+/** Counts up to a value so earning coins feels like a reward rather than a number change. */
+function useCountUp(value: number, active: boolean) {
+  const [shown, setShown] = useState(0)
+  useEffect(() => {
+    if (!active) {
+      setShown(0)
+      return
+    }
+    const start = performance.now()
+    let raf = 0
+    const tick = () => {
+      const k = Math.min(1, (performance.now() - start) / 900)
+      setShown(Math.round(value * (1 - (1 - k) ** 3)))
+      if (k < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [value, active])
+  return shown
+}
+
+function ResultCard({ outcome, onNext }: { outcome: OrderOutcome; onNext: () => void }) {
+  const total = useCountUp(outcome.totalCoins, true)
+  const currentLevel = useGameStore(state => state.currentLevel)
+  const objectiveProgress = useGameStore(state => state.objectiveProgress)
+  const level = getLevelCompletion(currentLevel, objectiveProgress)
+  const won = outcome.kind !== 'loss'
+  const rows: [string, number][] = [
+    ['Drink', outcome.baseCoins],
+    ['Tip', outcome.tipCoins],
+    ['Streak', outcome.streakBonus],
+    ['Pantry', outcome.pantryBonus],
+  ]
+  return (
+    <section className={`vs-cafe-result-card is-${outcome.kind}`} aria-live="polite">
+      <div className="vs-cafe-result-stars" aria-label={`${outcome.stars} stars`}>
+        {[0, 1, 2].map(i => <span key={i} className={i < outcome.stars ? 'is-on' : ''}>★</span>)}
+      </div>
+      <strong className="vs-cafe-result-title">{outcome.title}</strong>
+      <span className="vs-cafe-result-quality">{outcome.quality}% quality</span>
+      {won ? (
+        <>
+          <div className="vs-cafe-result-coins">
+            <span className="vs-cafe-coin" aria-hidden />+{total}
+          </div>
+          <ul className="vs-cafe-result-breakdown">
+            {rows.filter(([, amount]) => amount > 0).map(([label, amount]) => (
+              <li key={label}><span>{label}</span><b>+{amount}</b></li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="vs-cafe-result-sub">{outcome.subtitle}</p>
+      )}
+      <div className="vs-cafe-result-level">
+        <span>Level {currentLevel}</span>
+        {level.items.slice(0, 2).map(item => (
+          <div key={item.id} className="vs-cafe-result-objective">
+            <small>{item.label}</small>
+            <i><b style={{ width: `${(item.current / item.target) * 100}%` }} /></i>
+          </div>
+        ))}
+      </div>
+      <UiButton variant="primary" onClick={onNext}>
+        <span>Next guest</span>
+      </UiButton>
+    </section>
+  )
+}
+
+/** The café stall as a WebGL scene made only of code: geometry, shaders and canvas-drawn textures. */
+export function CafePage({ playable = false }: { playable?: boolean }) {
+  const [look, setLook] = useState<Look>('clay')
+  const activeLook = playable ? 'colour' : look
+  const menuOpen = useGameStore(state => state.menuOpen)
+  const equippedUpgrades = useGameStore(state => state.equippedUpgrades)
+  const [mode, setMode] = useState<Mode>('stall')
+  const [customerVisible, setCustomerVisible] = useState(false)
+  const [reaction, setReaction] = useState<CustomerReaction>('none')
+  const [cameraReset, setCameraReset] = useState(0)
+  const [dpr, setDpr] = useState(playable ? 1.25 : 1.5)
+  const [session, dispatchSession] = useReducer(cafeSessionReducer, RECIPES[0], recipe => createCafeSession(recipe))
+  const prep = useMemo(() => createPrepState(RECIPES[0]), [])
+  const [outcome, setOutcome] = useState<OrderOutcome | null>(null)
+  const outcomeAt = useRef(0)
+  const recipe = session.recipe
+  const customer = CUSTOMERS[session.orderIndex % CUSTOMERS.length]
+  const step = recipe.steps[session.stepIndex]
+  const sessionRef = useRef(session)
+  sessionRef.current = session
+
+  // A guest sets out whenever an order is waiting to be taken
+  useEffect(() => {
+    if (session.phase !== 'entering') return
+    if (!playable) {
+      dispatchSession({ type: 'customer-ready' })
+      return
+    }
+    // The first guest waits until the loading screen has gone, so the player sees them arrive
+    let timer = 0
+    const send = () => {
+      timer = window.setTimeout(() => setCustomerVisible(true), session.orderIndex === 0 ? 500 : NEXT_GUEST_DELAY * 1000)
+    }
+    if (isLoaderDone()) send()
+    else window.addEventListener('cozy-loader-done', send, { once: true })
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('cozy-loader-done', send)
+    }
+  }, [playable, session.phase, session.orderIndex])
+
+  const onCustomerArrive = useCallback(() => {
     dispatchSession({ type: 'customer-ready' })
-    dispatchSession({ type: 'start-recipe' })
-    setMode('whisk')
-  }
+    cafeAudio.play('bell')
+  }, [])
 
-  const closeWhisking = () => {
-    const nextRecipe = RECIPES[(session.orderIndex + 1) % RECIPES.length]
-    dispatchSession({ type: 'next-order', recipe: nextRecipe })
+  const startOrder = useCallback(() => {
+    if (sessionRef.current.phase !== 'ready') return
+    resetPrep(prep, sessionRef.current.recipe)
+    setOutcome(null)
+    setReaction('none')
+    dispatchSession({ type: 'start-recipe' })
+    setMode('prep')
+  }, [prep])
+
+  const finishOrder = useCallback((evaluated: OrderOutcome) => {
+    outcomeAt.current = performance.now()
+    setOutcome(evaluated)
     setMode('stall')
-  }
+    setReaction(evaluated.kind === 'loss' ? 'sad' : 'happy')
+    if (evaluated.kind !== 'loss') {
+      useGrocerStore.getState().addCoins(evaluated.totalCoins)
+      useProgressionStore.getState().recordServe(evaluated.quality, evaluated.totalCoins)
+      useGameStore.getState().recordEvent('serve_customer', 1)
+      useGameStore.getState().recordGoldEarned(evaluated.totalCoins, 'cafe_order')
+      cafeAudio.play(evaluated.kind === 'excellent' ? 'excellentWin' : 'win')
+    } else {
+      cafeAudio.play('loss')
+    }
+  }, [])
+
+  const nextGuest = useCallback(() => {
+    if (performance.now() - outcomeAt.current < RESULT_MIN_SECONDS * 1000) return
+    const current = sessionRef.current
+    setOutcome(null)
+    setReaction('none')
+    setCustomerVisible(false)
+    const nextRecipe = RECIPES[(current.orderIndex + 1) % RECIPES.length]
+    resetPrep(prep, nextRecipe)
+    dispatchSession({ type: 'next-order', recipe: nextRecipe })
+  }, [prep])
+
+  const completeStep = useCallback((score: number) => {
+    const current = sessionRef.current
+    const done = current.recipe.steps[current.stepIndex]
+    if (!done || current.phase !== 'playing') return
+    const pantryMatch = !!done.ingredientId && useGrocerStore.getState().consumePantry(done.ingredientId)
+    prep.stepIndex = current.stepIndex + 1
+    prep.progress = 0
+    dispatchSession({ type: 'complete-step', score, pantryMatch })
+    if (current.stepIndex + 1 < current.recipe.steps.length) return
+    const evaluated = evaluateOrderOutcome({
+      recipe: current.recipe,
+      stepScores: [...current.stepScores, score],
+      streak: current.streak,
+      pantryMatches: current.pantryMatches + (pantryMatch ? 1 : 0),
+      patienceDepleted: current.patience <= 0,
+    })
+    dispatchSession({ type: 'serve', patienceDepleted: current.patience <= 0 })
+    finishOrder(evaluated)
+  }, [finishOrder, prep])
+
+  // Patience drains while the guest waits and while the drink is made
+  useEffect(() => {
+    if (!playable || session.phase !== 'playing') return
+    const timer = window.setInterval(() => dispatchSession({ type: 'tick-patience', seconds: 0.25 }), 250)
+    return () => window.clearInterval(timer)
+  }, [playable, session.phase])
+
+  // A guest who runs out of patience gives up and leaves
+  useEffect(() => {
+    if (!playable || session.phase !== 'playing' || session.patience > 0) return
+    const evaluated = evaluateOrderOutcome({
+      recipe: session.recipe,
+      stepScores: session.stepScores,
+      streak: session.streak,
+      pantryMatches: session.pantryMatches,
+      patienceDepleted: true,
+    })
+    dispatchSession({ type: 'serve', patienceDepleted: true })
+    resetPrep(prep, session.recipe)
+    finishOrder(evaluated)
+  }, [playable, session, finishOrder, prep])
+
+  // Space takes the order and calls the next guest, like the buttons
+  useEffect(() => {
+    if (mode === 'prep') return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || event.repeat) return
+      if ((event.target as HTMLElement)?.tagName === 'BUTTON') return
+      if (sessionRef.current.phase === 'ready') {
+        event.preventDefault()
+        startOrder()
+      } else if (outcome) {
+        event.preventDefault()
+        nextGuest()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mode, outcome, startOrder, nextGuest])
+
+  const ordering = mode === 'stall' && session.phase === 'ready' && !outcome
+  const patienceLow = session.patience < 0.3
 
   return (
-    <div className={`vs-cafe vs-cafe--${look}`}>
+    <div className={`vs-cafe vs-cafe--${activeLook}${playable ? ' vs-cafe--playable' : ''}`}>
       <header className="vs-cafe-bar">
-        <div>
+        {!playable && <div>
           <h1 className="vs-cafe-title">Café stall</h1>
-          <p className="vs-cafe-sub">
-            {currentSessionRecipe.name} · Step {sessionProgress}
-          </p>
-        </div>
+          <p className="vs-cafe-sub">{recipe.name}</p>
+        </div>}
         <div className="vs-cafe-header-right">
-          <div className="vs-cafe-toggle" role="group" aria-label="Surface look">
-          {LOOKS.map(option => (
-            <button key={option.id} type="button" aria-pressed={look === option.id} onClick={() => setLook(option.id)}>
-              {option.label}
-            </button>
-          ))}
-          </div>
+          {playable && <GameHudBar showExitToPark />}
+          {!playable && <div className="vs-cafe-toggle" role="group" aria-label="Surface look">
+            {LOOKS.map(option => (
+              <button key={option.id} type="button" aria-pressed={look === option.id} onClick={() => setLook(option.id)}>
+                {option.label}
+              </button>
+            ))}
+          </div>}
         </div>
       </header>
 
-      <div className={`vs-cafe-stage ${mode === 'whisk' ? 'is-whisking' : ''}`}>
+      <div className={`vs-cafe-stage is-${mode}`}>
         <Canvas
+          frameloop={playable && menuOpen ? 'never' : 'always'}
           shadows="soft"
-          dpr={[1, 1.75]}
-          camera={{ fov: 15, near: 0.5, far: 90, position: [0, 6.5, 21.4] }}
+          dpr={dpr}
+          camera={{ fov: 15, near: 0.5, far: 700, position: [0, 6.0, 21.5] }}
           gl={{ antialias: false, powerPreference: 'high-performance' }}
           role="img"
-          aria-label="Matcha café stall with a bowl, whisk, tins, lucky cat and lanterns"
+          aria-label={`Matcha café stall. ${mode === 'prep' ? `Preparing ${recipe.name}` : 'Counter view'}`}
+          onCreated={() => {
+            if (playable) requestAnimationFrame(() => requestAnimationFrame(markSceneReady))
+          }}
         >
-          <StallScene look={look} mode={mode} whisk={whisk} />
+          <PerformanceMonitor
+            onDecline={() => setDpr(value => Math.max(0.75, value - 0.25))}
+            onIncline={() => setDpr(value => Math.min(playable ? 1.5 : 1.75, value + 0.25))}
+          />
+          <StallScene
+            look={activeLook}
+            mode={mode}
+            prep={prep}
+            equipped={equippedUpgrades}
+            parkWindow={playable}
+            customerVisible={customerVisible}
+            customerIndex={session.orderIndex}
+            customerReaction={reaction}
+            onCustomerArrive={onCustomerArrive}
+            playable={playable}
+            cameraReset={cameraReset}
+          />
         </Canvas>
 
-        {mode === 'stall' ? (
-          <div className="cozy-qte-center-action">
-            <button type="button" className="cozy-qte-primary-action-btn" onClick={startWhisking}>
-              <img src={leafPng} alt="" width={26} height={26} draggable={false} />
-              <span>Whisk</span>
-            </button>
+        {ordering && (
+          <div className="vs-cafe-order-bubble" role="dialog" aria-label={`${customer.name} orders ${recipe.name}`}>
+            <DrinkSwatch recipe={recipe} />
+            <div className="vs-cafe-order-text">
+              <small>{customer.name}</small>
+              <strong>{recipe.name}, please!</strong>
+              <ol className="vs-cafe-order-steps">
+                {recipe.steps.filter(s => s.action !== 'serve').map(s => <li key={s.id}>{s.label}</li>)}
+              </ol>
+            </div>
+            <UiButton variant="primary" onClick={startOrder}>
+              <img src={leafPng} alt="" width={22} height={22} draggable={false} />
+              <span>Brew</span>
+            </UiButton>
           </div>
-        ) : (
-          <WhiskHud whisk={whisk} onClose={closeWhisking} onAgain={restart} />
+        )}
+
+        {mode === 'prep' && step && (
+          <>
+            <div className="vs-cafe-prep-strip" aria-label={`${recipe.name}, step ${session.stepIndex + 1} of ${recipe.steps.length}`}>
+              <span className="vs-cafe-prep-name">{step.label}</span>
+              <ol>
+                {recipe.steps.map((s, i) => (
+                  <li key={s.id} className={i < session.stepIndex ? 'is-done' : i === session.stepIndex ? 'is-current' : ''} title={s.label} />
+                ))}
+              </ol>
+              {playable && (
+                <span className={`vs-cafe-patience${patienceLow ? ' is-low' : ''}`} aria-label={`Patience ${Math.round(session.patience * 100)}%`}>
+                  <b style={{ transform: `scaleX(${session.patience})` }} />
+                </span>
+              )}
+            </div>
+            <PrepQte key={`${session.orderIndex}-${session.stepIndex}`} step={step} prep={prep} onComplete={completeStep} />
+          </>
+        )}
+
+        {outcome && mode === 'stall' && <ResultCard outcome={outcome} onNext={nextGuest} />}
+
+        {mode === 'stall' && (
+          <button
+            type="button"
+            className="vs-cafe-camera-reset"
+            onClick={() => setCameraReset(value => value + 1)}
+            aria-label="Reset camera"
+            title="Reset camera"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden>
+              <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
         )}
       </div>
     </div>

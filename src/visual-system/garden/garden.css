@@ -30,6 +30,25 @@
   border-bottom-color: rgba(255, 255, 255, 0.12);
 }
 
+.vs-garden--playable .vs-garden-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 12px;
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+
+.vs-garden--playable .vs-garden-header-right,
+.vs-garden--playable .cozy-hud-cluster {
+  pointer-events: auto;
+}
+
+.vs-garden--playable .vs-garden-stage {
+  height: 100vh;
+  min-height: 100vh;
+}
+
 .vs-garden-title {
   margin: 0 0 2px;
   font-size: clamp(1.2rem, 2.8vw, 1.7rem);

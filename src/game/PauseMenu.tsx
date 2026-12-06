@@ -116,9 +116,6 @@ export function PauseMenu() {
   const ownedUpgrades = useGameStore(s => s.ownedUpgrades)
   const equippedUpgrades = useGameStore(s => s.equippedUpgrades)
   const earningsHistory = useGameStore(s => s.earningsHistory)
-  const lastSyncedAt = useGameStore(s => s.lastSyncedAt)
-  const syncState = useGameStore(s => s.syncState)
-  const syncError = useGameStore(s => s.syncError)
 
   const selectLevel = useGameStore(s => s.selectLevel)
   const buyUpgrade = useGameStore(s => s.buyUpgrade)
@@ -338,9 +335,8 @@ export function PauseMenu() {
 
   const sizeUpgrades = CAFE_UPGRADES.filter(u => u.category === 'size')
   const personalisationGroups: { category: Exclude<UpgradeCategory, 'size'>; title: string; subtitle: string }[] = [
-    { category: 'seating', title: 'Seating', subtitle: 'Chairs, benches and tables' },
-    { category: 'lighting', title: 'Lighting', subtitle: 'Lanterns and decorative lights' },
-    { category: 'greenery', title: 'Greenery', subtitle: 'Plants, flowers and shrubs' },
+    { category: 'exterior', title: 'Exterior', subtitle: 'Facade, patio, lighting and greenery' },
+    { category: 'interior', title: 'Interior', subtitle: 'Counter toys, flowers, lanterns and plants' },
   ]
 
   return (
@@ -785,49 +781,6 @@ export function PauseMenu() {
               )}
             </section>
 
-            <section className="cozy-settings-card is-danger">
-              <h3>Game data</h3>
-              {!deleteConfirmOpen ? (
-                <div className="cozy-danger-row">
-                  <div>
-                    <strong>Delete game history</strong>
-                    <small>Reset level, gold, inventory, upgrades, and garden timers on this device.</small>
-                  </div>
-                  <UiButton
-                    variant="tertiary"
-                    className="cozy-btn-danger"
-                    onMouseEnter={() => playSfx('menuHover')}
-                    onClick={() => { playSfx('menuBack'); setDeleteConfirmOpen(true) }}
-                  >
-                    Delete game history
-                  </UiButton>
-                </div>
-              ) : (
-                <div className="cozy-danger-confirm">
-                  <p><strong>Are you sure?</strong> This action is irreversible and clears all local café progress.</p>
-                  <div className="cozy-danger-actions">
-                    <UiButton
-                      variant="secondary"
-                      className="cozy-btn-secondary"
-                      onClick={() => { playSfx('menuBack'); setDeleteConfirmOpen(false) }}
-                    >
-                      Cancel
-                    </UiButton>
-                    <UiButton
-                      variant="tertiary"
-                      className="cozy-btn-danger"
-                      onClick={() => {
-                        playSfx('menuClose')
-                        resetAllGameData()
-                        setDeleteConfirmOpen(false)
-                      }}
-                    >
-                      Yes, delete everything
-                    </UiButton>
-                  </div>
-                </div>
-              )}
-            </section>
           </div>
         )}
 
@@ -839,17 +792,6 @@ export function PauseMenu() {
               <div>
                 <h2>{playerName}</h2>
                 <p>Level {currentLevel} · Café owner</p>
-                <small className="cozy-sync-status">
-                  {!isSupabaseConfigured()
-                    ? '💾 Saved locally on this device (restart dev server to load .env)'
-                    : syncState === 'syncing'
-                      ? '☁️ Syncing to cloud…'
-                      : syncState === 'error'
-                        ? `⚠️ Cloud sync error: ${syncError ?? 'Check connection'}`
-                        : lastSyncedAt
-                          ? `☁️ Autosave (5s) · Synced ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
-                          : '☁️ Autosave (5s) · Connecting…'}
-                </small>
               </div>
             </div>
 
@@ -933,6 +875,29 @@ export function PauseMenu() {
               {restoreFeedback.text && (
                 <div className={`cozy-inline-alert is-${restoreFeedback.kind}`}>
                   {restoreFeedback.text}
+                </div>
+              )}
+            </section>
+
+            <section className="cozy-settings-card is-danger">
+              <h3>Game data</h3>
+              {!deleteConfirmOpen ? (
+                <div className="cozy-danger-row">
+                  <div>
+                    <strong>Delete game history</strong>
+                    <small>Reset level, gold, inventory, upgrades, and garden timers on this device.</small>
+                  </div>
+                  <UiButton variant="tertiary" className="cozy-btn-danger" onClick={() => setDeleteConfirmOpen(true)}>
+                    Delete game history
+                  </UiButton>
+                </div>
+              ) : (
+                <div className="cozy-danger-confirm">
+                  <p><strong>Are you sure?</strong> This action is irreversible and clears all local café progress.</p>
+                  <div className="cozy-danger-actions">
+                    <UiButton variant="secondary" className="cozy-btn-secondary" onClick={() => setDeleteConfirmOpen(false)}>Cancel</UiButton>
+                    <UiButton variant="tertiary" className="cozy-btn-danger" onClick={() => { resetAllGameData(); setDeleteConfirmOpen(false) }}>Yes, delete everything</UiButton>
+                  </div>
                 </div>
               )}
             </section>

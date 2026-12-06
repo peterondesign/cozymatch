@@ -1,115 +1,96 @@
-import { Environment, Lightformer } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
+import { Environment, Lightformer, OrbitControls } from '@react-three/drei'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Bloom, DepthOfField, EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode, type DepthOfFieldEffect } from 'postprocessing'
-import { useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { coveGeometry } from './geometry'
 import { LookContext, Mat, RIG, type Look } from './look'
 import { StallProps } from './props'
-import { BOWL, BOWL_NEAR_FOOT, TEA_FAR_EDGE, WhiskStation } from './whisking'
-import type { Mode, WhiskState } from './whiskState'
+import { ParkScene, type ParkSceneControls } from '../../park/ParkScene'
+import { evaluateParkTime } from '../../park/park-time'
+import { emptyMovement, type Movement } from '../../../Hud'
+import { useGameStore } from '../../../game/gameStore'
+import { WhiskStation } from './whisking'
+import { PrepStation } from './prep'
+import { CafeCustomer, type CustomerReaction } from './customer'
+import { STATION } from './vessels'
+import { PARK_ORIGIN, PARK_SCALE, PARK_YAW, STALL_GROUND } from './world'
+import type { Mode, PrepState } from './prepState'
 
 // Stall view: a long lens from slightly above, close to the flat framing of the reference render
-const STALL_LOOK = new THREE.Vector3(0, 1.57, 0)
+const STALL_LOOK = new THREE.Vector3(0, 1.45, 0)
 const STALL_DISTANCE = 22
-const STALL_ELEVATION = THREE.MathUtils.degToRad(13)
+const STALL_ELEVATION = THREE.MathUtils.degToRad(12)
 const STALL_POSITION = new THREE.Vector3(
   0,
   STALL_LOOK.y + Math.sin(STALL_ELEVATION) * STALL_DISTANCE,
   Math.cos(STALL_ELEVATION) * STALL_DISTANCE,
 )
-// Whisk view: over the bowl, looking down into it
-const BOWL_LOOK = new THREE.Vector3(BOWL.x + 0.05, BOWL.y + 0.72, BOWL.z - 0.05)
-const BOWL_POSITION = new THREE.Vector3(BOWL.x + 0.25, BOWL.y + 3.15, BOWL.z + 3.05)
-const BOWL_DISTANCE = BOWL_POSITION.distanceTo(BOWL_LOOK)
-const FOCUS: [number, number, number] = [BOWL.x, BOWL.y + 0.66, BOWL.z]
-
-// The whisk view's own axes, and where its two framing points sit in them: [height, depth]
-const BOWL_FORWARD = new THREE.Vector3().subVectors(BOWL_LOOK, BOWL_POSITION).normalize()
-const BOWL_UP = new THREE.Vector3().crossVectors(BOWL_FORWARD, THREE.Object3D.DEFAULT_UP).normalize().cross(BOWL_FORWARD)
-const inView = (point: THREE.Vector3) => {
-  const offset = point.clone().sub(BOWL_POSITION)
-  return [offset.dot(BOWL_UP), offset.dot(BOWL_FORWARD)] as const
+// Prep view: close on the vessel. Bowls and cups are seen from higher up so the inside shows;
+// a glass is seen from the side so its layers read. The look point sits low to keep the vessel
+// in the upper-middle of the frame, clear of the QTE under it.
+const PREP_VIEWS = {
+  open: {
+    look: new THREE.Vector3(STATION.x, STATION.y + 0.5, STATION.z - 0.05),
+    offset: new THREE.Vector3(0.12, 4.9, 6.3),
+    halfHeight: 1.6,
+  },
+  glass: {
+    look: new THREE.Vector3(STATION.x, STATION.y + 0.85, STATION.z - 0.1),
+    offset: new THREE.Vector3(0.15, 2.5, 7.6),
+    halfHeight: 1.85,
+  },
 }
-const [TEA_Y, TEA_Z] = inView(TEA_FAR_EDGE)
-const [FOOT_Y, FOOT_Z] = inView(BOWL_NEAR_FOOT)
+const FOCUS: [number, number, number] = [STATION.x, STATION.y + 0.66, STATION.z]
+const TRANSITION_SECONDS = 0.9
 
 const ease = (k: number) => k * k * (3 - 2 * k)
 const fovFor = (halfHeight: number, distance: number) => THREE.MathUtils.radToDeg(2 * Math.atan(halfHeight / distance))
 
-/**
- * Lens and vertical shift that put the tea just below the meter and the bowl's foot just above
- * the instruction bar. `clear` is the free band of the stage as [top, bottom] fractions of its height.
- */
-function frameBowl(clear: readonly [number, number], aspect: number) {
-  const top = 1 - 2 * clear[0]
-  const bottom = 1 - 2 * clear[1]
-  const fit = (TEA_Y - FOOT_Y) / Math.max(0.3, top * TEA_Z - bottom * FOOT_Z)
-  // No closer than a comfortable close-up, and never so tight that the bowl is cut off at the sides
-  const tan = Math.max(fit, 0.24, 1.02 / (aspect * BOWL_DISTANCE))
-  const shift = (TEA_Y / TEA_Z + FOOT_Y / FOOT_Z - tan * (top + bottom)) / (1 / TEA_Z + 1 / FOOT_Z)
-  return { fov: THREE.MathUtils.radToDeg(2 * Math.atan(tan)), shift }
+/** In-game time rounded to ten minutes, so the lighting follows the clock without re-rendering every tick. */
+function useCafeTime() {
+  const bucket = useGameStore(state => Math.floor(state.inGameMinutes / 10))
+  return useMemo(() => evaluateParkTime(((bucket * 10) / 60) % 24), [bucket])
 }
 
-/** Glides between the two views, fitting each to the stage so nothing is cropped or hidden by the HUD. */
-function CameraRig({ mode, whisk }: { mode: Mode; whisk: WhiskState }) {
-  const blend = useRef(0)
-  const scratch = useMemo(() => ({ look: new THREE.Vector3(), position: new THREE.Vector3(), target: new THREE.Vector3() }), [])
-
-  useFrame((state, dt) => {
-    blend.current = THREE.MathUtils.damp(blend.current, mode === 'whisk' ? 1 : 0, 2.6, Math.min(dt, 0.05))
-    const k = ease(blend.current)
-    const camera = state.camera as THREE.PerspectiveCamera
-    const aspect = state.size.width / state.size.height
-    const stallFov = fovFor(Math.max(2.9, 5 / aspect), STALL_DISTANCE)
-    const bowl = frameBowl(whisk.clear, aspect)
-
-    scratch.position.copy(BOWL_POSITION).addScaledVector(BOWL_UP, bowl.shift)
-    scratch.target.copy(BOWL_LOOK).addScaledVector(BOWL_UP, bowl.shift)
-    camera.position.lerpVectors(STALL_POSITION, scratch.position, k)
-    camera.lookAt(scratch.look.lerpVectors(STALL_LOOK, scratch.target, k))
-    camera.fov = THREE.MathUtils.lerp(stallFov, bowl.fov, k)
-    camera.updateProjectionMatrix()
-  })
-  return null
-}
-
-function Effects({ look, mode }: { look: Look; mode: Mode }) {
-  const depthOfField = useRef<DepthOfFieldEffect>(null)
-  const blend = useRef(0)
-
-  // Everything is sharp in the stall view; the close-up keeps the bowl sharp and lets the rest fall away
-  useFrame((_, dt) => {
-    blend.current = THREE.MathUtils.damp(blend.current, mode === 'whisk' ? 1 : 0, 3, Math.min(dt, 0.05))
-    if (!depthOfField.current) return
-    depthOfField.current.bokehScale = blend.current * 3.4
-    depthOfField.current.cocMaterial.worldFocusRange = THREE.MathUtils.lerp(14, 4, blend.current)
-  })
+/** The real park around the café, anchored so the stall sits where the Matcha Cart stands. */
+const CafeParkWindow = memo(function CafeParkWindow({ exterior }: { exterior?: string | null }) {
+  const movementRef = useRef<Movement>(emptyMovement())
+  const controlsRef = useRef<ParkSceneControls | null>(null)
+  const timeState = useCafeTime()
+  const equipped = useMemo(() => ({ exterior }), [exterior])
 
   return (
-    <EffectComposer multisampling={0} enableNormalPass={false}>
-      <N8AO halfRes quality="medium" aoRadius={0.75} distanceFalloff={0.7} intensity={2.4} />
-      <DepthOfField ref={depthOfField} target={FOCUS} worldFocusRange={14} bokehScale={0} resolutionScale={0.5} />
-      <Bloom mipmapBlur luminanceThreshold={0.92} luminanceSmoothing={0.2} intensity={RIG[look].bloom} />
-      {/* The composer turns renderer tone mapping off, so it has to happen here */}
-      <ToneMapping mode={ToneMappingMode.NEUTRAL} />
-      <SMAA />
-    </EffectComposer>
+    <group position={[0, STALL_GROUND, 0]} rotation={[0, PARK_YAW, 0]} scale={PARK_SCALE}>
+      <group position={PARK_ORIGIN}>
+        <ParkScene
+          look="colour"
+          timeState={timeState}
+          movementRef={movementRef}
+          controlsRef={controlsRef}
+          onContextChange={() => {}}
+          equippedUpgrades={equipped}
+          windowView
+        />
+      </group>
+    </group>
   )
-}
+})
 
-export function StallScene({ look, mode, whisk }: { look: Look; mode: Mode; whisk: WhiskState }) {
+/** Key light and reflections that follow the park's time of day. */
+function CafeLights({ look, playable }: { look: Look; playable: boolean }) {
   const rig = RIG[look]
-  const cove = useMemo(() => coveGeometry(-1.06), [])
-
+  const time = useCafeTime()
+  const daylight = playable ? time.daylight : 1
+  const keyColor = useMemo(
+    () => (playable ? new THREE.Color(rig.keyColor).lerp(time.sunColor, 0.55) : new THREE.Color(rig.keyColor)),
+    [playable, rig.keyColor, time.sunColor],
+  )
   return (
-    <LookContext.Provider value={look}>
-      <color attach="background" args={[rig.background]} />
-      <CameraRig mode={mode} whisk={whisk} />
-
-      {/* Soft boxes built in code stand in for an HDR photo: a large one overhead, a fill on each side */}
-      <Environment key={look} resolution={256} frames={1}>
+    <>
+      <Environment key={look} resolution={128} frames={1} environmentIntensity={0.35 + 0.65 * daylight}>
         <color attach="background" args={[rig.envBase]} />
         <Lightformer form="rect" intensity={rig.envTop} color={rig.envTopColor} position={[0, 9, 3]} target={[0, 1, 0]} scale={[16, 10, 1]} />
         <Lightformer form="rect" intensity={rig.envSide} color={rig.envSideColor} position={[-10, 4, 5]} target={[0, 1.5, 0]} scale={[8, 9, 1]} />
@@ -118,21 +99,186 @@ export function StallScene({ look, mode, whisk }: { look: Look; mode: Mode; whis
       <directionalLight
         castShadow
         position={[-5.5, 9.5, 7]}
-        intensity={rig.key}
-        color={rig.keyColor}
-        shadow-mapSize={[2048, 2048]}
+        intensity={rig.key * (0.3 + 0.7 * daylight)}
+        color={keyColor}
+        shadow-mapSize={playable ? [1024, 1024] : [2048, 2048]}
         shadow-bias={-0.0003}
         shadow-normalBias={0.03}
       >
         <orthographicCamera attach="shadow-camera" args={[-7.5, 7.5, 7, -4.5, 1, 32]} />
       </directionalLight>
-
-      <mesh geometry={cove} receiveShadow>
-        <Mat role="backdrop" />
-      </mesh>
-      <StallProps />
-      <WhiskStation mode={mode} whisk={whisk} />
-      <Effects look={look} mode={mode} />
-    </LookContext.Provider>
+    </>
   )
 }
+
+/**
+ * Glides between the stall view and the close-up on the vessel. In the stall view the player can
+ * look around within bounds; `resetSignal` glides back to the default framing.
+ */
+function CameraRig({ mode, prep, resetSignal }: { mode: Mode; prep: PrepState; resetSignal: number }) {
+  const camera = useThree(state => state.camera) as THREE.PerspectiveCamera
+  const controls = useThree(state => state.controls) as OrbitControlsImpl | null
+  const anim = useMemo(() => ({
+    t: 1,
+    target: 'stall' as Mode,
+    fromPosition: new THREE.Vector3(),
+    fromLook: new THREE.Vector3(),
+    fromFov: 15,
+    look: STALL_LOOK.clone(),
+    goalPosition: new THREE.Vector3(),
+    goalLook: new THREE.Vector3(),
+  }), [])
+
+  useEffect(() => {
+    anim.fromPosition.copy(camera.position)
+    anim.fromLook.copy(controls?.target ?? anim.look)
+    anim.fromFov = camera.fov
+    anim.target = mode
+    anim.t = 0
+    if (controls) controls.enabled = false
+  }, [mode, resetSignal, camera, controls, anim])
+
+  useFrame((state, dt) => {
+    const aspect = state.size.width / state.size.height
+    const stallFov = fovFor(Math.max(2.75, 4.9 / aspect), STALL_DISTANCE)
+    const view = PREP_VIEWS[prep.recipe.vessel === 'glass' ? 'glass' : 'open']
+    const prepFov = fovFor(Math.max(view.halfHeight, (view.halfHeight * 1.2) / aspect), view.offset.length())
+    const toPrep = anim.target === 'prep'
+    anim.goalPosition.copy(toPrep ? view.look : STALL_POSITION)
+    if (toPrep) anim.goalPosition.add(view.offset)
+    anim.goalLook.copy(toPrep ? view.look : STALL_LOOK)
+    const goalFov = toPrep ? prepFov : stallFov
+
+    if (anim.t < 1) {
+      anim.t = Math.min(1, anim.t + Math.min(dt, 0.05) / TRANSITION_SECONDS)
+      const k = ease(anim.t)
+      camera.position.lerpVectors(anim.fromPosition, anim.goalPosition, k)
+      anim.look.lerpVectors(anim.fromLook, anim.goalLook, k)
+      camera.lookAt(anim.look)
+      camera.fov = THREE.MathUtils.lerp(anim.fromFov, goalFov, k)
+      camera.updateProjectionMatrix()
+      if (controls) controls.target.copy(anim.look)
+      if (anim.t >= 1 && !toPrep && controls) {
+        controls.enabled = true
+        controls.update()
+      }
+      return
+    }
+    if (toPrep) {
+      camera.position.copy(anim.goalPosition)
+      camera.lookAt(anim.goalLook)
+    }
+    if (Math.abs(camera.fov - goalFov) > 0.01) {
+      camera.fov = goalFov
+      camera.updateProjectionMatrix()
+    }
+  })
+  return null
+}
+
+function Effects({ look, mode, playable }: { look: Look; mode: Mode; playable: boolean }) {
+  const depthOfField = useRef<DepthOfFieldEffect>(null)
+  const blend = useRef(0)
+
+  // Everything is sharp in the stall view; the close-up keeps the vessel sharp and lets the rest fall away
+  useFrame((_, dt) => {
+    blend.current = THREE.MathUtils.damp(blend.current, mode === 'prep' ? 1 : 0, 3, Math.min(dt, 0.05))
+    if (!depthOfField.current) return
+    depthOfField.current.bokehScale = blend.current * 3.4
+    depthOfField.current.cocMaterial.worldFocusRange = THREE.MathUtils.lerp(14, 4, blend.current)
+  })
+
+  // Ambient occlusion, depth of field and SMAA are the expensive passes; the playable build skips them
+  if (playable) {
+    return (
+      <EffectComposer multisampling={0} enableNormalPass={false}>
+        <Bloom mipmapBlur luminanceThreshold={0.92} luminanceSmoothing={0.2} intensity={RIG[look].bloom * 0.55} />
+        {/* The composer turns renderer tone mapping off, so it has to happen here */}
+        <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+      </EffectComposer>
+    )
+  }
+  return (
+    <EffectComposer multisampling={0} enableNormalPass={false}>
+      <N8AO halfRes quality="medium" aoRadius={0.75} distanceFalloff={0.7} intensity={2.4} />
+      <DepthOfField ref={depthOfField} target={FOCUS} worldFocusRange={14} bokehScale={0} resolutionScale={0.5} />
+      <Bloom mipmapBlur luminanceThreshold={0.92} luminanceSmoothing={0.2} intensity={RIG[look].bloom} />
+      <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+      <SMAA />
+    </EffectComposer>
+  )
+}
+
+export type StallSceneProps = {
+  look: Look
+  mode: Mode
+  prep: PrepState
+  equipped?: { interior?: string | null; exterior?: string | null }
+  parkWindow?: boolean
+  customerVisible?: boolean
+  customerIndex?: number
+  customerReaction?: CustomerReaction
+  onCustomerArrive?: () => void
+  playable?: boolean
+  cameraReset?: number
+}
+
+/** Memoised so HUD updates (patience, scores) never re-render the 3D tree. */
+export const StallScene = memo(function StallScene({
+  look,
+  mode,
+  prep,
+  equipped,
+  parkWindow = false,
+  customerVisible = false,
+  customerIndex = 0,
+  customerReaction = 'none',
+  onCustomerArrive,
+  playable = false,
+  cameraReset = 0,
+}: StallSceneProps) {
+  const rig = RIG[look]
+  const cove = useMemo(() => coveGeometry(-1.06), [])
+  const preparing = mode === 'prep'
+
+  return (
+    <LookContext.Provider value={look}>
+      {!parkWindow && <color attach="background" args={[rig.background]} />}
+      <CameraRig mode={mode} prep={prep} resetSignal={cameraReset} />
+      <OrbitControls
+        makeDefault
+        target={STALL_LOOK}
+        enablePan={false}
+        minDistance={17}
+        maxDistance={26}
+        minAzimuthAngle={-0.3}
+        maxAzimuthAngle={0.3}
+        minPolarAngle={Math.PI / 2 - 0.42}
+        maxPolarAngle={Math.PI / 2 - 0.05}
+        rotateSpeed={0.45}
+        zoomSpeed={0.6}
+        enableDamping
+      />
+      <CafeLights look={look} playable={playable} />
+
+      {!parkWindow && (
+        <mesh geometry={cove} receiveShadow>
+          <Mat role="backdrop" />
+        </mesh>
+      )}
+      {parkWindow && <CafeParkWindow exterior={equipped?.exterior} />}
+      {playable && (
+        <CafeCustomer
+          present={customerVisible}
+          profileIndex={customerIndex}
+          reaction={customerReaction}
+          onArrive={onCustomerArrive}
+        />
+      )}
+      <StallProps equipped={equipped} />
+      <WhiskStation prep={prep} active={preparing} />
+      <PrepStation prep={prep} active={preparing} />
+      <Effects look={look} mode={mode} playable={playable} />
+    </LookContext.Provider>
+  )
+})

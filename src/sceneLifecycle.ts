@@ -8,6 +8,17 @@ export function markSceneReady() {
 
 export function isSceneReady() { return ready }
 
+let loaderDone = false
+
+/** Called once the loading overlay has gone and the scene is interactive. */
+export function markLoaderDone() {
+  if (loaderDone) return
+  loaderDone = true
+  window.dispatchEvent(new Event('cozy-loader-done'))
+}
+
+export function isLoaderDone() { return loaderDone }
+
 export function isNight() {
   return currentNight ?? (new URLSearchParams(location.search).has('night') || localStorage.getItem('cozy-time-of-day') === 'night')
 }

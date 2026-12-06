@@ -1,26 +1,17 @@
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { lathe } from './geometry'
 import { LIQUID, Mat, useLook } from './look'
-import { SWEET, type Mode, type WhiskState } from './whiskState'
+import { currentDrink, currentStep, nowSeconds, type PrepState } from './prepState'
+import { STATION, liquidRadius, liquidSurface, vesselOffset } from './vessels'
 
 /** Base of the bowl, sitting on the mat. */
-export const BOWL = new THREE.Vector3(-0.05, 0.05, 0.32)
+export const BOWL = STATION
 const LIQUID_Y = 0.66
 const LIQUID_R = 0.714
-/** The two points the close-up camera keeps in view: the far edge of the tea and the near foot of the bowl. */
-export const TEA_FAR_EDGE = new THREE.Vector3(BOWL.x, BOWL.y + LIQUID_Y, BOWL.z - LIQUID_R)
-export const BOWL_NEAR_FOOT = new THREE.Vector3(BOWL.x, BOWL.y, BOWL.z + 0.325)
 const WHISK_LENGTH = 1.23
 const WHISK_REST = new THREE.Vector3(1.13, 0.05 + WHISK_LENGTH, 0.32)
-/** How far from the bowl centre the tip of the whisk can reach. */
-const REACH = 0.42
-/**
- * Whisk speed, in scene units per second, that pins the meter at its far end.
- * Set so that unhurried strokes across the bowl, a little over one a second, sit mid sweet spot.
- */
-const SPEED_MAX = 3.6
 const DROPS = 16
 
 // ── Shaders ─────────────────────────────────────────────────────────────────
@@ -205,7 +196,7 @@ function createLiquidMaterial(uniforms: ReturnType<typeof createLiquidUniforms>)
   return material
 }
 
-function createSteamMaterial() {
+export function createSteamMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -302,30 +293,31 @@ function WhiskModel() {
 // ── Station ─────────────────────────────────────────────────────────────────
 
 const Q_REST = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI))
-const SURFACE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(BOWL.y + LIQUID_Y))
 const scratch = {
-  ndc: new THREE.Vector2(),
-  ray: new THREE.Raycaster(),
-  hit: new THREE.Vector3(),
   use: new THREE.Vector3(),
+  offset: new THREE.Vector3(),
   lean: new THREE.Euler(),
   quat: new THREE.Quaternion(),
   dummy: new THREE.Object3D(),
+  deep: new THREE.Color(),
+  tea: new THREE.Color(),
+  froth: new THREE.Color(),
 }
 const approach = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 
-/** Bowl, matcha, whisk, steam and droplets, plus the drag-to-whisk interaction. */
-export function WhiskStation({ mode, whisk }: { mode: Mode; whisk: WhiskState }) {
+/**
+ * The chawan, its tea, the whisk, steam and splashes. Everything follows the shared prep state:
+ * the level, colour and foam come from the composed drink, and the whisk strokes on each beat.
+ */
+export function WhiskStation({ prep, active }: { prep: PrepState; active: boolean }) {
   const look = useLook()
-  const canvas = useThree(state => state.gl.domElement)
+  const vesselGroup = useRef<THREE.Group>(null)
+  const liquidMesh = useRef<THREE.Mesh>(null)
   const whiskGroup = useRef<THREE.Group>(null)
   const steam = useRef<THREE.Mesh>(null)
   const droplets = useRef<THREE.InstancedMesh>(null)
 
-  const sim = useRef({
-    k: 0, x: 0, z: 0, vx: 0, vz: 0, speed: 0, energy: 0, spin: 0, swirl: 0, spawn: 0,
-    down: false, px: 0, py: 0, held: false, handX: 0, handZ: 0,
-  })
+  const sim = useRef({ k: 0, x: 0, z: 0, vx: 0, vz: 0, phase: 0, energy: 0, swirl: 0, lastMiss: -10, steam: 0 })
   const drops = useMemo(
     () => Array.from({ length: DROPS }, () => ({ at: new THREE.Vector3(), velocity: new THREE.Vector3(), life: 0, landed: false })),
     [],
@@ -358,112 +350,70 @@ export function WhiskStation({ mode, whisk }: { mode: Mode; whisk: WhiskState })
     uniforms.uFroth.value.set(palette.froth)
   }, [look, uniforms])
 
-  useEffect(() => {
-    const s = sim.current
-    const track = (event: PointerEvent) => {
-      s.px = event.clientX
-      s.py = event.clientY
-    }
-    const press = (event: PointerEvent) => {
-      if (event.button !== 0) return
-      track(event)
-      s.down = true
-      canvas.setPointerCapture(event.pointerId)
-    }
-    const release = () => {
-      s.down = false
-    }
-    canvas.addEventListener('pointerdown', press)
-    canvas.addEventListener('pointermove', track)
-    canvas.addEventListener('pointerup', release)
-    canvas.addEventListener('pointercancel', release)
-    canvas.addEventListener('lostpointercapture', release)
-    return () => {
-      canvas.removeEventListener('pointerdown', press)
-      canvas.removeEventListener('pointermove', track)
-      canvas.removeEventListener('pointerup', release)
-      canvas.removeEventListener('pointercancel', release)
-      canvas.removeEventListener('lostpointercapture', release)
-    }
-  }, [canvas])
-
   useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 0.05)
     const t = state.clock.elapsedTime
+    const now = nowSeconds()
     const s = sim.current
-    const whisking = mode === 'whisk'
+    const drink = currentDrink(prep)
+    const vessel = prep.recipe.vessel
+    const step = active ? currentStep(prep) : null
+    const isBowl = vessel === 'bowl'
 
-    // k: 0 with the whisk standing on the mat, 1 with it in the bowl.
-    // Once the foam is done it goes back to the mat, so the finished tea is in full view.
-    s.k = THREE.MathUtils.damp(s.k, whisking && !whisk.done ? 1 : 0, 3.4, dt)
-    const k = s.k * s.k * (3 - 2 * s.k)
-    const dragging = whisking && s.k > 0.9 && s.down && !whisk.done
-
-    // Where the pointer meets the surface of the tea. The whisk eases towards the rim instead of
-    // stopping dead, and rhythm is read from the hand itself, so a drag that strays over the edge
-    // of the bowl still counts.
-    let targetX = 0
-    let targetZ = 0.04
-    let handSpeed = 0
-    if (dragging) {
-      const rect = canvas.getBoundingClientRect()
-      scratch.ndc.set(((s.px - rect.left) / rect.width) * 2 - 1, -(((s.py - rect.top) / rect.height) * 2 - 1))
-      scratch.ray.setFromCamera(scratch.ndc, state.camera)
-      if (scratch.ray.ray.intersectPlane(SURFACE, scratch.hit)) {
-        const handX = scratch.hit.x - BOWL.x
-        const handZ = scratch.hit.z - BOWL.z
-        if (s.held) handSpeed = Math.hypot(handX - s.handX, handZ - s.handZ) / dt
-        s.handX = handX
-        s.handZ = handZ
-        const distance = Math.hypot(handX, handZ)
-        const eased = distance > 1e-4 ? (REACH * Math.tanh(distance / REACH)) / distance : 1
-        targetX = handX * eased
-        targetZ = handZ * eased
-      }
+    vesselOffset(drink, scratch.offset)
+    if (vesselGroup.current) {
+      vesselGroup.current.visible = isBowl
+      vesselGroup.current.position.copy(BOWL).add(scratch.offset)
     }
-    s.held = dragging
 
-    const follow = approach(dragging ? 22 : 5, dt)
-    const nextX = s.x + (targetX - s.x) * follow
-    const nextZ = s.z + (targetZ - s.z) * follow
-    const vx = (nextX - s.x) / dt
-    const vz = (nextZ - s.z) / dt
+    // Liquid: level and width follow the drink; colours ease towards it
+    const surface = liquidSurface(vessel, drink.fill)
+    if (liquidMesh.current) {
+      liquidMesh.current.visible = drink.fill > 0.01
+      liquidMesh.current.position.y = surface
+      liquidMesh.current.scale.setScalar(liquidRadius('bowl', drink.fill) / LIQUID_R)
+    }
+    if (look === 'colour') {
+      const ease = approach(6, dt)
+      scratch.tea.set(drink.top)
+      scratch.deep.set(drink.bottom).multiplyScalar(0.62)
+      scratch.froth.set(drink.foamColor)
+      uniforms.uTea.value.lerp(scratch.tea, ease)
+      uniforms.uDeep.value.lerp(scratch.deep, ease)
+      uniforms.uFroth.value.lerp(scratch.froth, ease)
+    }
+    uniforms.uFoam.value = THREE.MathUtils.damp(uniforms.uFoam.value, drink.foam, 5, dt)
+
+    // Whisk: dips in for whisking (and frothing in a bowl or cup), strokes harder on each beat
+    const whisking = !!step && (step.action === 'whisk' || (step.action === 'foam' && vessel !== 'glass'))
+    s.k = THREE.MathUtils.damp(s.k, whisking ? 1 : 0, 4, dt)
+    const k = s.k * s.k * (3 - 2 * s.k)
+    const impulse = Math.exp(-(now - prep.beat) * 3.2)
+    s.energy += ((whisking ? 0.25 + impulse * 0.75 : 0) - s.energy) * approach(6, dt)
+    s.phase += dt * (2.5 + s.energy * 16)
+    const reach = Math.min(0.42, liquidRadius(vessel, drink.fill) * 0.55)
+    // The classic "W" stroke: fast side to side, gently forward and back
+    const targetX = whisking ? Math.sin(s.phase) * reach : 0
+    const targetZ = whisking ? Math.sin(s.phase * 2) * reach * 0.3 : 0.04
+    const nextX = s.x + (targetX - s.x) * approach(18, dt)
+    const nextZ = s.z + (targetZ - s.z) * approach(18, dt)
+    s.vx += ((nextX - s.x) / dt - s.vx) * approach(14, dt)
+    s.vz += ((nextZ - s.z) / dt - s.vz) * approach(14, dt)
     s.x = nextX
     s.z = nextZ
-    s.vx += (vx - s.vx) * approach(14, dt)
-    s.vz += (vz - s.vz) * approach(14, dt)
-    s.speed += (Math.min(handSpeed, SPEED_MAX * 1.5) - s.speed) * approach(5, dt)
-
-    // Rhythm: a steady speed inside the sweet spot builds foam; too fast splashes
-    const value = THREE.MathUtils.clamp(s.speed / SPEED_MAX, 0, 1)
-    const fast = dragging && value > SWEET[1] + 0.08
-    if (dragging && value >= SWEET[0] && value <= SWEET[1]) whisk.foam += dt / 7
-    else if (dragging && value > SWEET[1]) whisk.foam += dt / 18
-    whisk.foam = Math.min(1, whisk.foam)
-    if (whisk.foam >= 1) whisk.done = true
-    whisk.value = value
-    whisk.dragging = dragging
-    whisk.fast = fast
-
-    // Circular strokes wind the surface up; it keeps turning for a moment afterwards
-    s.energy += ((dragging ? value : 0) - s.energy) * approach(3, dt)
-    s.spin += ((s.z * s.vx - s.x * s.vz) * 6 - s.spin * 0.9) * dt
-    s.swirl += s.spin * dt
+    s.swirl += s.energy * dt * 2
 
     uniforms.uTime.value = t
-    uniforms.uFoam.value = whisk.foam
     uniforms.uEnergy.value = s.energy
     uniforms.uSwirl.value = s.swirl
-    uniforms.uDip.value = k
+    uniforms.uDip.value = isBowl ? k : 0
     uniforms.uWhisk.value.set(s.x / LIQUID_R, -s.z / LIQUID_R)
 
-    // Whisk: lifted off the mat in an arc, then leaning back against its own motion
     if (whiskGroup.current) {
-      const bob = Math.sin(t * 30) * 0.006 * value
-      scratch.use.set(BOWL.x + s.x, BOWL.y + LIQUID_Y - 0.04 + bob, BOWL.z + s.z)
-      whiskGroup.current.position.lerpVectors(WHISK_REST, scratch.use, k)
+      const base = scratch.use.set(BOWL.x + s.x, BOWL.y + surface - 0.04, BOWL.z + s.z).add(scratch.offset)
+      whiskGroup.current.position.lerpVectors(WHISK_REST, base, k)
       whiskGroup.current.position.y += Math.sin(Math.PI * k) * 0.75
-      const shake = Math.sin(t * 41) * 0.02 * value
+      const shake = Math.sin(t * 41) * 0.02 * s.energy
       scratch.lean.set(
         0.2 - THREE.MathUtils.clamp(s.vz * 0.05, -0.3, 0.3) + shake,
         0,
@@ -473,27 +423,35 @@ export function WhiskStation({ mode, whisk }: { mode: Mode; whisk: WhiskState })
       whiskGroup.current.quaternion.slerpQuaternions(Q_REST, scratch.quat, k)
     }
 
+    // Steam rises from any hot drink, whatever the vessel
+    s.steam = THREE.MathUtils.damp(s.steam, drink.steam, 1.5, dt)
     if (steam.current) {
+      steam.current.visible = s.steam > 0.02
       steam.current.quaternion.copy(state.camera.quaternion)
+      steam.current.position.set(BOWL.x, BOWL.y + surface + 0.85, BOWL.z - 0.05).add(scratch.offset)
       steamMaterial.uniforms.uTime.value = t
-      steamMaterial.uniforms.uStrength.value = THREE.MathUtils.lerp(1, 0.5, k)
+      steamMaterial.uniforms.uStrength.value = s.steam * THREE.MathUtils.lerp(1, 0.6, k)
     }
 
-    // Droplets thrown out by whisking too fast; the ones that clear the rim land on the mat
-    s.spawn -= dt
-    if (fast && s.spawn <= 0) {
-      s.spawn = 0.07
-      const drop = drops.find(d => d.life <= 0)
-      if (drop) {
-        const angle = Math.random() * Math.PI * 2
-        const out = 0.9 + Math.random() * 1.1
-        drop.at.set(BOWL.x + s.x, BOWL.y + LIQUID_Y + 0.02, BOWL.z + s.z)
-        drop.velocity.set(Math.cos(angle) * out, 2.9 + Math.random() * 1.2, Math.sin(angle) * out)
-        drop.life = 3.2
-        drop.landed = false
+    // A missed beat or a clumsy drop splashes a few droplets out of the vessel
+    if (prep.miss > s.lastMiss) {
+      s.lastMiss = prep.miss
+      if (drink.fill > 0.02 && now - prep.miss < 0.3) {
+        let spawned = 0
+        for (const drop of drops) {
+          if (drop.life > 0 || spawned >= 6) continue
+          const angle = Math.random() * Math.PI * 2
+          const out = 0.9 + Math.random() * 1.1
+          drop.at.set(BOWL.x + s.x, BOWL.y + surface + 0.02, BOWL.z + s.z).add(scratch.offset)
+          drop.velocity.set(Math.cos(angle) * out, 2.9 + Math.random() * 1.2, Math.sin(angle) * out)
+          drop.life = 3
+          drop.landed = false
+          spawned += 1
+        }
       }
     }
     if (droplets.current) {
+      const radius = liquidRadius(vessel, drink.fill)
       drops.forEach((drop, i) => {
         let scale = 0
         if (drop.life > 0) {
@@ -501,10 +459,10 @@ export function WhiskStation({ mode, whisk }: { mode: Mode; whisk: WhiskState })
           if (!drop.landed) {
             drop.velocity.y -= 11 * dt
             drop.at.addScaledVector(drop.velocity, dt)
-            const inBowl = Math.hypot(drop.at.x - BOWL.x, drop.at.z - BOWL.z) < LIQUID_R
-            const floor = inBowl ? BOWL.y + LIQUID_Y : 0.058
+            const inVessel = Math.hypot(drop.at.x - BOWL.x, drop.at.z - BOWL.z) < radius
+            const floor = inVessel ? BOWL.y + surface : 0.058
             if (drop.velocity.y < 0 && drop.at.y <= floor) {
-              if (inBowl) drop.life = 0
+              if (inVessel) drop.life = 0
               else {
                 drop.landed = true
                 drop.at.y = floor
@@ -524,14 +482,14 @@ export function WhiskStation({ mode, whisk }: { mode: Mode; whisk: WhiskState })
 
   return (
     <group>
-      <group position={BOWL}>
+      <group ref={vesselGroup} position={BOWL}>
         <mesh geometry={bowl.outer} castShadow receiveShadow>
           <Mat role="ceramic" tex="glaze" />
         </mesh>
         <mesh geometry={bowl.inner} castShadow receiveShadow>
           <Mat role="ceramic" tex="ceramic" />
         </mesh>
-        <mesh material={liquid} position={[0, LIQUID_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <mesh ref={liquidMesh} material={liquid} position={[0, LIQUID_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <circleGeometry args={[LIQUID_R, 72]} />
         </mesh>
       </group>

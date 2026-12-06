@@ -8,15 +8,12 @@ import { ParkPage } from './visual-system/park/ParkPage'
 import { GrocerPage } from './visual-system/grocer/GrocerPage'
 import { GardenPage } from './visual-system/garden/GardenPage'
 import { CharactersPage } from './visual-system/characters/CharactersPage'
-import { Park } from './Park'
-import { GardenScreen } from './garden/GardenScreen'
 import { normalizeRoutePath, visualSystemSceneFromRoute } from './game/core/sceneRegistry'
+import type { ParkPortalId } from './visual-system/park/park-sim'
 import './styles.css'
 
-const Grocer3D = lazy(() => import('./Grocer3D').then(m => ({ default: m.Grocer3D })))
 // WebGL page: loaded on demand so three.js stays out of the entry bundle
 const CafePage = lazy(() => import('./visual-system/cafe/CafePage').then(m => ({ default: m.CafePage })))
-const Cafe = lazy(() => import('./cafe/Cafe').then(m => ({ default: m.Cafe })))
 
 const path = normalizeRoutePath(window.location.pathname)
 const visualSystemScene = visualSystemSceneFromRoute(path)
@@ -30,10 +27,16 @@ const visualScene = visualSystemScene === null ? null
               : <CharactersPage />
 
 // Playable routes intentionally live outside the visual-system registry.
-const playableScene = path === '/park' ? <Park />
-  : (path === '/cafe' || path === '/counter') ? <Cafe />
-    : path === '/garden' ? <GardenScreen />
-      : <Grocer3D />
+const playableScene = path === '/park'
+  ? <ParkPage
+      playable
+      onEnterLocation={(portalId: ParkPortalId) => {
+        window.location.assign(portalId === 'grocer' ? '/grocer' : portalId === 'garden' ? '/garden' : '/cafe')
+      }}
+    />
+  : (path === '/cafe' || path === '/counter') ? <CafePage playable />
+    : path === '/garden' ? <GardenPage playable />
+      : <GrocerPage playable />
 
 const isVisualSystem = visualScene !== null
 const scene = visualScene ?? playableScene

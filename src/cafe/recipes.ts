@@ -1,28 +1,3 @@
-export type MinigameKind =
-  | 'tapRush'
-  | 'timingTap'
-  | 'holdRelease'
-  | 'tapFill'
-  | 'followBall'
-  | 'dodgeTap'
-  | 'spinAlign'
-  | 'followPulse'
-
-export type VisualStepKind =
-  | 'sift'
-  | 'hotWater'
-  | 'whisk'
-  | 'foam'
-  | 'alignBowl'
-  | 'dissolveHoney'
-  | 'mashStrawberry'
-  | 'strawberryBase'
-  | 'mashBlueberry'
-  | 'addMilk'
-  | 'addIce'
-  | 'pourMatcha'
-  | 'serve'
-
 export type StepIconKind =
   | 'sifter'
   | 'kettle'
@@ -36,22 +11,51 @@ export type StepIconKind =
   | 'pour'
   | 'leaf'
 
+/** Reusable preparation actions; every recipe is composed from these. */
+export type PrepActionKind =
+  | 'sift'
+  | 'pour'
+  | 'steep'
+  | 'honey'
+  | 'ice'
+  | 'fruit'
+  | 'muddle'
+  | 'whisk'
+  | 'foam'
+  | 'serve'
+
+/** Short interactions, each ≤ ~3 s, shared by the actions above. */
+export type QteKind = 'tap' | 'hold' | 'drop' | 'rhythm' | 'present'
+
+export type LiquidKind = 'water' | 'milk' | 'tea' | 'matcha'
+export type FruitKind = 'strawberry' | 'peach' | 'mango' | 'watermelon' | 'blueberry' | 'banana'
+
 export type RecipeStep = {
   id: string
   label: string
-  minigame: MinigameKind
-  visual: VisualStepKind
+  action: PrepActionKind
+  /** Colour this step gives the drink */
+  color?: string
+  /** Target fill (0..1 of the vessel) for pours and honey */
+  level?: number
+  liquid?: LiquidKind
+  fruit?: FruitKind
+  /** Pieces for ice and fruit */
+  count?: number
+  /** 'top' floats a new layer; otherwise the pour mixes in */
+  layer?: 'mix' | 'top'
   icon: StepIconKind
   hint: string
   ingredientId?: string
 }
 
-export type VesselKind = 'bowl' | 'glass'
+export type VesselKind = 'bowl' | 'glass' | 'cup'
 
 export type Recipe = {
   id: string
   name: string
   vessel: VesselKind
+  hot: boolean
   baseColor: string
   layerColor?: string
   accentColor: string
@@ -96,119 +100,231 @@ export type OrderOutcome = {
   reason?: 'low-quality' | 'ruined-steps' | 'patience'
 }
 
-export const MINIGAME_META: Record<MinigameKind, { title: string; subtitle: string; controls: string }> = {
-  tapRush: {
-    title: 'TAP RUSH',
-    subtitle: 'Tap rapidly to hold the marker in the green zone!',
-    controls: 'Tap / Click / Space',
-  },
-  timingTap: {
-    title: 'TIMING TAP',
-    subtitle: 'Tap right when the orb enters the emerald arc!',
-    controls: 'Tap / Click / Space',
-  },
-  holdRelease: {
-    title: 'HOLD & RELEASE',
-    subtitle: 'Press & hold, then release inside the green arc!',
-    controls: 'Hold & Release / Space',
-  },
-  tapFill: {
-    title: 'TAP & FILL',
-    subtitle: 'Tap rhythmically to fill right up to the gold line!',
-    controls: 'Tap / Click / Space',
-  },
-  followBall: {
-    title: 'FOLLOW THE BALL',
-    subtitle: 'Keep your whisk light on the gliding matcha orb!',
-    controls: 'Move Pointer / WASD / Arrows',
-  },
-  dodgeTap: {
-    title: 'DODGE TAP',
-    subtitle: 'Tap the glowing green ice cues — avoid red splashes!',
-    controls: 'Click / ← → Arrows / A D',
-  },
-  spinAlign: {
-    title: 'SPIN ALIGN',
-    subtitle: 'Rotate the dial until the crest locks in the green arc!',
-    controls: 'Drag / ← → / Tap Lock',
-  },
-  followPulse: {
-    title: 'FOLLOW PULSE',
-    subtitle: 'Tap right as the pulsing ring meets the golden core!',
-    controls: 'Tap / Click / Space',
-  },
+/** Colours the drink takes on as each ingredient goes in. */
+export const INGREDIENT_COLORS = {
+  hotWater: '#d9e4d4',
+  coldWater: '#dcebef',
+  matcha: '#7fa83a',
+  matchaShot: '#6f9a2e',
+  greenTea: '#a3b552',
+  blackTea: '#c27a32',
+  milk: '#f4eee0',
+  steamedMilk: '#f1e6d0',
+  honey: '#e8a62a',
+  strawberry: '#e04a5c',
+  peach: '#f4a36a',
+  mango: '#f6b330',
+  watermelon: '#ee5b6c',
+  blueberry: '#5a4596',
+  banana: '#f2dd94',
+} as const
+
+type StepSpec = Omit<RecipeStep, 'icon'> & Partial<Pick<RecipeStep, 'icon'>>
+
+const ACTION_ICON: Record<PrepActionKind, StepIconKind> = {
+  sift: 'sifter',
+  pour: 'kettle',
+  steep: 'kettle',
+  honey: 'honey',
+  ice: 'ice',
+  fruit: 'strawberry',
+  muddle: 'strawberry',
+  whisk: 'whisk',
+  foam: 'bowl',
+  serve: 'leaf',
 }
+
+/** The interaction each preparation action uses. Each is short and mirrors the physical gesture. */
+export const ACTION_QTE: Record<PrepActionKind, QteKind> = {
+  sift: 'tap',
+  pour: 'hold',
+  steep: 'hold',
+  honey: 'hold',
+  ice: 'drop',
+  fruit: 'drop',
+  muddle: 'rhythm',
+  whisk: 'rhythm',
+  foam: 'rhythm',
+  serve: 'present',
+}
+
+const step = (spec: StepSpec): RecipeStep => ({ icon: ACTION_ICON[spec.action], ...spec })
+const C = INGREDIENT_COLORS
 
 export const RECIPES: Recipe[] = [
   {
     id: 'hot-matcha',
     name: 'Traditional Hot Matcha',
     vessel: 'bowl',
-    baseColor: '#769a38',
-    accentColor: '#c7df75',
-    basePay: 28,
-    patienceSec: 75,
+    hot: true,
+    baseColor: C.matcha,
+    accentColor: '#cfe39a',
+    basePay: 20,
+    patienceSec: 70,
     steps: [
-      { id: 'sift', label: 'Sift', minigame: 'timingTap', visual: 'sift', icon: 'sifter', hint: 'Tap once in the emerald arc to sift matcha', ingredientId: 'matcha' },
-      { id: 'water', label: 'Add Water', minigame: 'timingTap', visual: 'hotWater', icon: 'kettle', hint: 'Pour 80°C water right on the mark', ingredientId: 'water' },
-      { id: 'whisk', label: 'Whisk', minigame: 'holdRelease', visual: 'whisk', icon: 'whisk', hint: 'Hold to briskly whisk the matcha' },
-      { id: 'foam', label: 'Whisk to Foam', minigame: 'tapFill', visual: 'foam', icon: 'bowl', hint: 'Build velvety jade microfoam' },
-      { id: 'align', label: 'Align Bowl', minigame: 'spinAlign', visual: 'alignBowl', icon: 'bowl', hint: 'Turn the bowl face toward your guest' },
-      { id: 'serve', label: 'Serve', minigame: 'followPulse', visual: 'serve', icon: 'leaf', hint: 'Present with calm precision' },
+      step({ id: 'sift', action: 'sift', label: 'Sift matcha', hint: 'Tap when the dot reaches the green', color: C.matcha, ingredientId: 'matcha' }),
+      step({ id: 'water', action: 'pour', label: 'Pour 80° water', hint: 'Hold to pour, let go on the line', liquid: 'water', level: 0.62, color: C.hotWater, ingredientId: 'water' }),
+      step({ id: 'whisk', action: 'whisk', label: 'Whisk', hint: 'Tap on each beat to whisk in a W', color: C.matcha }),
+      step({ id: 'serve', action: 'serve', label: 'Present', hint: 'Tap as the ring meets the centre' }),
     ],
   },
   {
     id: 'honey-iced-matcha',
     name: 'Honey Iced Matcha Latte',
     vessel: 'glass',
-    baseColor: '#e8a832',
-    layerColor: '#fff5df',
-    accentColor: '#78a039',
-    basePay: 34,
-    patienceSec: 78,
+    hot: false,
+    baseColor: C.milk,
+    layerColor: C.matchaShot,
+    accentColor: C.honey,
+    basePay: 30,
+    patienceSec: 85,
     steps: [
-      { id: 'honey', label: 'Dissolve Honey', minigame: 'holdRelease', visual: 'dissolveHoney', icon: 'honey', hint: 'Hold & release to swirl golden honey', ingredientId: 'honey' },
-      { id: 'whisk', label: 'Whisk Matcha', minigame: 'followBall', visual: 'whisk', icon: 'whisk', hint: 'Follow the W-whisk rhythm', ingredientId: 'matcha' },
-      { id: 'milk', label: 'Add Milk', minigame: 'tapFill', visual: 'addMilk', icon: 'milk', hint: 'Pour chilled milk to the rim line', ingredientId: 'milk' },
-      { id: 'ice', label: 'Add Ice', minigame: 'dodgeTap', visual: 'addIce', icon: 'ice', hint: 'Drop crisp cubes without splashing', ingredientId: 'ice' },
-      { id: 'pour', label: 'Pour Matcha', minigame: 'timingTap', visual: 'pourMatcha', icon: 'pour', hint: 'Float emerald matcha over the milk' },
-      { id: 'serve', label: 'Serve', minigame: 'followPulse', visual: 'serve', icon: 'leaf', hint: 'Slide the chilled glass across' },
+      step({ id: 'honey', action: 'honey', label: 'Drizzle honey', hint: 'Hold to drizzle — honey is slow', color: C.honey, level: 0.1, ingredientId: 'honey' }),
+      step({ id: 'ice', action: 'ice', label: 'Add ice', hint: 'Tap when the tongs are over the glass', count: 4, ingredientId: 'ice' }),
+      step({ id: 'milk', action: 'pour', label: 'Pour milk', hint: 'Hold to pour, let go on the line', liquid: 'milk', level: 0.6, color: C.milk, ingredientId: 'milk', icon: 'milk' }),
+      step({ id: 'matcha', action: 'pour', label: 'Float matcha', hint: 'Pour slowly to float the green layer', liquid: 'matcha', level: 0.88, color: C.matchaShot, layer: 'top', ingredientId: 'matcha', icon: 'pour' }),
+      step({ id: 'serve', action: 'serve', label: 'Present', hint: 'Tap as the ring meets the centre' }),
     ],
   },
   {
     id: 'strawberry-iced-matcha',
     name: 'Strawberry Iced Matcha',
     vessel: 'glass',
-    baseColor: '#d94848',
-    layerColor: '#fff2e4',
-    accentColor: '#739b38',
-    basePay: 38,
-    patienceSec: 80,
+    hot: false,
+    baseColor: C.strawberry,
+    layerColor: C.matchaShot,
+    accentColor: '#ffd1d8',
+    basePay: 34,
+    patienceSec: 90,
     steps: [
-      { id: 'mash', label: 'Mash Strawberry', minigame: 'holdRelease', visual: 'mashStrawberry', icon: 'strawberry', hint: 'Hold & release to muddle garden strawberries', ingredientId: 'strawberry' },
-      { id: 'base', label: 'Strawberry Base', minigame: 'tapFill', visual: 'strawberryBase', icon: 'strawberry', hint: 'Spoon ruby compote into the glass', ingredientId: 'sugar' },
-      { id: 'ice', label: 'Add Ice', minigame: 'dodgeTap', visual: 'addIce', icon: 'ice', hint: 'Catch clear ice cubes cleanly', ingredientId: 'ice' },
-      { id: 'whisk', label: 'Whisk Matcha', minigame: 'followBall', visual: 'whisk', icon: 'whisk', hint: 'Whisk a vibrant ceremonial shot', ingredientId: 'matcha' },
-      { id: 'pour', label: 'Pour Matcha', minigame: 'spinAlign', visual: 'pourMatcha', icon: 'pour', hint: 'Align the steady green pour' },
-      { id: 'serve', label: 'Serve', minigame: 'followPulse', visual: 'serve', icon: 'leaf', hint: 'Serve the layered berry matcha' },
+      step({ id: 'fruit', action: 'fruit', label: 'Add strawberries', hint: 'Tap to drop each berry in the glass', fruit: 'strawberry', count: 4, color: C.strawberry, ingredientId: 'strawberry', icon: 'strawberry' }),
+      step({ id: 'muddle', action: 'muddle', label: 'Muddle', hint: 'Tap on the beat to press the berries', color: C.strawberry, ingredientId: 'sugar' }),
+      step({ id: 'ice', action: 'ice', label: 'Add ice', hint: 'Tap when the tongs are over the glass', count: 3, ingredientId: 'ice' }),
+      step({ id: 'milk', action: 'pour', label: 'Pour milk', hint: 'Hold to pour, let go on the line', liquid: 'milk', level: 0.58, color: C.milk, layer: 'top', ingredientId: 'milk', icon: 'milk' }),
+      step({ id: 'matcha', action: 'pour', label: 'Float matcha', hint: 'Pour slowly to float the green layer', liquid: 'matcha', level: 0.86, color: C.matchaShot, layer: 'top', ingredientId: 'matcha', icon: 'pour' }),
+      step({ id: 'serve', action: 'serve', label: 'Present', hint: 'Tap as the ring meets the centre' }),
     ],
   },
   {
-    id: 'blueberry-cream-matcha',
-    name: 'Blueberry Cream Matcha',
-    vessel: 'glass',
-    baseColor: '#4c5fa3',
-    layerColor: '#f6f0ff',
-    accentColor: '#7ea43d',
-    basePay: 36,
-    patienceSec: 78,
+    id: 'hot-peach-tea',
+    name: 'Hot Peach Tea',
+    vessel: 'cup',
+    hot: true,
+    baseColor: C.peach,
+    accentColor: '#ffd5b0',
+    basePay: 22,
+    patienceSec: 75,
     steps: [
-      { id: 'crush', label: 'Crush Berries', minigame: 'holdRelease', visual: 'mashBlueberry', icon: 'blueberry', hint: 'Hold & release to press juicy blueberries', ingredientId: 'blueberry' },
-      { id: 'cream', label: 'Pour Cream', minigame: 'holdRelease', visual: 'addMilk', icon: 'milk', hint: 'Hold to pour silky cream', ingredientId: 'milk' },
-      { id: 'ice', label: 'Add Ice', minigame: 'dodgeTap', visual: 'addIce', icon: 'ice', hint: 'Drop frosty cubes cleanly', ingredientId: 'ice' },
-      { id: 'whisk', label: 'Whisk Matcha', minigame: 'followBall', visual: 'whisk', icon: 'whisk', hint: 'Trace the smooth whisk curve', ingredientId: 'matcha' },
-      { id: 'pour', label: 'Pour Matcha', minigame: 'timingTap', visual: 'pourMatcha', icon: 'pour', hint: 'Time the velvety green float' },
-      { id: 'serve', label: 'Serve', minigame: 'followPulse', visual: 'serve', icon: 'leaf', hint: 'Serve with a warm smile' },
+      step({ id: 'fruit', action: 'fruit', label: 'Add peach slices', hint: 'Tap to drop each slice in the cup', fruit: 'peach', count: 3, color: C.peach, ingredientId: 'peach', icon: 'strawberry' }),
+      step({ id: 'water', action: 'pour', label: 'Pour hot water', hint: 'Hold to pour, let go on the line', liquid: 'water', level: 0.7, color: C.hotWater, ingredientId: 'water' }),
+      step({ id: 'steep', action: 'steep', label: 'Steep', hint: 'Hold to steep, let go at golden amber', color: '#e0954e', ingredientId: 'tea' }),
+      step({ id: 'serve', action: 'serve', label: 'Present', hint: 'Tap as the ring meets the centre' }),
+    ],
+  },
+  {
+    id: 'iced-peach-tea',
+    name: 'Iced Peach Tea',
+    vessel: 'glass',
+    hot: false,
+    baseColor: C.blackTea,
+    layerColor: C.peach,
+    accentColor: '#ffd5b0',
+    basePay: 26,
+    patienceSec: 80,
+    steps: [
+      step({ id: 'fruit', action: 'fruit', label: 'Add peach', hint: 'Tap to drop each slice in the glass', fruit: 'peach', count: 3, color: C.peach, ingredientId: 'peach', icon: 'strawberry' }),
+      step({ id: 'muddle', action: 'muddle', label: 'Muddle', hint: 'Tap on the beat to press the peach', color: C.peach }),
+      step({ id: 'ice', action: 'ice', label: 'Add ice', hint: 'Tap when the tongs are over the glass', count: 4, ingredientId: 'ice' }),
+      step({ id: 'tea', action: 'pour', label: 'Pour cold tea', hint: 'Hold to pour, let go on the line', liquid: 'tea', level: 0.85, color: C.blackTea, layer: 'top', ingredientId: 'tea', icon: 'pour' }),
+      step({ id: 'serve', action: 'serve', label: 'Present', hint: 'Tap as the ring meets the centre' }),
+    ],
+  },
+  {
+    id: 'iced-mango-tea',
+    name: 'Iced Mango Tea',
+    vessel: 'glass',
+    hot: false,
+    baseColor: C.mango,
+    layerColor: C.blackTea,
+    accentColor: '#ffe39a',
+    basePay: 28,
+    patienceSec: 80,
+    steps: [
+      step({ id: 'fruit', action: 'fruit', label: 'Add mango', hint: 'Tap to drop each cube in the glass', fruit: 'mango', count: 4, color: C.mango, ingredientId: 'mango', icon: 'strawberry' }),
+      step({ id: 'muddle', action: 'muddle', label: 'Muddle', hint: 'Tap on the beat to press the mango', color: C.mango }),
+      step({ id: 'tea', action: 'pour', label: 'Pour cold tea', hint: 'Hold to pour, let go on the line', liquid: 'tea', level: 0.7, color: C.blackTea, layer: 'top', ingredientId: 'tea', icon: 'pour' }),
+      step({ id: 'ice', action: 'ice', label: 'Top with ice', hint: 'Tap when the tongs are over the glass', count: 3, ingredientId: 'ice' }),
+      step({ id: 'serve', action: 'serve', label: 'Present', hint: 'Tap as the ring meets the centre' }),
+    ],
+  },
+  {
+    id: 'iced-watermelon',
+    name: 'Iced Watermelon',
+    vessel: 'glass',
+    hot: false,
+    baseColor: C.watermelon,
+    accentColor: '#9fd27a',
+    basePay: 28,
+    patienceSec: 80,
+    steps: [
+      step({ id: 'fruit', action: 'fruit', label: 'Add watermelon', hint: 'Tap to drop each cube in the glass', fruit: 'watermelon', count: 4, color: C.watermelon, ingredientId: 'watermelon', icon: 'strawberry' }),
+      step({ id: 'muddle', action: 'muddle', label: 'Muddle', hint: 'Tap on the beat to press the melon', color: C.watermelon }),
+      step({ id: 'honey', action: 'honey', label: 'Sweeten with honey', hint: 'Hold to drizzle — honey is slow', color: C.honey, level: 0.24, ingredientId: 'honey' }),
+      step({ id: 'ice', action: 'ice', label: 'Add ice', hint: 'Tap when the tongs are over the glass', count: 4, ingredientId: 'ice' }),
+      step({ id: 'water', action: 'pour', label: 'Top with water', hint: 'Hold to pour, let go on the line', liquid: 'water', level: 0.85, color: '#f7a3ac', ingredientId: 'water' }),
+      step({ id: 'serve', action: 'serve', label: 'Present', hint: 'Tap as the ring meets the centre' }),
+    ],
+  },
+  {
+    id: 'berry-banana-matcha',
+    name: 'Berry Banana Matcha',
+    vessel: 'glass',
+    hot: false,
+    baseColor: C.blueberry,
+    layerColor: C.matchaShot,
+    accentColor: C.banana,
+    basePay: 36,
+    patienceSec: 95,
+    steps: [
+      step({ id: 'berries', action: 'fruit', label: 'Add blueberries', hint: 'Tap to drop the berries in the glass', fruit: 'blueberry', count: 4, color: C.blueberry, ingredientId: 'blueberry', icon: 'blueberry' }),
+      step({ id: 'banana', action: 'fruit', label: 'Add banana', hint: 'Tap to drop each slice in the glass', fruit: 'banana', count: 3, color: C.banana, ingredientId: 'banana', icon: 'strawberry' }),
+      step({ id: 'muddle', action: 'muddle', label: 'Muddle', hint: 'Tap on the beat to mash the fruit', color: '#7a5a9a' }),
+      step({ id: 'milk', action: 'pour', label: 'Pour milk', hint: 'Hold to pour, let go on the line', liquid: 'milk', level: 0.6, color: C.milk, layer: 'top', ingredientId: 'milk', icon: 'milk' }),
+      step({ id: 'matcha', action: 'pour', label: 'Float matcha', hint: 'Pour slowly to float the green layer', liquid: 'matcha', level: 0.88, color: C.matchaShot, layer: 'top', ingredientId: 'matcha', icon: 'pour' }),
+      step({ id: 'serve', action: 'serve', label: 'Present', hint: 'Tap as the ring meets the centre' }),
+    ],
+  },
+  {
+    id: 'warm-honey-matcha',
+    name: 'Warm Honey Matcha Latte',
+    vessel: 'cup',
+    hot: true,
+    baseColor: '#a8c66a',
+    accentColor: C.honey,
+    basePay: 32,
+    patienceSec: 90,
+    steps: [
+      step({ id: 'sift', action: 'sift', label: 'Sift matcha', hint: 'Tap when the dot reaches the green', color: C.matcha, ingredientId: 'matcha' }),
+      step({ id: 'honey', action: 'honey', label: 'Drizzle honey', hint: 'Hold to drizzle — honey is slow', color: C.honey, level: 0.12, ingredientId: 'honey' }),
+      step({ id: 'milk', action: 'pour', label: 'Pour warm milk', hint: 'Hold to pour, let go on the line', liquid: 'milk', level: 0.72, color: C.steamedMilk, ingredientId: 'milk', icon: 'milk' }),
+      step({ id: 'whisk', action: 'whisk', label: 'Whisk', hint: 'Tap on each beat to whisk', color: '#a8c66a' }),
+      step({ id: 'foam', action: 'foam', label: 'Froth', hint: 'Tap on the beat to build the foam', color: '#e6ecc9' }),
+      step({ id: 'serve', action: 'serve', label: 'Present', hint: 'Tap as the ring meets the centre' }),
+    ],
+  },
+  {
+    id: 'hot-green-tea',
+    name: 'Hot Green Tea',
+    vessel: 'cup',
+    hot: true,
+    baseColor: C.greenTea,
+    accentColor: '#e3e7a2',
+    basePay: 16,
+    patienceSec: 65,
+    steps: [
+      step({ id: 'water', action: 'pour', label: 'Pour hot water', hint: 'Hold to pour, let go on the line', liquid: 'water', level: 0.72, color: C.hotWater, ingredientId: 'water' }),
+      step({ id: 'steep', action: 'steep', label: 'Steep the leaves', hint: 'Hold to steep, let go when it turns gold-green', color: C.greenTea, ingredientId: 'tea' }),
+      step({ id: 'serve', action: 'serve', label: 'Present', hint: 'Tap as the ring meets the centre' }),
     ],
   },
 ]

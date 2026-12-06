@@ -26,6 +26,29 @@
   border-bottom-color: rgba(255, 255, 255, 0.12);
 }
 
+.vs-park--playable .vs-park-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 12px;
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+
+.vs-park--playable .vs-park-header-right,
+.vs-park--playable .cozy-hud-cluster {
+  pointer-events: auto;
+}
+
+.vs-park--playable .vs-park-clock-pill {
+  display: none;
+}
+
+.vs-park--playable .vs-park-stage {
+  height: 100vh;
+  min-height: 100vh;
+}
+
 .vs-park-title {
   margin: 0 0 2px;
   font-size: clamp(1.2rem, 2.8vw, 1.75rem);

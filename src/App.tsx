@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { GrocerScene, type ReturnedItem } from './GrocerScene'
+import { GrocerScene, type ReturnedItem } from './visual-system/grocer/GrocerScene'
 import { Hud, emptyMovement } from './Hud'
 import { grocerCatalog, type Ingredient } from './grocerCatalog'
 import { useGrocerStore } from './store'
