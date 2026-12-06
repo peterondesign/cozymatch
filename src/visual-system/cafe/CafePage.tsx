@@ -19,6 +19,7 @@ import { useProgressionStore } from '../../levels/progressionStore'
 import { cafeAudio } from '../../cafe/audio'
 import { isLoaderDone, markSceneReady } from '../../sceneLifecycle'
 import { UiButton } from '../ui/Button'
+import { CHARACTER_PROFILES } from '../characters/character-profiles'
 
 const LOOKS: { id: Look; label: string }[] = [
   { id: 'clay', label: 'Clay' },
@@ -136,7 +137,8 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   const [outcome, setOutcome] = useState<OrderOutcome | null>(null)
   const outcomeAt = useRef(0)
   const recipe = session.recipe
-  const customer = CUSTOMERS[session.orderIndex % CUSTOMERS.length]
+  // The guest at the counter is one of the shared cast; their order lines come from the customer list
+  const customer = { ...CUSTOMERS[session.orderIndex % CUSTOMERS.length], name: CHARACTER_PROFILES[session.orderIndex % CHARACTER_PROFILES.length].name }
   const step = recipe.steps[session.stepIndex]
   const sessionRef = useRef(session)
   sessionRef.current = session

@@ -85,6 +85,9 @@ const PALETTE: Record<ParkLook, Record<ParkRole, MatSpec>> = {
   },
 }
 
+/** The colour a role takes in a look, for parts that bake shading into instance colours. */
+export const parkColor = (look: ParkLook, role: ParkRole) => PALETTE[look][role].color
+
 export const ParkLookContext = createContext<ParkLook>('colour')
 export const useParkLook = () => useContext(ParkLookContext)
 

@@ -7,6 +7,10 @@ import {
   createOrganicTrunk,
   createRoundedBox,
 } from './park-geometry'
+import { FairyLights, HangingIvy } from '../cafe/decor/decor'
+import { LookContext as StallLookContext } from '../cafe/stall/look'
+import { Character } from '../characters/character-props'
+import { CHARACTER_PROFILES } from '../characters/character-profiles'
 import {
   getAwningTexture,
   getChalkboardTexture,
@@ -25,6 +29,7 @@ let archCache: {
   // Matcha Cart
   cartPlinth: THREE.BufferGeometry
   cartWall: THREE.BufferGeometry
+  cartSideWall: THREE.BufferGeometry
   cartCounterBody: THREE.BufferGeometry
   cartCounterTop: THREE.BufferGeometry
   cartAwning: THREE.BufferGeometry
@@ -149,7 +154,8 @@ function getArchGeoms() {
 
   archCache = {
     cartPlinth: createRoundedBox(2.44, 0.16, 1.72, 0.06),
-    cartWall: createRoundedBox(2.24, 1.88, 1.28, 0.10),
+    cartWall: createRoundedBox(2.24, 1.88, 0.7, 0.10),
+    cartSideWall: createRoundedBox(0.1, 1.88, 0.62, 0.04),
     cartCounterBody: createRoundedBox(2.20, 0.94, 0.60, 0.08),
     cartCounterTop: createRoundedBox(2.34, 0.12, 0.72, 0.05),
     cartAwning: createRoundedBox(2.28, 0.11, 0.72, 0.045),
@@ -196,7 +202,12 @@ export interface MatchaCartSlotProps {
   position?: [number, number, number]
   rotationY?: number
   lanternGlow: number
+  /** Equipped café decorations; the ones mounted on the café also dress the cart */
+  decor?: readonly string[]
 }
+
+const NO_DECOR: readonly string[] = []
+const CAFE_BARISTA = CHARACTER_PROFILES.find(profile => profile.id === 'woman-bun') ?? CHARACTER_PROFILES[0]
 
 /**
  * Hero Ultra-High-Fidelity Starter Matcha Kiosk crafted to match Park_v2.webp closeup:
@@ -212,6 +223,7 @@ export function StarterMatchaCart({
   position = [11.4, 0, -6.2],
   rotationY = -0.36,
   lanternGlow,
+  decor = NO_DECOR,
 }: MatchaCartSlotProps) {
   const lights = useParkLanternLights()
   const look = useParkLook()
@@ -256,9 +268,15 @@ export function StarterMatchaCart({
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
       {/* Warm cream stucco side & back walls */}
-      <mesh geometry={g.cartWall} position={[0, 1.08, -0.22]} castShadow receiveShadow>
+      {/* Back and side walls leave room inside for the barista to stand behind the counter */}
+      <mesh geometry={g.cartWall} position={[0, 1.08, -0.51]} castShadow receiveShadow>
         <ParkMat role="kioskWall" map={plasterTex} />
       </mesh>
+      {[-1.07, 1.07].map(x => (
+        <mesh key={x} geometry={g.cartSideWall} position={[x, 1.08, 0.1]} castShadow receiveShadow>
+          <ParkMat role="kioskWall" map={plasterTex} />
+        </mesh>
+      ))}
 
       {/* Dark timber corner posts framing the kiosk */}
       {[
@@ -274,7 +292,7 @@ export function StarterMatchaCart({
       ))}
 
       {/* Warm illuminated interior backdrop */}
-      <mesh position={[0, 1.48, 0.36]}>
+      <mesh position={[0, 1.48, -0.15]}>
         <planeGeometry args={[2.04, 0.88]} />
         <meshStandardMaterial
           color={isClay ? '#888888' : '#e8cda5'}
@@ -284,35 +302,8 @@ export function StarterMatchaCart({
         />
       </mesh>
 
-      {/* Friendly Barista NPC standing behind the counter (matching Park_v2.webp closeup!) */}
-      <group position={[0.24, 1.08, 0.22]}>
-        {/* Cream shirt torso + olive apron */}
-        <mesh position={[0, 0.16, 0]} castShadow>
-          <capsuleGeometry args={[0.16, 0.22, 10, 16]} />
-          <meshStandardMaterial color={isClay ? '#d4d4d4' : '#f3e2ce'} roughness={0.75} />
-        </mesh>
-        <mesh position={[0, 0.14, 0.08]} castShadow>
-          <boxGeometry args={[0.24, 0.30, 0.12]} />
-          <meshStandardMaterial color={isClay ? '#858585' : '#656c58'} roughness={0.78} />
-        </mesh>
-        {/* Head + smiling eyes + barista cap */}
-        <mesh position={[0, 0.50, 0]} castShadow>
-          <sphereGeometry args={[0.155, 20, 16]} />
-          <meshStandardMaterial color={isClay ? '#cfcfcf' : '#f4c3a0'} roughness={0.58} />
-        </mesh>
-        <mesh position={[0.05, 0.51, 0.135]}>
-          <sphereGeometry args={[0.016, 10, 8]} />
-          <meshStandardMaterial color="#251d1a" roughness={0.3} />
-        </mesh>
-        <mesh position={[-0.05, 0.51, 0.135]}>
-          <sphereGeometry args={[0.016, 10, 8]} />
-          <meshStandardMaterial color="#251d1a" roughness={0.3} />
-        </mesh>
-        <mesh position={[0, 0.61, 0.01]} rotation={[-0.12, 0, 0]} castShadow>
-          <sphereGeometry args={[0.16, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
-          <meshStandardMaterial color={isClay ? '#9d9d9d' : '#c6985e'} roughness={0.76} />
-        </mesh>
-      </group>
+      {/* The barista behind the counter is one of the shared cast, like every other person in the world */}
+      <Character profile={CAFE_BARISTA} position={[0.24, 0.1, 0.06]} animationState="idle" scale={0.9} />
 
       {/* Honey-oak paneled front counter with 3 recessed wood panels & rounded top */}
       <mesh geometry={g.cartCounterBody} position={[0, 0.50, 0.48]} castShadow receiveShadow>
@@ -424,6 +415,25 @@ export function StarterMatchaCart({
           )
         })}
       </group>
+
+      {/* The player's exterior decorations that belong on the cart itself */}
+      <StallLookContext.Provider value={look}>
+        {decor.includes('exterior_fairy') && (
+          <FairyLights anchors={[-1.22, -0.4, 0.4, 1.22]} y={1.69} z={1.17} sag={0.12} count={18} size={0.55} />
+        )}
+        {decor.includes('exterior_ivy') && (
+          <HangingIvy
+            posts={[[-1.14, 0.42], [1.14, 0.42]]}
+            postRadius={0.1}
+            top={1.95}
+            height={1.9}
+            curtains={[-1.0, -0.55, 0.55, 1.0]}
+            curtainZ={1.16}
+            size={0.45}
+            beamVine={false}
+          />
+        )}
+      </StallLookContext.Provider>
 
       {/* Left Hanging Eave Lantern */}
       <group position={[-1.32, 1.56, 0.82]}>
@@ -948,98 +958,9 @@ export function ParkLampPost({
  * Handcrafted Clay Tree: organic forked trunk + 16 tightly clustered, wide, fluffy
  * rounded cloud-puffs (broad umbrella dome, zero tall pine/balloon silhouette!).
  */
-const TREE_PUFF_LAYOUT: [number, number, number, number, 0 | 1 | 2][] = [
-  // Dense inner core
-  [0.00, 0.12, 0.00, 0.82, 0],
-  // Wide lush lower skirt of 8 overlapping rounded foliage clusters
-  [-1.02, -0.08, 0.25, 0.58, 1],
-  [1.04, -0.06, 0.20, 0.58, 2],
-  [-0.58, -0.10, 0.86, 0.56, 0],
-  [0.62, -0.08, 0.82, 0.56, 1],
-  [0.02, -0.10, 1.02, 0.55, 2],
-  [-0.88, -0.06, -0.62, 0.58, 2],
-  [0.90, -0.08, -0.58, 0.56, 0],
-  [0.00, -0.06, -0.96, 0.56, 1],
-  // Soft mid-upper dome ring (wide & cozy)
-  [-0.64, 0.36, 0.36, 0.54, 2],
-  [0.66, 0.34, 0.32, 0.54, 0],
-  [0.02, 0.38, 0.56, 0.52, 1],
-  [-0.52, 0.36, -0.44, 0.54, 0],
-  [0.54, 0.34, -0.40, 0.52, 2],
-  [0.00, 0.36, -0.52, 0.52, 1],
-  // Low, broad crown top
-  [0.00, 0.56, 0.00, 0.62, 0],
-]
 
-export function StylizedTree({
-  position,
-  scale = 1,
-  variant = 'main',
-  phase = 0,
-}: {
-  position: [number, number, number]
-  scale?: number
-  variant?: 'main' | 'light' | 'blossom'
-  phase?: number
-}) {
-  const crownRef = useRef<THREE.Group>(null)
-  const g = useMemo(() => getArchGeoms(), [])
-  const puffs = [g.puffA, g.puffB, g.puffC]
-
-  useFrame(({ clock }) => {
-    if (crownRef.current) {
-      const t = clock.elapsedTime + phase
-      crownRef.current.rotation.z = Math.sin(t * 1.1) * 0.024
-      crownRef.current.rotation.x = Math.cos(t * 0.85) * 0.015
-    }
-  })
-
-  const primaryRole = variant === 'blossom' ? 'foliageBlossom' : variant === 'light' ? 'foliageLight' : 'foliageMain'
-  const secondaryRole = variant === 'blossom' ? 'foliageBlossom' : variant === 'light' ? 'foliageMain' : 'foliageLight'
-
-  return (
-    <group position={position} scale={scale} rotation={[0, phase * 1.3, 0]}>
-      {/* Organic tapered trunk + forked branches */}
-      <mesh geometry={phase % 2 > 1 ? g.trunkB : g.trunkA} scale={[0.92, 0.88, 0.92]} castShadow receiveShadow>
-        <ParkMat role="trunk" />
-      </mesh>
-      <mesh position={[-0.24, 1.30, 0.06]} rotation={[0.10, 0, 0.52]} castShadow>
-        <capsuleGeometry args={[0.11, 0.52, 8, 12]} />
-        <ParkMat role="trunk" />
-      </mesh>
-      <mesh position={[0.25, 1.28, -0.05]} rotation={[-0.10, 0, -0.50]} castShadow>
-        <capsuleGeometry args={[0.10, 0.50, 8, 12]} />
-        <ParkMat role="trunk" />
-      </mesh>
-      {/* Broad, squashy-fluffy 16-puff clay canopy */}
-      <group ref={crownRef} position={[0.04, 1.82, 0.02]} scale={[1.08, 0.78, 1.08]}>
-        {TREE_PUFF_LAYOUT.map(([x, y, z, s, pIdx], idx) => (
-          <mesh key={idx} geometry={puffs[pIdx]} position={[x, y, z]} scale={s} castShadow receiveShadow>
-            <ParkMat role={idx % 3 === 0 ? primaryRole : secondaryRole} />
-          </mesh>
-        ))}
-      </group>
-    </group>
-  )
-}
 
 /** Multi-puff smooth rounded clay shrub (zero dodecahedrons!). */
-export function MossBush({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
-  const g = useMemo(() => getArchGeoms(), [])
-  return (
-    <group position={position} scale={scale}>
-      <mesh geometry={g.puffA} position={[0, 0.34, 0]} scale={[0.56, 0.44, 0.52]} castShadow receiveShadow>
-        <ParkMat role="bush" />
-      </mesh>
-      <mesh geometry={g.puffB} position={[0.34, 0.25, 0.14]} scale={[0.38, 0.32, 0.36]} castShadow receiveShadow>
-        <ParkMat role="foliageMain" />
-      </mesh>
-      <mesh geometry={g.puffC} position={[-0.32, 0.26, -0.10]} scale={[0.40, 0.32, 0.38]} castShadow receiveShadow>
-        <ParkMat role="foliageLight" />
-      </mesh>
-    </group>
-  )
-}
 
 /** Smooth asymmetric clay meadow boulder. */
 export function OrganicBoulder({
@@ -1189,3 +1110,5 @@ export function DistantHorizonHills() {
     </group>
   )
 }
+
+export { MossBush, StylizedTree } from './park-trees'

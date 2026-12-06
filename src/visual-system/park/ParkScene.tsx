@@ -770,6 +770,7 @@ export function ParkScene({
             position={[0, 0, 0]}
             rotationY={-0.36}
             lanternGlow={timeState.lanternGlow}
+            decor={equippedUpgrades?.decor ?? EMPTY_DECOR}
           />
         </group>}
 

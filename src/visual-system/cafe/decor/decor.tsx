@@ -239,36 +239,48 @@ const BEAM_FRONT = 0.3
 const BEAM_BOTTOM = 3.76
 const FAIRY_ANCHORS = [-4.15, -2.1, 0, 2.1, 4.15]
 
-/** Warm bulbs on a wire draped in swags along the canopy beam. */
-export function FairyLights() {
+type FairyLightsProps = {
+  /** x of each point the wire is pinned to */
+  anchors?: number[]
+  y?: number
+  z?: number
+  sag?: number
+  count?: number
+  /** Bulb and wire size; 1 is sized for the café stall */
+  size?: number
+}
+
+/** Warm bulbs on a wire draped in swags; by default along the stall's canopy beam. */
+export function FairyLights({ anchors = FAIRY_ANCHORS, y = BEAM_BOTTOM - 0.02, z = BEAM_FRONT, sag = 0.32, count = 34, size = 1 }: FairyLightsProps) {
   const bulbs = useRef<THREE.InstancedMesh>(null)
   const material = useRef<THREE.MeshStandardMaterial>(null)
+  const key = anchors.join(',')
   const { wire, points } = useMemo(() => {
     const curvePoints: THREE.Vector3[] = []
-    for (let i = 0; i < FAIRY_ANCHORS.length - 1; i++) {
-      const a = FAIRY_ANCHORS[i]
-      const b = FAIRY_ANCHORS[i + 1]
+    for (let i = 0; i < anchors.length - 1; i++) {
+      const a = anchors[i]
+      const b = anchors[i + 1]
       for (let k = 0; k < 8; k++) {
         const t = k / 8
-        curvePoints.push(new THREE.Vector3(a + (b - a) * t, BEAM_BOTTOM - 0.02 - Math.sin(t * Math.PI) * 0.32, BEAM_FRONT))
+        curvePoints.push(new THREE.Vector3(a + (b - a) * t, y - Math.sin(t * Math.PI) * sag, z))
       }
     }
-    curvePoints.push(new THREE.Vector3(FAIRY_ANCHORS[FAIRY_ANCHORS.length - 1], BEAM_BOTTOM - 0.02, BEAM_FRONT))
+    curvePoints.push(new THREE.Vector3(anchors[anchors.length - 1], y, z))
     const curve = new THREE.CatmullRomCurve3(curvePoints)
-    const count = 34
     return {
-      wire: new THREE.TubeGeometry(curve, 160, 0.012, 5, false),
+      wire: new THREE.TubeGeometry(curve, 160, 0.012 * size, 5, false),
       points: Array.from({ length: count }, (_, i) => curve.getPointAt((i + 0.5) / count)),
     }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, y, z, sag, count, size])
   useLayoutEffect(() => {
     if (!bulbs.current) return
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
-    const s = new THREE.Vector3(0.05, 0.065, 0.05)
-    points.forEach((p, i) => bulbs.current!.setMatrixAt(i, m.compose(p.clone().setY(p.y - 0.05), q, s)))
+    const s = new THREE.Vector3(0.05, 0.065, 0.05).multiplyScalar(size)
+    points.forEach((p, i) => bulbs.current!.setMatrixAt(i, m.compose(p.clone().setY(p.y - 0.05 * size), q, s)))
     bulbs.current.instanceMatrix.needsUpdate = true
-  }, [points])
+  }, [points, size])
   useFrame(({ clock }) => {
     if (material.current) material.current.emissiveIntensity = 2.1 + Math.sin(clock.elapsedTime * 1.6) * 0.25
   })
@@ -284,19 +296,45 @@ export function FairyLights() {
   )
 }
 
-/** Ivy spiralling down both posts and in short curtains from the canopy beam. */
-export function HangingIvy() {
+type HangingIvyProps = {
+  /** [x, z] of each post the ivy climbs */
+  posts?: [number, number][]
+  /** Radius of the spiral around each post */
+  postRadius?: number
+  top?: number
+  height?: number
+  /** x of each short curtain hanging from the front edge */
+  curtains?: number[]
+  curtainZ?: number
+  /** Leaf and stem size; 1 is sized for the café stall */
+  size?: number
+  /** Run a vine along the top of the beam too */
+  beamVine?: boolean
+}
+
+/** Ivy spiralling down the posts and in short curtains from the front edge; by default on the stall. */
+export function HangingIvy({
+  posts = [[-3.53, -0.72], [3.53, -0.72]],
+  postRadius = 0.36,
+  top = BEAM_BOTTOM,
+  height = 3.6,
+  curtains = [-3.9, -3.2, -2.4, 2.4, 3.2, 3.9, -0.9, 0.9],
+  curtainZ = BEAM_FRONT,
+  size = 1,
+  beamVine = true,
+}: HangingIvyProps) {
+  const key = `${posts.join(';')}|${curtains.join(',')}|${top}|${height}|${size}`
   const parts = useMemo(() => {
     const random = seeded(5)
     const vines: THREE.BufferGeometry[] = []
     const leaves: LeafItem[] = []
     const addVine = (points: THREE.Vector3[], density: number) => {
-      const { geometry, curve } = taperedTube(points, 0.016, 0.008, 40, 5)
+      const { geometry, curve } = taperedTube(points, 0.016 * size, 0.008 * size, 40, 5)
       vines.push(geometry)
-      const n = Math.round(curve.getLength() * density)
+      const n = Math.round((curve.getLength() / size) * density)
       for (let i = 0; i < n; i++) {
-        const at = curve.getPointAt(i / n).add(new THREE.Vector3((random() - 0.5) * 0.08, 0, (random() - 0.5) * 0.08))
-        const s = 0.07 + random() * 0.04
+        const at = curve.getPointAt(i / n).add(new THREE.Vector3((random() - 0.5) * 0.08 * size, 0, (random() - 0.5) * 0.08 * size))
+        const s = (0.07 + random() * 0.04) * size
         leaves.push({
           at,
           quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(random() * 1.2 - 0.3, random() * Math.PI * 2, random() * 1.2 - 0.6)),
@@ -304,31 +342,33 @@ export function HangingIvy() {
         })
       }
     }
-    for (const side of [-1, 1]) {
-      const x = side * 3.53
+    posts.forEach(([x, z], index) => {
       const spiral: THREE.Vector3[] = []
       for (let k = 0; k <= 14; k++) {
         const t = k / 14
-        const a = t * Math.PI * 3.2 + (side > 0 ? 1 : 0)
-        spiral.push(new THREE.Vector3(x + Math.cos(a) * 0.36, BEAM_BOTTOM - t * 3.6, -0.72 + Math.sin(a) * 0.36))
+        const a = t * Math.PI * 3.2 + index
+        spiral.push(new THREE.Vector3(x + Math.cos(a) * postRadius, top - t * height, z + Math.sin(a) * postRadius))
       }
       addVine(spiral, 26)
-    }
-    for (const x of [-3.9, -3.2, -2.4, 2.4, 3.2, 3.9, -0.9, 0.9]) {
-      const drop = 0.5 + random() * 0.7
+    })
+    for (const x of curtains) {
+      const drop = (0.5 + random() * 0.7) * size
       addVine([
-        new THREE.Vector3(x, BEAM_BOTTOM + 0.05, BEAM_FRONT - 0.02),
-        new THREE.Vector3(x + (random() - 0.5) * 0.2, BEAM_BOTTOM - drop * 0.5, BEAM_FRONT + 0.06),
-        new THREE.Vector3(x + (random() - 0.5) * 0.3, BEAM_BOTTOM - drop, BEAM_FRONT + 0.04),
+        new THREE.Vector3(x, top + 0.05 * size, curtainZ - 0.02 * size),
+        new THREE.Vector3(x + (random() - 0.5) * 0.2 * size, top - drop * 0.5, curtainZ + 0.06 * size),
+        new THREE.Vector3(x + (random() - 0.5) * 0.3 * size, top - drop, curtainZ + 0.04 * size),
       ], 30)
     }
-    addVine([
-      new THREE.Vector3(-4.2, BEAM_BOTTOM + 0.44, BEAM_FRONT),
-      new THREE.Vector3(0, BEAM_BOTTOM + 0.47, BEAM_FRONT + 0.03),
-      new THREE.Vector3(4.2, BEAM_BOTTOM + 0.44, BEAM_FRONT),
-    ], 22)
+    if (beamVine) {
+      addVine([
+        new THREE.Vector3(-4.2, BEAM_BOTTOM + 0.44, BEAM_FRONT),
+        new THREE.Vector3(0, BEAM_BOTTOM + 0.47, BEAM_FRONT + 0.03),
+        new THREE.Vector3(4.2, BEAM_BOTTOM + 0.44, BEAM_FRONT),
+      ], 22)
+    }
     return { vines, leaves }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
   return (
     <group>
       {parts.vines.map((geometry, i) => (

@@ -89,7 +89,7 @@ export function createHairShellGeometry(spec: HairShellSpec): THREE.BufferGeomet
     }
     if (spec.rim) {
       const edge = n.y - hairline(spec, n)
-      thickness += spec.rim * Math.exp(-(((edge - 0.1) / 0.07) ** 2))
+      thickness += spec.rim * Math.exp(-(((edge - 0.14) / 0.12) ** 2))
     }
     if (spec.part) {
       const d = n.x - spec.part.at
@@ -150,7 +150,7 @@ export function createFrontLockGeometry(side: -1 | 1, length: number): THREE.Buf
 
 /** Every head of hair in the cast. Shells are cached and shared between characters. */
 export const HAIR_SHELLS = {
-  'wavy-bob': { front: 0.5, side: -0.72, back: -0.82, thickness: 0.018, crown: 0.012, sides: 0.032, sweep: 0.18, part: { at: 0.12, depth: 0.008 }, grooves: 0.007 },
+  'wavy-bob': { front: 0.5, side: -0.7, back: -0.8, thickness: 0.014, crown: 0.01, sides: 0.018, sweep: 0.18, part: { at: 0.12, depth: 0.008 }, grooves: 0.01 },
   'short-tousled': { front: 0.42, side: -0.12, back: -0.62, thickness: 0.016, crown: 0.02, lift: 0.018, sweep: 0.2, earGap: true, grooves: 0.006 },
   'short-full': { front: 0.4, side: -0.2, back: -0.62, thickness: 0.02, crown: 0.016, earGap: true, grooves: 0.005 },
   'swept-up': { front: 0.48, side: -0.15, back: -0.62, thickness: 0.012, crown: 0.008, part: { at: 0, depth: 0.006 }, earGap: true, grooves: 0.004 },

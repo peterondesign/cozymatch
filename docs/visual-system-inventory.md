@@ -22,7 +22,8 @@ This inventory covers production-style and experimental assets under `src/visual
 
 | Item | Location | Purpose | Readiness | Notes |
 |---|---|---|---|---|
-| Character profiles | `src/visual-system/characters/character-geometry.ts` | Five NPC/profile types | High | Parametric rather than primitive-only |
+| Character profiles | `src/visual-system/characters/character-profiles.ts` | Ten-person cast as data: hair, top, accessories, age, palette | High | New characters are combinations of shared parts |
+| Character hair | `src/visual-system/characters/character-hair.ts` | Parametric hair shell (crop, coily, high-top, side part, long, receding) and the hood | High | Shells are cached and shared |
 | Character props | `src/visual-system/characters/character-props.tsx` | Lineup rendering, pose, clothing | High | Reusable for NPCs and owner |
 | Character animation | `src/visual-system/characters/character-animations.ts` | Idle/walk/wave/sit state data | High | 8 directions and transitions |
 | Character scene | `src/visual-system/characters/CharacterScene.tsx` | Turnaround and lineup | Demo-ready | Useful visual QA but separate from gameplay |
@@ -35,7 +36,8 @@ This inventory covers production-style and experimental assets under `src/visual
 |---|---|---|---|---|
 | Park visual page | `src/visual-system/park/ParkPage.tsx` | Living 24h park showcase | High | 24h controls, sound, D-pad integration |
 | Park scene | `src/visual-system/park/ParkScene.tsx` | Rendering, visitor, paths, portal, river composition | High | Promote gameplay-neutral environment pieces |
-| Architecture | `src/visual-system/park/park-architecture.tsx` | Grocer, kiosk, bridge, furniture, trees | Partial/needs final QA | Kiosk and Grocer are best hero candidates |
+| Architecture | `src/visual-system/park/park-architecture.tsx` | Grocer, kiosk, bridge, furniture | Partial/needs final QA | Kiosk wears the player's exterior decor and a cast barista |
+| Trees and bushes | `src/visual-system/park/park-trees.tsx` | Forked trunks with clustered floret canopies | High | One instanced draw call per canopy; three variants, seeded |
 | Park geometry | `src/visual-system/park/park-geometry.ts` | Terrain, river spline, bridge layout | High | Authoritative for wide world and terrain |
 | Park water | `src/visual-system/park/park-water.tsx` | Animated reflective shader | High | Use shared with final park |
 | Park materials/textures | `src/visual-system/park/park-look.tsx` | Clay/colour palettes and canvas textures | High | Promote but centralize in visual tokens |

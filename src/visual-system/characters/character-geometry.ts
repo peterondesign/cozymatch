@@ -668,78 +668,6 @@ export function createSneakerGeometries(): {
   return { sole, upper, collar, laces }
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// Character 1 Hair: Lush Wavy Shoulder-Length Bob
-// ═══════════════════════════════════════════════════════════════════════════════
-
-export function createWavyBobHairGeometry(): THREE.BufferGeometry {
-  // Smooth arched curtain-part forehead hairline sweeping cleanly behind the ears + plush rounded S-wavy bob
-  return buildParametricLoft(72, 48, (u, v, target) => {
-    const theta = u * Math.PI * 2
-    const sinT = Math.sin(theta)
-    const cosT = Math.cos(theta)
-
-    // Wide smooth face-and-ear opening so front hair sweeps cleanly past temples and BEHIND the ears
-    const frontPos = clamp((cosT + 0.14) / 1.14, 0, 1)
-    const foreheadArch = Math.pow(frontPos, 1.9)
-    const sideFactor = Math.exp(-Math.pow((cosT + 0.16) / 0.46, 2))
-    const backFactor = smoothstep(-0.10, -0.75, cosT)
-
-    // Natural gentle off-center part notch on forehead
-    const partNotch = Math.exp(-Math.pow((sinT - 0.08) / 0.22, 2)) * Math.pow(Math.max(0, cosT), 2.0) * 0.026
-    // Center forehead sits high (+0.132), sweeps behind ears, sides & back drape smoothly to jaw/neck (-0.162)
-    const hemY = THREE.MathUtils.lerp(-0.162, 0.130, foreheadArch) + partNotch
-
-    const outerV = Math.min(1, v / 0.84)
-    const underT = clamp((v - 0.84) / 0.16, 0, 1)
-
-    // Soft egg-rounded crown
-    const crownY = 0.236
-    const domeAngle = Math.min(1, outerV / 0.46) * Math.PI * 0.5
-    let y: number
-    if (outerV < 0.46) {
-      y = crownY - (1 - Math.cos(domeAngle)) * 0.140
-    } else {
-      const k = (outerV - 0.46) / 0.54
-      const yMid = crownY - 0.140
-      y = THREE.MathUtils.lerp(yMid, hemY, k)
-    }
-
-    const crownExpand = Math.sin(domeAngle)
-    const rBase = 0.198 * crownExpand
-
-    // Soft organic S-wave profile on sides & back (smooth, rounded — no sharp corner!)
-    const nonFront = 1 - foreheadArch
-    const earWaist = Math.exp(-Math.pow((outerV - 0.50) / 0.16, 2)) * 0.010 * nonFront
-    const jawCurl = Math.exp(-Math.pow((outerV - 0.80) / 0.20, 2)) * 0.044 * nonFront
-    const sideLobe = Math.exp(-Math.pow((outerV - 0.80) / 0.18, 2)) * 0.020 * sideFactor
-    const backS = backFactor * (Math.exp(-Math.pow((outerV - 0.80) / 0.22, 2)) * 0.024 - Math.exp(-Math.pow((outerV - 0.48) / 0.16, 2)) * 0.008)
-    const hemTaper = smoothstep(0.84, 1.0, outerV) * 0.020 * nonFront
-
-    const fluteAmp = smoothstep(0.36, 0.86, outerV) * nonFront
-    const flutes = Math.sin(theta * 6) * 0.0065 * fluteAmp + Math.cos(theta * 9) * 0.003 * fluteAmp
-
-    // Softly hug forehead along the curved curtain bangs
-    const frontHug = foreheadArch * smoothstep(0.38, 1.0, outerV) * 0.018
-
-    const partGroove = Math.exp(-Math.pow((sinT - 0.08) / 0.10, 2)) * smoothstep(0.0, 0.9, cosT) * smoothstep(0.55, 0.08, outerV) * 0.010
-
-    let r = Math.max(0.001, rBase - earWaist + jawCurl + sideLobe + backS - hemTaper + flutes - frontHug)
-
-    // Smooth thick rounded bottom edge tucking back into neck/skull
-    if (underT > 0) {
-      const curlAngle = underT * Math.PI * 0.9
-      r = THREE.MathUtils.lerp(r, Math.min(r * 0.48, 0.110), 1 - Math.cos(curlAngle * 0.65))
-      y += Math.sin(curlAngle) * 0.022 * nonFront + underT * 0.010 * foreheadArch
-    }
-
-    const crownNarrow = 1 - smoothstep(0.45, 0.05, outerV) * 0.07
-    const x = sinT * r * crownNarrow
-    const z = cosT * (r * 0.98)
-
-    target.set(x, y - partGroove, z)
-  }, false, false)
-}
 
 export function createCrossbodyBagGeometries(): {
   body: THREE.BufferGeometry
@@ -821,53 +749,9 @@ export function createCrossbodyStrapGeometry(): THREE.BufferGeometry {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// Character 2: Short Tousled Hair, Round Glasses & Cozy Backpack
+// Glasses & Backpack
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function createShortTousledHairGeometry(isFuller = false): THREE.BufferGeometry {
-  return buildParametricLoft(64, 38, (u, v, target) => {
-    const theta = u * Math.PI * 2
-    const sinT = Math.sin(theta)
-    const cosT = Math.cos(theta)
-
-    const frontPos = clamp((cosT + 0.12) / 1.12, 0, 1)
-    const frontArch = Math.pow(frontPos, 1.45)
-    // Short clean hairline: higher at front brow, neatly tapered above ears, cozy short nape in back
-    const swoop = Math.exp(-Math.pow((sinT + 0.22) / 0.40, 2)) * Math.pow(Math.max(0, cosT), 1.6) * (isFuller ? 0.022 : 0.032)
-    const hemY = THREE.MathUtils.lerp(-0.075, 0.095, frontArch) - swoop
-
-    const outerV = Math.min(1, v / 0.86)
-    const underT = clamp((v - 0.86) / 0.14, 0, 1)
-
-    const crownY = isFuller ? 0.232 : 0.240
-    const domeAngle = Math.min(1, outerV / 0.54) * Math.PI * 0.5
-    let y: number
-    if (outerV < 0.54) {
-      y = crownY - (1 - Math.cos(domeAngle)) * 0.132
-    } else {
-      const k = (outerV - 0.54) / 0.46
-      y = THREE.MathUtils.lerp(crownY - 0.132, hemY, k)
-    }
-
-    const crownExpand = Math.sin(domeAngle)
-    let r = 0.200 * crownExpand
-
-    // Soft sculpted hair waves / tousled volume on crown & front quiff
-    const crownPuff = Math.sin(outerV * Math.PI) * (isFuller ? 0.012 : 0.018)
-    const frontQuiff = Math.pow(Math.max(0, cosT), 2.0) * Math.exp(-Math.pow((outerV - 0.62) / 0.26, 2)) * (isFuller ? 0.012 : 0.022)
-    const tousle = (Math.sin(theta * 5 + 0.6) * 0.006 + Math.cos(theta * 8) * 0.003) * smoothstep(0.25, 0.85, outerV)
-    const earClear = Math.exp(-Math.pow((y + 0.015) / 0.052, 2)) * Math.exp(-Math.pow((cosT - 0.05) / 0.30, 2)) * 0.018
-
-    r = Math.max(0.001, r + crownPuff + frontQuiff + tousle - earClear)
-
-    if (underT > 0) {
-      r = THREE.MathUtils.lerp(r, 0.142, underT)
-      y += underT * 0.012
-    }
-
-    target.set(sinT * r * 0.99, y, cosT * r * 0.99)
-  }, false, false)
-}
 
 export function createGlassesGeometries(tintedLenses = false): {
   frames: THREE.BufferGeometry[]
@@ -990,48 +874,6 @@ export function createBackpackGeometries(): {
 // Character 3: Cozy Hood-Up Hoodie, Bangs, Kangaroo Pocket & Drawstrings
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function createHoodieHoodGeometry(): THREE.BufferGeometry {
-  // Thick, soft rounded hood framing the entire head & merging cleanly into the collar/shoulders
-  return buildParametricLoft(64, 42, (u, v, target) => {
-    const theta = u * Math.PI * 2
-    const sinT = Math.sin(theta)
-    const cosT = Math.cos(theta)
-
-    // Face opening in front (+Z)
-    const frontOpen = clamp((cosT - 0.12) / 0.88, 0, 1)
-    const outerV = Math.min(1, v / 0.84)
-    const rimT = clamp((v - 0.84) / 0.16, 0, 1)
-
-    const crownY = 0.246
-    const hemY = THREE.MathUtils.lerp(-0.225, 0.140, Math.pow(frontOpen, 1.35))
-    const domeAngle = Math.min(1, outerV / 0.48) * Math.PI * 0.5
-
-    let y: number
-    if (outerV < 0.48) {
-      y = crownY - (1 - Math.cos(domeAngle)) * 0.145
-    } else {
-      const k = (outerV - 0.48) / 0.52
-      y = THREE.MathUtils.lerp(crownY - 0.145, hemY, k)
-    }
-
-    const crownExpand = Math.sin(domeAngle)
-    let r = 0.226 * crownExpand
-    // Extra cozy hood drape depth at back
-    const backDrape = smoothstep(0.1, -0.75, cosT) * smoothstep(0.2, 0.9, outerV) * 0.036
-    // Soft flare at base where hood meets shoulders
-    const shoulderFlare = smoothstep(0.75, 1.0, outerV) * (1 - frontOpen) * 0.024
-    r = Math.max(0.001, r + backDrape + shoulderFlare)
-
-    // Thick rolled hood rim curling inward cleanly around the face opening
-    if (rimT > 0) {
-      const curl = rimT * Math.PI * 0.85
-      r = THREE.MathUtils.lerp(r, r * 0.78, 1 - Math.cos(curl * 0.6))
-      y -= Math.sin(curl) * 0.012 * frontOpen
-    }
-
-    target.set(sinT * r * 1.01, y, cosT * r * 1.02 - 0.012)
-  }, false, false)
-}
 
 export function createHoodieBangsGeometry(): THREE.BufferGeometry {
   const pts = [

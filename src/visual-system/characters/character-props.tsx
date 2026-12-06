@@ -99,8 +99,9 @@ let sharedGeomCache: {
 
 function getSharedGeometries() {
   if (sharedGeomCache) return sharedGeomCache
-  const shirtPatch = new THREE.CylinderGeometry(0.088, 0.082, 0.44, 18, 1, true, -0.58, 1.16)
-  shirtPatch.translate(0, 0.27, 0.082)
+  // Undershirt visible between open fronts; stops above the hem so it never pokes out below
+  const shirtPatch = new THREE.CylinderGeometry(0.088, 0.084, 0.36, 18, 1, true, -0.58, 1.16)
+  shirtPatch.translate(0, 0.31, 0.082)
   sharedGeomCache = {
     head: createSculptedHeadGeometry(),
     nose: createNoseGeometry(),
@@ -309,6 +310,7 @@ export function Character({
     )
   }
 
+  if (new URLSearchParams(location.search).has('nochars')) return null
   return (
     <CharacterPaletteContext.Provider value={pal}>
       <group ref={rootRef} position={position} rotation={[0, rotationY, 0]} scale={scale * (profile.height ?? 1)}>
