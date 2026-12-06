@@ -214,7 +214,7 @@ export type StallSceneProps = {
   look: Look
   mode: Mode
   prep: PrepState
-  equipped?: { decor?: readonly string[] }
+  equipped?: { size?: string; decor?: readonly string[] }
   parkWindow?: boolean
   customerVisible?: boolean
   customerIndex?: number
@@ -276,7 +276,7 @@ export const StallScene = memo(function StallScene({
           onArrive={onCustomerArrive}
         />
       )}
-      <StallProps decor={equipped?.decor} />
+      <StallProps size={equipped?.size} decor={equipped?.decor} />
       <StallDecor decor={equipped?.decor ?? []} />
       <WhiskStation prep={prep} active={preparing} />
       <PrepStation prep={prep} active={preparing} />

@@ -91,3 +91,12 @@ Frames per second, headless Chromium on the Apple M1 GPU, alternating with the p
 | Park, in a conversation | n/a | 28.2 |
 
 The conversation close-up costs a few frames; its background blur switches off by itself when the frame rate declines.
+
+## Navigation, stock, camera and controls follow-up
+
+- Route switches between Park, Café, Garden and Grocer now use in-place history transitions. Scene bundles are prefetched while the park is open, and scene loading resets instead of retaining the previous scene's ready state. The loading sequence is also shortened from 4.2 seconds to 2.2 seconds when a complete scene takes control.
+- The park, grocer, garden and café now share a general toast component. It covers success, warning and error states. Grocer shelf additions warn at 1 item and when the shelf reaches 0. The café refuses to start an order missing pantry ingredients and refuses the active step if stock ran out, with a readable fail toast instead of silently advancing.
+- The park camera follows the main character while movement is active, and returns to conversation/camera override behavior without fighting OrbitControls.
+- The desktop park D-pad is centred beneath the main scene rather than pinned to the far left; mobile keeps the compact left-side control position.
+
+Verified with headless Chromium: the garden-to-park exit keeps the same page instance, the D-pad lands at the desktop scene centre (1280×720: x=584 of 1280), the café shows an out-of-stock toast when Matcha Powder is missing, and the Grocer shows a low/out-of-stock toast when its last Matcha Powder is taken. The park camera target moved from the owner’s x=-2.4 start to x=1.42 after rightward movement.

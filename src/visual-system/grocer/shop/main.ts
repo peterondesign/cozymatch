@@ -11,13 +11,17 @@ import {
 } from './furniture'
 import { buildCart, CART_FLOOR_OFFSET } from './cart'
 import { grocerCatalog } from '../../../grocerCatalog'
-import { useGrocerStore } from '../../../store'
+import { SHELF_CAPACITY, useGrocerStore } from '../../../store'
 import { useGameStore } from '../../../game/gameStore'
 import { isNight, markSceneReady, saveNight } from '../../../sceneLifecycle'
 import { frameReporter, ResolutionBudget } from '../../../renderPerformance'
 import { useSceneLighting } from '../../../sceneLighting'
+import { navigateToScene } from '../../../navigation'
+import { useToastStore } from '../../../game/toastStore'
 import './style.css'
 
+export function mountGrocerShop(): () => void {
+let disposed = false
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)
 const app = $('#app'); const loading = $('#loading'); const coinsEl = $('#coins'); const cartButton = $<HTMLButtonElement>('#cart-button')
 const cartLabel = $('#cart-label'); const cartTotal = $('#cart-total'); const cartList = $('#cart-list'); const checkoutButton = $<HTMLButtonElement>('#checkout-button')
@@ -25,6 +29,9 @@ const toast = $('#toast'); const confirmEl = $('#confirm'); const confirmText = 
 const confirmCancel = $<HTMLButtonElement>('#confirm-cancel'); const leaveButton = $<HTMLButtonElement>('#leave-button')
 const fade = $('#fade')
 if (!app || !loading || !coinsEl || !cartButton || !cartLabel || !cartTotal || !cartList || !checkoutButton || !toast || !confirmEl || !confirmText || !confirmOk || !confirmCancel || !leaveButton || !fade) throw new Error('Grocer shell is missing')
+
+// Fresh shelves on every visit to the grocery store (independent of the player's pantry)
+useGrocerStore.getState().restockShelves()
 
 const params = new URLSearchParams(location.search)
 const DEV = import.meta.env.DEV || params.has('dev')
@@ -365,7 +372,7 @@ function hangingLantern(x: number, z: number) {
 type Bin = THREE.Group
 const bins: Bin[] = []
 const PRICE: Record<ProduceId, number> = Object.fromEntries(grocerCatalog.map(item => [item.id, item.price])) as Record<ProduceId, number>
-const STOCK = 2
+const STOCK = SHELF_CAPACITY
 const stock = new Map<ProduceId, number>()
 const obstacles: { x0: number; x1: number; z0: number; z1: number }[] = []
 const obstacle = (cx: number, cz: number, hx: number, hz: number) => obstacles.push({ x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz })
@@ -603,6 +610,22 @@ function addToCart(id: ProduceId, reserve = true) {
     const result = useGrocerStore.getState().addToCart(item)
     if (!result.ok) { say(result.message); blip(200, 0.12, 'square', 0.04); return }
     stock.set(id, useGrocerStore.getState().stock[id] ?? 0)
+    const left = stock.get(id) ?? 0
+    if (left === 1) {
+      useToastStore.getState().push({
+        tone: 'warning',
+        title: `${item.name} is running low`,
+        detail: 'Only 1 remains on this shelf.',
+        duration: 3600,
+      })
+    } else if (left === 0) {
+      useToastStore.getState().push({
+        tone: 'error',
+        title: `${item.name} is out of stock`,
+        detail: 'The shelf needs restocking.',
+        duration: 4200,
+      })
+    }
   }
   updatePileScale(id)
   let slot = 0
@@ -716,14 +739,14 @@ checkoutButton.addEventListener('click', requestCheckout)
 /* ---------- leaving the shop ---------- */
 function leaveShop() {
   fade!.classList.add('on')
-  window.setTimeout(() => window.location.assign('/park'), 600)
+  window.setTimeout(() => navigateToScene('/park'), 600)
 }
 leaveButton.addEventListener('click', leaveShop)
 
 /* ---------- input: keys, d-pad, drag-to-look, pick, hover ---------- */
 const keys = new Set<string>()
 const virt = { fwd: false, back: false, left: false, right: false }
-addEventListener('keydown', e => {
+const onKeyDown = (e: KeyboardEvent) => {
   const gs = useGameStore.getState()
   if (gs.menuOpen || !gs.onboarded) {
     keys.clear()
@@ -733,17 +756,20 @@ addEventListener('keydown', e => {
   if (e.target instanceof HTMLElement && e.target.closest('input, select, textarea, button, summary, [contenteditable="true"], .scene-dev') || e.metaKey || e.ctrlKey || e.altKey) return
   if (e.code === 'KeyE' && !e.repeat) { requestCheckout(); return }
   if (e.code === 'KeyC' && !e.repeat) { playSfx('uiClick'); document.getElementById('cart-toggle')?.click(); return }
-  if (e.code === 'KeyL' && !e.repeat) { playSfx('portalEnter'); window.location.assign('/park'); return }
+  if (e.code === 'KeyL' && !e.repeat) { playSfx('portalEnter'); navigateToScene('/park'); return }
   if (e.code === 'Enter' && confirming) { closeConfirm(); pay(); return }
   if (e.code === 'KeyN' && DEV && !e.repeat) { saveNight(!night); return }
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault()
   keys.add(e.code)
-})
-addEventListener('keyup', e => keys.delete(e.code))
-addEventListener('blur', () => {
+}
+const onKeyUp = (e: KeyboardEvent) => { keys.delete(e.code) }
+const onBlur = () => {
   keys.clear()
   virt.fwd = virt.back = virt.left = virt.right = false
-})
+}
+window.addEventListener('keydown', onKeyDown)
+window.addEventListener('keyup', onKeyUp)
+window.addEventListener('blur', onBlur)
 for (const btn of document.querySelectorAll<HTMLElement>('[data-dir]')) {
   const dir = btn.dataset.dir as keyof typeof virt
   const set = (v: boolean) => (e: Event) => { e.preventDefault(); virt[dir] = v }
@@ -994,12 +1020,13 @@ renderer.setAnimationLoop(() => {
   if (fpsEl && ++fpsFrames === 30) { const now = performance.now(); fpsEl.textContent = `${(30000 / (now - fpsT)).toFixed(0)} fps · ${renderer.info.render.calls} calls · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris`; fpsT = now; fpsFrames = 0 }
 })
 
-addEventListener('resize', () => {
+const onResize = () => {
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
   renderer.setPixelRatio(resolution.ratio)
   renderer.setSize(innerWidth, innerHeight)
-})
+}
+window.addEventListener('resize', onResize)
 
 // sculpt runtime contract: named assemblies and actions for downstream animation
 const named = new Map<string, THREE.Object3D>()
@@ -1007,14 +1034,16 @@ root.traverse(o => { if (o.name) named.set(o.name, o) })
 root.userData.sculptRuntime = { parts: [...named.keys()], actions: ['walk', 'look', 'add-to-cart', 'return-to-shelf', 'checkout', 'leave-shop'], cart }
 
 if (DEV) (window as unknown as { __grocer: unknown }).__grocer = { me, inCart, stock, hoveredId: () => hovered?.userData.ingredientId, outlineVisible: () => !!hovered && (hovered.userData.outline as THREE.Object3D).visible, pileScale: (id: ProduceId) => (binOf(id).userData.pile as THREE.Object3D).scale.toArray(), nearCounter: () => nearCounter, coins: () => coins, wave, clerk: () => animated.clerk }
-addEventListener('cozy-theme-change', () => setNight(isNight()))
-useSceneLighting.subscribe((state, previous) => {
+const onThemeChange = () => setNight(isNight())
+window.addEventListener('cozy-theme-change', onThemeChange)
+const unsubLighting = useSceneLighting.subscribe((state, previous) => {
   const theme = night ? 'night' : 'day'
   if (state.profiles.grocer[theme] !== previous.profiles.grocer[theme]) setNight(night)
 })
 saveNight(isNight())
 const demo = params.get('demo')
-if (demo) demo.split(',').forEach((id, i) => window.setTimeout(() => addToCart(id as ProduceId), 700 + i * 160))
+const demoTimers: number[] = []
+if (demo) demo.split(',').forEach((id, i) => demoTimers.push(window.setTimeout(() => { if (!disposed) addToCart(id as ProduceId) }, 700 + i * 160)))
 
 renderer.shadowMap.needsUpdate = true
 refreshHud()
@@ -1027,13 +1056,34 @@ scene.traverse(object => {
 })
 for (const texture of startupTextures) renderer.initTexture(texture)
 void renderer.compileAsync(scene, camera).then(() => {
+  if (disposed) return
   requestAnimationFrame(() => {
+    if (disposed) return
     renderer.shadowMap.needsUpdate = true
     loading.classList.add('ready')
     loading.addEventListener('transitionend', () => loading.remove(), { once: true })
     requestAnimationFrame(markSceneReady)
   })
 }).catch(error => {
+  if (disposed) return
   console.error('Unable to prepare grocer graphics:', error)
   window.dispatchEvent(new Event('cozy-scene-error'))
 })
+
+return () => {
+  disposed = true
+  window.clearInterval(coinAnim)
+  window.clearTimeout(toastTimer)
+  demoTimers.forEach(id => window.clearTimeout(id))
+  window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('keyup', onKeyUp)
+  window.removeEventListener('blur', onBlur)
+  window.removeEventListener('resize', onResize)
+  window.removeEventListener('cozy-theme-change', onThemeChange)
+  unsubLighting()
+  renderer.setAnimationLoop(null)
+  renderer.dispose()
+  renderer.domElement.remove()
+  fpsEl?.remove()
+}
+}

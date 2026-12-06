@@ -1,6 +1,7 @@
 import type { GardenPlantDef } from '../../garden/gardenCatalog'
 import { GARDEN_STAGES, stageIndex } from '../../garden/gardenCatalog'
 import { formatCountdown, formatGrowth, formatRemaining, GARDEN_RULES, type PlantProgress, type PlantStatus } from '../../garden/gardenLogic'
+import { formatInGameTimestamp } from '../../game/gameClock'
 import { UiButton } from '../ui/Button'
 
 /**
@@ -35,10 +36,12 @@ export function GardenCropCard({
   const care = def.maintenance[0]
   const adsLeft = Math.max(0, GARDEN_RULES.adsPerPlantPerDay - plant.adsWatched)
   const growing = status !== 'ready' && status !== 'harvested'
+  const recentHistory = plant.history.slice(0, GARDEN_RULES.historyLimit)
+  const nextAt = formatInGameTimestamp(plant.dueAt)
   const message =
     status === 'due' ? def.needs
       : status === 'missed' ? `Missed ${def.missed}. Care for it now to get back on track.`
-        : status === 'waiting' ? `Next ${care.verb.toLowerCase()} in ${formatRemaining(plant.dueAt - now)}`
+        : status === 'waiting' ? `Next ${care.verb.toLowerCase()} at ${nextAt} (${formatRemaining(plant.dueAt - now)} in-game)`
           : status === 'ready' ? `Ready to harvest: ${def.harvestYield} ${def.rewardName}`
             : 'Harvested. Plant it again when you are ready.'
 
@@ -75,8 +78,8 @@ export function GardenCropCard({
           <UiButton variant="primary" onClick={() => onCare(care.id)}>{care.verb}</UiButton>
         )}
         {status === 'waiting' && (
-          <UiButton variant="secondary" disabled aria-label={`${care.verb} available in ${formatRemaining(plant.dueAt - now)}`}>
-            {care.verb} in {formatCountdown(plant.dueAt - now)}
+          <UiButton variant="secondary" disabled aria-label={`${care.verb} available at ${nextAt}`}>
+            {care.verb} at {nextAt} · {formatCountdown(plant.dueAt - now)}
           </UiButton>
         )}
         {growing && (
@@ -86,13 +89,13 @@ export function GardenCropCard({
         )}
       </div>
 
-      {plant.history.length > 0 && (
+      {recentHistory.length > 0 && (
         <details className="vs-crop-history" onClick={event => event.stopPropagation()}>
-          <summary>Activity ({plant.history.length})</summary>
+          <summary>Activity ({recentHistory.length})</summary>
           <ul>
-            {plant.history.map(entry => (
+            {recentHistory.map(entry => (
               <li key={`${entry.at}-${entry.text}`} className={`is-${entry.tone}`}>
-                <time>{new Date(entry.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
+                <time>{formatInGameTimestamp(entry.at)}</time>
                 {entry.text}
               </li>
             ))}

@@ -77,6 +77,7 @@ describe('useGameStore', () => {
   })
 
   it('exports and restores full cross-device state including pantry, audio, and upgrades', () => {
+    const startMatcha = useGrocerStore.getState().pantry.matcha ?? 0
     useGameStore.getState().completeOnboarding('Mochi', 'avatar-7', 'MATCHA-LEAF-2345-6789')
     useGameStore.getState().setAudio({ music: 40, sfx: 90, ambient: 25 })
     useGrocerStore.getState().addToPantry('matcha', 12)
@@ -85,7 +86,7 @@ describe('useGameStore', () => {
     const snapshot = useGameStore.getState().exportSnapshot()
     useGameStore.getState().resetAllGameData()
     expect(useGameStore.getState().playerName).toBe('Little Whisk')
-    expect(useGrocerStore.getState().pantry.matcha ?? 0).toBe(0)
+    expect(useGrocerStore.getState().pantry.matcha).toBe(startMatcha)
 
     useGameStore.getState().applyRestoredSnapshot('MATCHA-LEAF-2345-6789', snapshot)
     const restored = useGameStore.getState()
@@ -93,7 +94,7 @@ describe('useGameStore', () => {
     expect(restored.avatarId).toBe('avatar-7')
     expect(restored.audio).toEqual({ music: 40, sfx: 90, ambient: 25 })
     expect(restored.equippedUpgrades.greenery).toBe('greenery_fern')
-    expect(useGrocerStore.getState().pantry.matcha).toBe(12)
+    expect(useGrocerStore.getState().pantry.matcha).toBe(startMatcha + 12)
   })
 })
 

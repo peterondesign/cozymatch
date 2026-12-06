@@ -397,6 +397,43 @@ function PlayerSimController({
   return null
 }
 
+/** Keeps the park overview camera smoothly tracking the owner so they stay almost centered in frame. */
+function FollowOwnerCamera({
+  actorRef,
+  controlsRef,
+  active,
+}: {
+  actorRef: RefObject<PlayableOwnerState>
+  controlsRef: RefObject<any>
+  active: boolean
+}) {
+  const desiredTarget = useRef(new THREE.Vector3())
+  const delta = useRef(new THREE.Vector3())
+
+  useFrame(({ camera }, dt) => {
+    const actor = actorRef.current
+    const controls = controlsRef.current
+    if (!actor || !controls || !active) return
+
+    const conversation = useConversationStore.getState().phase !== 'idle'
+    if (conversation || !controls.enabled) return
+
+    // Follow 88% of the owner's position so they remain nearly centered while keeping park landmarks readable
+    const tx = THREE.MathUtils.clamp(actor.x * 0.88, -16, 16)
+    const ty = actor.y + 0.85
+    const tz = THREE.MathUtils.clamp(actor.z * 0.88, -11, 9.5)
+    desiredTarget.current.set(tx, ty, tz)
+
+    const k = 1 - Math.exp(-Math.min(dt, 0.05) * 4.2)
+    delta.current.subVectors(desiredTarget.current, controls.target).multiplyScalar(k)
+    controls.target.add(delta.current)
+    camera.position.add(delta.current)
+    controls.update()
+  })
+
+  return null
+}
+
 // ── Complete 2x Wider Handcrafted Clay Park Scene ────────────────────────────
 
 const EMPTY_DECOR: readonly string[] = []
@@ -522,7 +559,7 @@ export function ParkScene({
   onContextChange: (ctx: ParkContextInfo) => void
   onWaveTargetChange?: (target: WaveTargetInfo | null) => void
   CartComponent?: ComponentType<MatchaCartSlotProps>
-  equippedUpgrades?: { decor?: readonly string[] }
+  equippedUpgrades?: { size?: string; decor?: readonly string[] }
   windowView?: boolean
 }) {
   const grassTex = useMemo(() => getGrassTexture(look), [look])
@@ -543,6 +580,7 @@ export function ParkScene({
   const clockNowRef = useRef(0)
   const visitorsRef = useRef<ParkVisitorsApi | null>(null)
   const focusRef = useRef<ConversationFocus | null>(null)
+  const orbitRef = useRef<any>(null)
   const phase = useConversationStore(state => state.phase)
   const conversing = !windowView && (phase === 'talking' || phase === 'outcome')
   const [framed, setFramed] = useState(false)
@@ -550,7 +588,7 @@ export function ParkScene({
   const [blurAffordable, setBlurAffordable] = useState(true)
   const cameraEngaged = useRef(false)
   if (conversing) cameraEngaged.current = true
-  if (!windowView) exposeDev('__cozyPark', { player: simRef, visitors: visitorsRef, walkable: isParkPointWalkable })
+  if (!windowView) exposeDev('__cozyPark', { player: simRef, visitors: visitorsRef, controls: orbitRef, walkable: isParkPointWalkable })
 
   const onCameraSettled = useCallback((state: 'framed' | 'restored') => {
     setFramed(state === 'framed')
@@ -770,6 +808,7 @@ export function ParkScene({
         {!windowView && (
           <OrbitControls
             makeDefault
+            ref={orbitRef}
             target={[0.0, 0.85, -1.6]}
             minDistance={10}
             maxDistance={46}
@@ -822,6 +861,7 @@ export function ParkScene({
 
         {/* Playable Matcha Owner with Floating Gold Star + WASD / DPad / Click-to-Walk Simulation */}
         {!windowView && <>
+          <FollowOwnerCamera actorRef={actorStateRef} controlsRef={orbitRef} active={!windowView} />
           <PlayerSimController
             movementRef={movementRef}
             simRef={simRef}
@@ -849,6 +889,7 @@ export function ParkScene({
             position={[0, 0, 0]}
             rotationY={-0.36}
             lanternGlow={timeState.lanternGlow}
+            size={equippedUpgrades?.size ?? 'size_small'}
             decor={equippedUpgrades?.decor ?? EMPTY_DECOR}
           />
         </group>}

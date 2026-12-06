@@ -1420,10 +1420,25 @@
 .cozy-levelup-toast small { font-size: 13px; color: #7a5223; }
 
 /* ---------- Responsive ---------- */
+@media (max-width: 1024px) {
+  .cozy-hud-cluster { gap: 6px; }
+  .cozy-hud-cluster .cozy-ui-chip { min-height: 40px; padding: 0 14px 0 10px; font-size: 0.92rem; gap: 7px; }
+  .cozy-hud-cluster .cozy-ui-btn { min-width: 0; min-height: 40px; padding: 0 12px; font-size: 0.9rem; gap: 6px; }
+  .cozy-hud-exit-park { min-height: 36px; padding: 0 10px; font-size: 12.5px; }
+  .cozy-hud-pill { height: 40px; padding: 0 12px; font-size: 13.5px; gap: 6px; }
+}
+
 @media (max-width: 760px) {
-  .cozy-hud-cluster { gap: 5px; }
-  .cozy-hud-pill { height: 36px; padding: 0 10px; font-size: 12.5px; gap: 5px; border-radius: 12px; }
-  .cozy-coin-dot { width: 17px; height: 17px; }
+  .cozy-hud-cluster { gap: 4px; max-width: calc(100vw - 16px); }
+  .cozy-hud-cluster .cozy-ui-chip { min-height: 32px; padding: 0 10px 0 7px; font-size: 12px; gap: 5px; }
+  .cozy-hud-cluster .cozy-ui-chip-icon svg { width: 17px; height: 17px; }
+  .cozy-hud-cluster .cozy-ui-btn { min-width: 0; min-height: 32px; padding: 0 9px; font-size: 12px; gap: 4px; }
+  .cozy-hud-cluster .cozy-ui-btn-icon svg,
+  .cozy-hud-cluster .cozy-ui-btn-icon img { width: 16px; height: 16px; }
+  .cozy-hud-exit-park { min-height: 30px; padding: 0 9px; font-size: 11.5px; }
+  .cozy-hud-pill { height: 32px; padding: 0 8px; font-size: 12px; gap: 4px; border-radius: 11px; }
+  .cozy-level-progress-badge { font-size: 10.5px; padding: 1px 5px; }
+  .cozy-coin-dot { width: 16px; height: 16px; }
   .cozy-esc-key, .cozy-menu-label { display: none; }
   .cozy-level-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .cozy-level-card { padding: 12px 6px; }
@@ -1434,8 +1449,17 @@
   .cozy-menu-body { padding: 14px 14px 18px; }
 }
 
+@media (max-width: 480px) {
+  .cozy-hud-cluster { gap: 3px; }
+  .cozy-hud-cluster .cozy-ui-chip { min-height: 28px; padding: 0 8px 0 6px; font-size: 11px; gap: 4px; }
+  .cozy-hud-cluster .cozy-ui-btn { min-height: 28px; padding: 0 7px; font-size: 11px; }
+  .cozy-hud-exit-park { min-height: 28px; padding: 0 8px; font-size: 11px; }
+}
+
 @media (max-height: 620px) and (min-width: 761px) {
   .cozy-hud-cluster { flex-wrap: nowrap; gap: 4px; }
+  .cozy-hud-cluster .cozy-ui-chip { min-height: 34px; padding: 0 11px 0 8px; font-size: 12.5px; gap: 5px; }
+  .cozy-hud-cluster .cozy-ui-btn { min-width: 0; min-height: 34px; padding: 0 10px; font-size: 12.5px; }
   .cozy-hud-pill { height: 34px; padding: 0 8px; font-size: 12px; gap: 4px; border-radius: 11px; }
   .cozy-coin-dot { width: 16px; height: 16px; }
 }
@@ -2684,7 +2708,7 @@
   color: #b05a3c;
 }
 
-.cozy-upg-card.is-affordable .cozy-upg-price {
+.cozy-upg-card.is-ready .cozy-upg-price {
   color: #5f8a2a;
 }
 

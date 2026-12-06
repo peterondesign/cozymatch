@@ -12,6 +12,7 @@ import { AWNING_COLOURS } from '../cafe/stall/props'
 import { LookContext as StallLookContext } from '../cafe/stall/look'
 import { Character } from '../characters/character-props'
 import { CHARACTER_PROFILES } from '../characters/character-profiles'
+import { LargeTeaHouse, MediumMatchaCafe, SmallMatchaStand } from './park-cafes'
 import {
   getAwningTexture,
   getChalkboardTexture,
@@ -203,6 +204,8 @@ export interface MatchaCartSlotProps {
   position?: [number, number, number]
   rotationY?: number
   lanternGlow: number
+  /** Equipped café size (`size_small` | `size_medium` | `size_large`) */
+  size?: string
   /** Equipped café decorations; the ones mounted on the café also dress the cart */
   decor?: readonly string[]
 }
@@ -530,10 +533,16 @@ export function StarterMatchaCart({
 }
 
 export function MatchaCartSlot({
-  CartComponent = StarterMatchaCart,
+  CartComponent,
+  size = 'size_small',
   ...props
 }: MatchaCartSlotProps & { CartComponent?: ComponentType<MatchaCartSlotProps> }) {
-  return <CartComponent {...props} />
+  if (CartComponent && CartComponent !== StarterMatchaCart) {
+    return <CartComponent size={size} {...props} />
+  }
+  if (size === 'size_large') return <LargeTeaHouse {...props} />
+  if (size === 'size_medium') return <MediumMatchaCafe {...props} />
+  return <SmallMatchaStand {...props} />
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

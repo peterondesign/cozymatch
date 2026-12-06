@@ -3,6 +3,7 @@ import { playSfx } from '../sfx'
 import { AVATARS, avatarSrc, generateRecoveryCode, scenePath } from './gameData'
 import { useGameStore } from './gameStore'
 import { isSupabaseConfigured, restoreSaveFromCloud, syncSaveToCloud } from './supabaseSync'
+import { navigateToScene, type CozyScenePath } from '../navigation'
 
 export function OnboardingModal() {
   const completeOnboarding = useGameStore(s => s.completeOnboarding)
@@ -69,7 +70,7 @@ export function OnboardingModal() {
     setRestoreStatus({ kind: 'ok', message: `Welcome back, ${row.display_name}!` })
     const targetPath = scenePath(row.current_scene)
     if (window.location.pathname.toLowerCase() !== targetPath) {
-      window.setTimeout(() => window.location.assign(targetPath), 650)
+      window.setTimeout(() => navigateToScene(targetPath as CozyScenePath), 650)
     }
   }
 

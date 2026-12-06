@@ -4,6 +4,7 @@ import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { lathe, roundedCylinder, taperedTube } from './geometry'
 import { leafMarkTexture, Mat, paperTexture, RIG, useLook, type Role, type TexName } from './look'
+import { LargeTeaHouseFrame, MediumCafeFrame } from './cafe-tiers'
 
 type GroupProps = ThreeElements['group']
 type MeshProps = Omit<ThreeElements['mesh'], 'args' | 'ref'>
@@ -396,12 +397,12 @@ export function PremiumMat(props: { position?: Vec3 }) {
 }
 
 /** The stall itself and its everyday tools; decorations are added by `StallDecor`, except the ones that restyle the stall. */
-export function StallProps({ decor = [] }: { decor?: readonly string[] }) {
+export function StallProps({ size = 'size_small', decor = [] }: { size?: string; decor?: readonly string[] }) {
   const awning = decor.map(id => AWNING_COLOURS[id]).find(Boolean)
   const premiumMat = decor.includes('interior_mat_premium')
   return (
     <group>
-      <StallFrame />
+      {size === 'size_large' ? <LargeTeaHouseFrame /> : size === 'size_medium' ? <MediumCafeFrame /> : <StallFrame />}
       <Noren colour={awning} />
       <FloorLantern position={[-3.69, 0, 0.42]} />
       <Tin radius={0.39} body={0.44} lid={0.2} position={[-1.48, 0, -0.28]} />

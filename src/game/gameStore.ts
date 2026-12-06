@@ -9,10 +9,11 @@ import {
   type SceneId,
   type UpgradeCategory,
 } from './gameData'
-import { useGrocerStore } from '../store'
+import { initialPantry, useGrocerStore } from '../store'
 import { useGardenStore, type GardenProgress } from '../garden/gardenStore'
+import { INITIAL_GAME_MINUTES, setTotalGameMinutes } from './gameClock'
 import { createGoldBoost, type ConversationOutcomeKind, type GoldBoost } from './goldBoost'
-import { recordCloudGoldEarning } from './supabaseSync'
+import { recordCloudGoldEarning, syncSaveToCloud } from './supabaseSync'
 
 export type MenuScreen =
   | 'main'
@@ -60,10 +61,13 @@ export type CloudSaveSnapshot = {
   objectiveProgress: Record<string, number>
   currentScene: SceneId
   inGameMinutes: number
+  totalGameMinutes?: number
   audio: AudioSettings
   ownedUpgrades: string[]
   equippedUpgrades: EquippedUpgrades
   earningsHistory: GoldEarningEntry[]
+  goldBoost?: GoldBoost | null
+  invitedGuests?: string[]
   grocer: {
     coins: number
     pantry: Record<string, number>
@@ -88,6 +92,7 @@ type GameStore = {
   objectiveProgress: Record<string, number>
   currentScene: SceneId
   inGameMinutes: number
+  totalGameMinutes: number
   audio: AudioSettings
   ownedUpgrades: string[]
   equippedUpgrades: EquippedUpgrades
@@ -196,7 +201,8 @@ export const useGameStore = create<GameStore>()(
       completedLevels: [],
       objectiveProgress: {},
       currentScene: 'park',
-      inGameMinutes: 10 * 60 + 30, // 10:30 AM
+      inGameMinutes: INITIAL_GAME_MINUTES, // 10:30 AM
+      totalGameMinutes: INITIAL_GAME_MINUTES,
       audio: { ...DEFAULT_AUDIO },
       ownedUpgrades: ['size_small'],
       equippedUpgrades: { ...DEFAULT_EQUIPPED, decor: [] },
@@ -239,9 +245,14 @@ export const useGameStore = create<GameStore>()(
       setCurrentScene: (scene) => set({ currentScene: scene }),
 
       tickClock: (minutesDelta = 1) =>
-        set(state => ({
-          inGameMinutes: (state.inGameMinutes + minutesDelta) % 1440,
-        })),
+        set(state => {
+          const nextTotal = (state.totalGameMinutes ?? state.inGameMinutes) + minutesDelta
+          setTotalGameMinutes(nextTotal)
+          return {
+            inGameMinutes: ((nextTotal % 1440) + 1440) % 1440,
+            totalGameMinutes: nextTotal,
+          }
+        }),
 
       openMenu: (screen = 'main') => set({ menuOpen: true, activeMenuScreen: screen }),
       closeMenu: () => set({ menuOpen: false }),
@@ -289,6 +300,14 @@ export const useGameStore = create<GameStore>()(
             earningsHistory: [...state.earningsHistory, entry].slice(-MAX_EARNINGS_HISTORY),
             levelUpToast: { level: state.currentLevel, rewardGold: reward },
           })
+          const code = get().recoveryCode
+          void (async () => {
+            if (!get().lastSyncedAt) {
+              const synced = await syncSaveToCloud(code, get().exportSnapshot())
+              if (synced.ok) get().markSynced()
+            }
+            await recordCloudGoldEarning(code, reward, entry.source)
+          })().catch(() => {})
           return
         }
 
@@ -302,8 +321,15 @@ export const useGameStore = create<GameStore>()(
         set(state => ({
           earningsHistory: [...state.earningsHistory, entry].slice(-MAX_EARNINGS_HISTORY),
         }))
-        // The leaderboard ranks the shared ledger, so every earning is recorded there too
-        void recordCloudGoldEarning(get().recoveryCode, clean, source).catch(() => {})
+        // Ensure the player row exists in cloud before recording to the shared gold ledger
+        const code = get().recoveryCode
+        void (async () => {
+          if (!get().lastSyncedAt) {
+            const synced = await syncSaveToCloud(code, get().exportSnapshot())
+            if (synced.ok) get().markSynced()
+          }
+          await recordCloudGoldEarning(code, clean, source)
+        })().catch(() => {})
         get().recordEvent('earn_gold', clean)
       },
 
@@ -397,10 +423,13 @@ export const useGameStore = create<GameStore>()(
           objectiveProgress: g.objectiveProgress,
           currentScene: g.currentScene,
           inGameMinutes: g.inGameMinutes,
+          totalGameMinutes: g.totalGameMinutes,
           audio: g.audio,
           ownedUpgrades: g.ownedUpgrades,
           equippedUpgrades: g.equippedUpgrades,
-          earningsHistory: g.earningsHistory,
+          earningsHistory: g.earningsHistory.slice(-200),
+          goldBoost: g.goldBoost,
+          invitedGuests: g.invitedGuests,
           grocer: {
             coins: grocer.coins,
             pantry: grocer.pantry,
@@ -437,17 +466,27 @@ export const useGameStore = create<GameStore>()(
           objectiveProgress: snapshot.objectiveProgress ?? state.objectiveProgress,
           currentScene: meta?.currentScene ?? snapshot.currentScene ?? state.currentScene,
           inGameMinutes: snapshot.inGameMinutes ?? state.inGameMinutes,
+          totalGameMinutes: (() => {
+            const restoredTotal = snapshot.totalGameMinutes ?? snapshot.inGameMinutes ?? state.totalGameMinutes
+            setTotalGameMinutes(restoredTotal)
+            return restoredTotal
+          })(),
           audio: snapshot.audio ? { ...DEFAULT_AUDIO, ...snapshot.audio } : state.audio,
           ownedUpgrades: snapshot.ownedUpgrades?.length ? snapshot.ownedUpgrades : ['size_small'],
           equippedUpgrades: normalizeEquipped(snapshot.equippedUpgrades, snapshot.ownedUpgrades?.length ? snapshot.ownedUpgrades : ['size_small']),
           earningsHistory: snapshot.earningsHistory ?? state.earningsHistory,
+          goldBoost: snapshot.goldBoost !== undefined ? snapshot.goldBoost : state.goldBoost,
+          invitedGuests: snapshot.invitedGuests ?? state.invitedGuests,
           lastSyncedAt: Date.now(),
+          syncState: 'synced',
+          syncError: null,
         }))
       },
 
       resetAllGameData: () => {
-        useGrocerStore.setState({ coins: 500, cart: [], pantry: {} })
+        useGrocerStore.setState({ coins: 500, cart: [], pantry: initialPantry() })
         useGrocerStore.getState().restockShelves()
+        setTotalGameMinutes(INITIAL_GAME_MINUTES)
         useGardenStore.getState().reset()
         set({
           onboarded: false,
@@ -458,7 +497,8 @@ export const useGameStore = create<GameStore>()(
           completedLevels: [],
           objectiveProgress: {},
           currentScene: 'park',
-          inGameMinutes: 10 * 60 + 30,
+          inGameMinutes: INITIAL_GAME_MINUTES,
+          totalGameMinutes: INITIAL_GAME_MINUTES,
           audio: { ...DEFAULT_AUDIO },
           ownedUpgrades: ['size_small'],
           equippedUpgrades: { ...DEFAULT_EQUIPPED, decor: [] },
@@ -469,6 +509,8 @@ export const useGameStore = create<GameStore>()(
           menuOpen: false,
           activeMenuScreen: 'main',
           levelUpToast: null,
+          syncState: 'idle',
+          syncError: null,
         })
       },
     }),
@@ -477,7 +519,9 @@ export const useGameStore = create<GameStore>()(
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<GameStore>
         const owned = saved.ownedUpgrades ?? current.ownedUpgrades
-        return { ...current, ...saved, equippedUpgrades: normalizeEquipped(saved.equippedUpgrades, owned) }
+        const total = saved.totalGameMinutes ?? saved.inGameMinutes ?? current.totalGameMinutes
+        setTotalGameMinutes(total)
+        return { ...current, ...saved, totalGameMinutes: total, equippedUpgrades: normalizeEquipped(saved.equippedUpgrades, owned) }
       },
       partialize: ({
         onboarded,
@@ -489,6 +533,7 @@ export const useGameStore = create<GameStore>()(
         objectiveProgress,
         currentScene,
         inGameMinutes,
+        totalGameMinutes,
         audio,
         ownedUpgrades,
         equippedUpgrades,
@@ -506,6 +551,7 @@ export const useGameStore = create<GameStore>()(
         objectiveProgress,
         currentScene,
         inGameMinutes,
+        totalGameMinutes,
         audio,
         ownedUpgrades,
         equippedUpgrades,

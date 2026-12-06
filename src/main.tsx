@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MatchaLoader } from './MatchaLoader'
 import { GameOverlay } from './game/GameOverlay'
@@ -10,6 +10,8 @@ import { GardenPage } from './visual-system/garden/GardenPage'
 import { CharactersPage } from './visual-system/characters/CharactersPage'
 import { normalizeRoutePath, visualSystemSceneFromRoute } from './game/core/sceneRegistry'
 import type { ParkPortalId } from './visual-system/park/park-sim'
+import { navigateToScene, type CozyScenePath } from './navigation'
+import { resetSceneReady } from './sceneLifecycle'
 import './styles.css'
 
 // WebGL page: loaded on demand so three.js stays out of the entry bundle
@@ -17,40 +19,78 @@ const CafePage = lazy(() => import('./visual-system/cafe/CafePage').then(m => ({
 const DecorPreviewPage = lazy(() => import('./visual-system/cafe/decor/DecorPreviewPage').then(m => ({ default: m.DecorPreviewPage })))
 const ConversationPreviewPage = lazy(() => import('./visual-system/conversation/ConversationPreviewPage').then(m => ({ default: m.ConversationPreviewPage })))
 
-const path = normalizeRoutePath(window.location.pathname)
-const visualSystemScene = visualSystemSceneFromRoute(path)
-const visualScene = visualSystemScene === null ? null
-  : visualSystemScene === 'menu' ? <MenuPage />
-    : visualSystemScene === 'ui' ? <UiPage />
-      : visualSystemScene === 'park' ? <ParkPage />
-        : visualSystemScene === 'grocer' ? <GrocerPage />
-          : visualSystemScene === 'cafe' ? <CafePage />
-            : visualSystemScene === 'garden' ? <GardenPage />
-              : visualSystemScene === 'decor' ? <DecorPreviewPage />
-              : visualSystemScene === 'conversation' ? <ConversationPreviewPage />
-              : <CharactersPage />
+// Preload the three other playable bundles while the player is in the park. A route switch
+// becomes an in-place React transition instead of a full document reload.
+window.setTimeout(() => {
+  void Promise.all([
+    import('./visual-system/cafe/CafePage'),
+    import('./visual-system/garden/GardenPage'),
+    import('./visual-system/grocer/GrocerPage'),
+  ])
+}, 1200)
 
-// Playable routes intentionally live outside the visual-system registry.
-const playableScene = path === '/park'
-  ? <ParkPage
-      playable
-      onEnterLocation={(portalId: ParkPortalId) => {
-        window.location.assign(portalId === 'grocer' ? '/grocer' : portalId === 'garden' ? '/garden' : '/cafe')
-      }}
-    />
-  : (path === '/cafe' || path === '/counter') ? <CafePage playable />
-    : path === '/garden' ? <GardenPage playable />
-      : <GrocerPage playable />
+function App() {
+  const [path, setPath] = useState(() => normalizeRoutePath(window.location.pathname))
 
-const isVisualSystem = visualScene !== null
-const scene = visualScene ?? playableScene
-createRoot(document.getElementById('root')!).render(
-  isVisualSystem ? (
+  useEffect(() => {
+    const onPop = () => setPath(normalizeRoutePath(window.location.pathname))
+    const onLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const anchor = (event.target as HTMLElement).closest('a[href]')
+      if (!anchor) return
+      const href = anchor.getAttribute('href')
+      if (!href || !['/park', '/cafe', '/garden', '/grocer'].includes(href)) return
+      event.preventDefault()
+      navigateToScene(href as CozyScenePath)
+    }
+    window.addEventListener('popstate', onPop)
+    document.addEventListener('click', onLink)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      document.removeEventListener('click', onLink)
+    }
+  }, [])
+
+  useEffect(() => {
+    resetSceneReady()
+  }, [path])
+
+  const visualSystemScene = visualSystemSceneFromRoute(path)
+  const visualScene = visualSystemScene === null ? null
+    : visualSystemScene === 'menu' ? <MenuPage />
+      : visualSystemScene === 'ui' ? <UiPage />
+        : visualSystemScene === 'park' ? <ParkPage />
+          : visualSystemScene === 'grocer' ? <GrocerPage />
+            : visualSystemScene === 'cafe' ? <CafePage />
+              : visualSystemScene === 'garden' ? <GardenPage />
+                : visualSystemScene === 'decor' ? <DecorPreviewPage />
+                  : visualSystemScene === 'conversation' ? <ConversationPreviewPage />
+                    : <CharactersPage />
+
+  const playableScene = path === '/park'
+    ? <ParkPage
+        playable
+        onEnterLocation={(portalId: ParkPortalId) => {
+          navigateToScene((portalId === 'grocer' ? '/grocer'
+            : portalId === 'garden' ? '/garden' : '/cafe') as CozyScenePath)
+        }}
+      />
+    : (path === '/cafe' || path === '/counter') ? <CafePage playable />
+      : path === '/garden' ? <GardenPage playable />
+        : <GrocerPage playable />
+
+  const isVisualSystem = visualScene !== null
+  const scene = visualScene ?? playableScene
+  return isVisualSystem ? (
     <Suspense fallback={null}>{scene}</Suspense>
   ) : (
     <MatchaLoader>
       <Suspense fallback={null}>{scene}</Suspense>
       <GameOverlay />
     </MatchaLoader>
-  ),
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <App />,
 )

@@ -6,6 +6,11 @@ export function markSceneReady() {
   window.dispatchEvent(new Event('cozy-scene-ready'))
 }
 
+export function resetSceneReady() {
+  ready = false
+  window.dispatchEvent(new Event('cozy-scene-loading'))
+}
+
 export function isSceneReady() { return ready }
 
 let loaderDone = false

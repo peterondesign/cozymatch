@@ -33,14 +33,32 @@
 .scene-hud[data-scene="grocer"] .dpad button { border: 3px solid #fff0cd; border-radius: 14px; background: rgba(94,62,38,.85); color: #fff6df; font-size: 20px; }
 .scene-hud[data-scene="grocer"] .dpad-down { grid-row: 3; }
 .scene-hud .scene-navigation { position: absolute; left: 2.2vw; bottom: 3vh; padding: 12px 16px; border-radius: 14px; background: linear-gradient(#fffaf0,#fff0d2); color: #5b3d27; box-shadow: 0 4px 12px #5a341447; text-decoration: none; font-weight: 800; }
+@media (max-width:960px) {
+  .scene-hud .shop-hud { top: 10px; left: 10px; right: 10px; }
+  .scene-hud .shop-footer { left: 10px; right: 10px; bottom: max(12px, env(safe-area-inset-bottom)); gap: 8px; }
+  .scene-hud .cart-pill { min-width: 0; min-height: 40px; padding: 8px 12px; gap: 7px; font-size: 14px; }
+  .scene-hud .prompts { gap: 10px; padding: 7px 12px; font-size: 14px; }
+  .scene-hud .prompts .cozy-ui-btn { min-width: 0; min-height: 36px; padding: 0 14px; font-size: 14px; }
+  .movement-hint { display: none; }
+}
+
 @media (max-width:760px) {
-  .scene-hud[data-scene="grocer"] .dpad { bottom: 100px; grid-template-columns: repeat(3,40px); grid-template-rows: repeat(3,40px); }
-  .scene-hud #cart-list { bottom: 240px; max-height: max(48px,min(48vh,calc(100dvh - 320px))); }
-  .scene-hud .cart-pill { font-size: 13px; padding: 10px; gap: 5px; }
-  .scene-hud .cart-pill .chev { margin-left: 0; }
-  .scene-hud .prompts { gap: 8px; padding: 10px; font-size: 12px; }
-  .scene-hud .prompt { gap: 5px; }
-  .scene-hud .scene-navigation { left: 12px; font-size: 13px; }
+  .scene-hud[data-scene="grocer"] .dpad { left: 10px; bottom: 72px; grid-template-columns: repeat(3,34px); grid-template-rows: repeat(3,34px); gap: 3px; }
+  .scene-hud[data-scene="grocer"] .dpad button { border-width: 2px; border-radius: 10px; font-size: 14px; }
+  .scene-hud #cart-list { left: 10px; bottom: 200px; width: min(320px, calc(100vw - 20px)); max-height: max(48px,min(44vh,calc(100dvh - 280px))); font-size: 12px; }
+  .scene-hud .cart-pill { min-width: 0; min-height: 36px; font-size: 12px; padding: 6px 10px; gap: 5px; border-radius: 12px; }
+  .scene-hud .cart-pill .ico { width: 1.3em; height: 1.3em; }
+  .scene-hud .cart-pill .chev { width: 1.1em; height: 1.1em; margin-left: 2px; }
+  .scene-hud .prompts { gap: 6px; padding: 5px 8px; font-size: 11.5px; border-radius: 12px; }
+  .scene-hud .prompt { gap: 4px; }
+  .scene-hud .prompts .cozy-ui-btn { min-width: 0; min-height: 30px; padding: 0 11px; font-size: 12px; }
+  .scene-hud .scene-navigation { left: 10px; font-size: 12px; }
+}
+
+@media (max-width:480px) {
+  .scene-hud .prompt:not(.checkout) { display: none; }
+  .scene-hud .cart-pill { font-size: 11px; padding: 5px 8px; }
+  .scene-hud .prompts { padding: 4px; }
 }
 
 @media (max-height:620px) and (min-width:761px) {

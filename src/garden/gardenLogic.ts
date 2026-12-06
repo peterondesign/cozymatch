@@ -14,7 +14,7 @@ export const GARDEN_RULES = {
   missedPenalty: 2.5,
   adReward: 25,
   adsPerPlantPerDay: 3,
-  historyLimit: 12,
+  historyLimit: 5,
   /**
    * Plants also grow on their own: +0.5% every 10 minutes. Left entirely alone a crop ripens in
    * about 33 hours, so the garden keeps going between sessions, while caring for it every window

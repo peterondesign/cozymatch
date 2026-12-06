@@ -8,10 +8,20 @@ import { UiButton } from '../ui/Button'
  */
 export function GrocerShop() {
   useEffect(() => {
-    void import('./shop/main').catch(error => {
-      console.error('Unable to open the grocer:', error)
-      window.dispatchEvent(new Event('cozy-scene-error'))
-    })
+    let cancelled = false
+    let cleanup: (() => void) | undefined
+    void import('./shop/main')
+      .then(({ mountGrocerShop }) => {
+        if (!cancelled) cleanup = mountGrocerShop()
+      })
+      .catch(error => {
+        console.error('Unable to open the grocer:', error)
+        window.dispatchEvent(new Event('cozy-scene-error'))
+      })
+    return () => {
+      cancelled = true
+      cleanup?.()
+    }
   }, [])
 
   return <div id="app">

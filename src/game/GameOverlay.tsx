@@ -9,6 +9,7 @@ import { OnboardingModal } from './OnboardingModal'
 import { PauseMenu } from './PauseMenu'
 import { isSupabaseConfigured, syncSaveToCloud } from './supabaseSync'
 import './menu.css'
+import { GeneralToastViewport } from './GeneralToast'
 
 const AUTOSAVE_INTERVAL_MS = 5000
 
@@ -35,13 +36,19 @@ export function GameOverlay() {
   const setSyncStatus = useGameStore(s => s.setSyncStatus)
 
   const syncInFlightRef = useRef(false)
+  const lastSyncSigRef = useRef('')
 
-  // Track current scene & fire visit objective events
+  // Track current scene & fire visit objective events (including SPA route transitions)
   useEffect(() => {
-    const scene = sceneFromPath(window.location.pathname)
-    setCurrentScene(scene)
-    if (scene === 'grocer') recordEvent('visit_grocer', 1)
-    if (scene === 'garden') recordEvent('visit_garden', 1)
+    const syncScene = () => {
+      const scene = sceneFromPath(window.location.pathname)
+      setCurrentScene(scene)
+      if (scene === 'grocer') recordEvent('visit_grocer', 1)
+      if (scene === 'garden') recordEvent('visit_garden', 1)
+    }
+    syncScene()
+    window.addEventListener('popstate', syncScene)
+    return () => window.removeEventListener('popstate', syncScene)
   }, [setCurrentScene, recordEvent])
 
   // Sync SFX & Café audio volume immediately when settings change
@@ -112,18 +119,21 @@ export function GameOverlay() {
     return () => window.clearTimeout(id)
   }, [levelUpToast, clearLevelUpToast])
 
-  // Cloud autosave every 5 seconds (plus immediate sync on load & page hide)
+  // Cloud autosave: sync on mount, whenever state changes, every 5s when dirty, and on page hide
   useEffect(() => {
     if (!onboarded || !isSupabaseConfigured()) return
 
-    const runSync = async (keepalive = false) => {
+    const runSync = async (keepalive = false, force = false) => {
       if (syncInFlightRef.current && !keepalive) return
+      const snap = useGameStore.getState().exportSnapshot()
+      const sig = JSON.stringify(snap)
+      if (!force && sig === lastSyncSigRef.current) return
       syncInFlightRef.current = true
       if (!keepalive) setSyncStatus('syncing')
-      const snap = useGameStore.getState().exportSnapshot()
       const res = await syncSaveToCloud(recoveryCode, snap, { keepalive })
       syncInFlightRef.current = false
       if (res.ok) {
+        lastSyncSigRef.current = sig
         markSynced()
       } else if (!keepalive) {
         setSyncStatus('error', res.error)
@@ -131,18 +141,18 @@ export function GameOverlay() {
     }
 
     // Immediate initial sync so the account is backed up right away
-    void runSync()
+    void runSync(false, true)
 
-    // Autosave every 5 seconds while tab is active
+    // Autosave every 5 seconds while tab is active (only posts when state changed)
     const intervalId = window.setInterval(() => {
-      if (!document.hidden) void runSync()
+      if (!document.hidden) void runSync(false, false)
     }, AUTOSAVE_INTERVAL_MS)
 
     const onVisibility = () => {
-      if (document.hidden) void runSync(true)
+      if (document.hidden) void runSync(true, false)
     }
     const onPageHide = () => {
-      void runSync(true)
+      void runSync(true, false)
     }
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('pagehide', onPageHide)
@@ -158,6 +168,7 @@ export function GameOverlay() {
     <>
       {!onboarded && <OnboardingModal />}
       <PauseMenu />
+      <GeneralToastViewport />
       {levelUpToast && (
         <div className="cozy-levelup-toast" role="status" aria-live="polite">
           <span className="cozy-levelup-ico" aria-hidden="true">🎉</span>

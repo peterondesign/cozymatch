@@ -4,7 +4,7 @@ import { ProgressBar } from './visual-system/ui/HudChip'
 import './visual-system/ui/styles.css'
 import './matchaLoader.css'
 
-const LOADING_DURATION_MS = 4200
+const LOADING_DURATION_MS = 2200
 
 const loadingVariants = [
   'Gathering ingredients',
@@ -17,7 +17,10 @@ const loadingVariants = [
 
 export function MatchaLoader({ children }: { children: ReactNode }) {
   const pathname = location.pathname.toLowerCase()
-  const [visible, setVisible] = useState(() => !new URLSearchParams(location.search).has('noloader') && !pathname.startsWith('/visual-system'))
+  const [visible, setVisible] = useState(() =>
+    !new URLSearchParams(location.search).has('noloader')
+    && !pathname.startsWith('/visual-system')
+    && !sessionStorage.getItem('cozy-spa-transition'))
   const [fading, setFading] = useState(false)
   const [night, setNight] = useState(isNight)
   const [percentage, setPercentage] = useState(0)
@@ -42,6 +45,9 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!visible) markLoaderDone()
+    if (sessionStorage.getItem('cozy-spa-transition')) {
+      sessionStorage.removeItem('cozy-spa-transition')
+    }
   }, [visible])
 
   useEffect(() => {

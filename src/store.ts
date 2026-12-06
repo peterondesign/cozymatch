@@ -4,8 +4,25 @@ import { grocerCatalog, type Ingredient } from './grocerCatalog'
 
 export type CartItem = Pick<Ingredient, 'id' | 'name' | 'price' | 'icon'>
 type Result = { ok: true } | { ok: false; message: string }
-export const SHELF_CAPACITY = 2
-const initialStock = () => Object.fromEntries(grocerCatalog.map(item => [item.id, SHELF_CAPACITY]))
+/** Each grocery shelf maintains at least 5 units (6) independently of the player's pantry. */
+export const SHELF_CAPACITY = 6
+export const initialStock = () => Object.fromEntries(grocerCatalog.map(item => [item.id, SHELF_CAPACITY]))
+/** Starter pantry so new players can prepare multiple drinks before their first supply run. */
+export const initialPantry = (): Record<string, number> => ({
+  matcha: 6,
+  water: 8,
+  milk: 6,
+  ice: 6,
+  tea: 6,
+  honey: 5,
+  strawberry: 5,
+  sugar: 5,
+  peach: 4,
+  mango: 4,
+  watermelon: 4,
+  blueberry: 4,
+  banana: 4,
+})
 
 type GrocerStore = {
   coins: number
@@ -24,7 +41,7 @@ type GrocerStore = {
 export const useGrocerStore = create<GrocerStore>()(persist((set, get) => ({
   coins: 500,
   cart: [],
-  pantry: {},
+  pantry: initialPantry(),
   stock: initialStock(),
   addToCart: (item) => {
     const { cart, coins, stock } = get()
@@ -71,12 +88,22 @@ export const useGrocerStore = create<GrocerStore>()(persist((set, get) => ({
   merge: (persisted, current) => {
     const saved = persisted as Partial<GrocerStore> | undefined
     if (!saved) return current
-    const stock = saved.stock ?? initialStock()
-    if (!saved.stock) {
+    const stock = initialStock()
+    if (saved.stock) {
+      for (const item of grocerCatalog) {
+        if (typeof saved.stock[item.id] === 'number') {
+          stock[item.id] = Math.max(0, Math.min(SHELF_CAPACITY, saved.stock[item.id]))
+        }
+      }
+    } else {
       for (const item of saved.cart ?? []) {
         if (Object.hasOwn(stock, item.id)) stock[item.id] = Math.max(0, stock[item.id] - 1)
       }
     }
-    return { ...current, ...saved, stock }
+    // Preserve saved pantry; if an untouched legacy save had an empty object and starting coins, seed starter stock
+    const savedPantry = saved.pantry
+    const hasAnyPantry = savedPantry && Object.keys(savedPantry).length > 0
+    const pantry = hasAnyPantry ? savedPantry : (saved.coins === 500 && !(saved.cart?.length) ? initialPantry() : (savedPantry ?? {}))
+    return { ...current, ...saved, pantry, stock }
   },
 }))

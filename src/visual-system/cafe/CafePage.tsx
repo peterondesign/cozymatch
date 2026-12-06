@@ -21,12 +21,30 @@ import { UiButton } from '../ui/Button'
 import { GUEST_PROFILES } from '../characters/character-profiles'
 import { formatMultiplier, goldMultiplierAt, tipChanceAt } from '../../game/goldBoost'
 import { exposeDev } from '../../game/devHooks'
+import { grocerCatalog } from '../../grocerCatalog'
+import { useToastStore } from '../../game/toastStore'
 
 /** The park conversation boost at the moment an order is paid out */
 function boostAtPayout() {
   const { goldBoost } = useGameStore.getState()
   const now = Date.now()
   return { goldMultiplier: goldMultiplierAt(goldBoost, now), tipChance: tipChanceAt(goldBoost, now), tipRoll: Math.random() }
+}
+
+function ingredientName(id: string) {
+  return grocerCatalog.find(item => item.id === id)?.name ?? id
+}
+
+function missingIngredients(recipe: Recipe): { id: string; name: string; count: number }[] {
+  const needed = new Map<string, number>()
+  recipe.steps.forEach(step => {
+    if (step.ingredientId) needed.set(step.ingredientId, (needed.get(step.ingredientId) ?? 0) + 1)
+  })
+  const pantry = useGrocerStore.getState().pantry
+  return [...needed].flatMap(([id, count]) => {
+    const available = pantry[id] ?? 0
+    return available < count ? [{ id, name: ingredientName(id), count: count - available }] : []
+  })
 }
 
 const LOOKS: { id: Look; label: string }[] = [
@@ -136,6 +154,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   const activeLook = playable ? 'colour' : look
   const menuOpen = useGameStore(state => state.menuOpen)
   const equippedUpgrades = useGameStore(state => state.equippedUpgrades)
+  const pantry = useGrocerStore(state => state.pantry)
   const [mode, setMode] = useState<Mode>('stall')
   const [customerVisible, setCustomerVisible] = useState(false)
   const [reaction, setReaction] = useState<CustomerReaction>('none')
@@ -189,14 +208,54 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
     cafeAudio.play('bell')
   }, [])
 
+  const turnAwayGuest = useCallback((missing: { id: string; name: string; count: number }[]) => {
+    const current = sessionRef.current
+    const first = missing[0]
+    useToastStore.getState().push({
+      tone: 'error',
+      title: `Out of ${first.name}`,
+      detail: `Couldn't make ${current.recipe.name}. Restock at the Grocer or Garden.`,
+      duration: 4800,
+    })
+    cafeAudio.play('loss')
+    setReaction('sad')
+    setCustomerVisible(false)
+    // Advance to the next guest after a brief pause so the player is never stuck on an unfulfillable order
+    window.setTimeout(() => {
+      setReaction('none')
+      const nextRecipe = RECIPES[(current.orderIndex + 1) % RECIPES.length]
+      resetPrep(prep, nextRecipe)
+      dispatchSession({ type: 'next-order', recipe: nextRecipe })
+    }, 1100)
+  }, [prep])
+
   const startOrder = useCallback(() => {
     if (sessionRef.current.phase !== 'ready') return
+    const missing = missingIngredients(sessionRef.current.recipe)
+    if (missing.length) {
+      turnAwayGuest(missing)
+      return
+    }
+    const low = sessionRef.current.recipe.steps
+      .map(step => step.ingredientId)
+      .filter((id): id is string => !!id)
+      .filter((id, index, ids) => ids.indexOf(id) === index)
+      .map(id => ({ id, name: ingredientName(id), count: useGrocerStore.getState().pantry[id] ?? 0 }))
+      .filter(item => item.count <= 2)
+    if (low.length) {
+      useToastStore.getState().push({
+        tone: 'warning',
+        title: `${low[0].name} is running low`,
+        detail: `${low[0].count} left in your pantry.`,
+        duration: 3600,
+      })
+    }
     resetPrep(prep, sessionRef.current.recipe)
     setOutcome(null)
     setReaction('none')
     dispatchSession({ type: 'start-recipe' })
     setMode('prep')
-  }, [prep])
+  }, [prep, turnAwayGuest])
 
   const finishOrder = useCallback((evaluated: OrderOutcome) => {
     outcomeAt.current = performance.now()
@@ -230,7 +289,40 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
     const current = sessionRef.current
     const done = current.recipe.steps[current.stepIndex]
     if (!done || current.phase !== 'playing') return
+    if (done.ingredientId) {
+      const available = useGrocerStore.getState().pantry[done.ingredientId] ?? 0
+      if (available <= 0) {
+        useToastStore.getState().push({
+          tone: 'error',
+          title: `Out of ${ingredientName(done.ingredientId)}`,
+          detail: `This order cannot be completed. Restock before serving the next guest.`,
+          duration: 5200,
+        })
+        const evaluated = evaluateOrderOutcome({
+          recipe: current.recipe,
+          stepScores: [...current.stepScores, 0],
+          streak: current.streak,
+          pantryMatches: current.pantryMatches,
+          patienceDepleted: false,
+          ...boostAtPayout(),
+        })
+        dispatchSession({ type: 'serve', patienceDepleted: false })
+        finishOrder(evaluated)
+        return
+      }
+    }
     const pantryMatch = !!done.ingredientId && useGrocerStore.getState().consumePantry(done.ingredientId)
+    if (done.ingredientId) {
+      const left = useGrocerStore.getState().pantry[done.ingredientId] ?? 0
+      if (left === 1) {
+        useToastStore.getState().push({
+          tone: 'warning',
+          title: `${ingredientName(done.ingredientId)} is running low`,
+          detail: 'Only 1 left in the pantry.',
+          duration: 3600,
+        })
+      }
+    }
     prep.stepIndex = current.stepIndex + 1
     prep.progress = 0
     dispatchSession({ type: 'complete-step', score, pantryMatch })
@@ -291,6 +383,12 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
 
   const ordering = mode === 'stall' && session.phase === 'ready' && !outcome
   const patienceLow = session.patience < 0.3
+  const orderMissing = useMemo(() => (ordering ? missingIngredients(recipe) : []), [ordering, recipe, pantry])
+  const orderLow = useMemo(() => {
+    if (!ordering || orderMissing.length) return []
+    const ids = [...new Set(recipe.steps.map(s => s.ingredientId).filter((id): id is string => !!id))]
+    return ids.map(id => ({ id, name: ingredientName(id), count: pantry[id] ?? 0 })).filter(item => item.count <= 2)
+  }, [ordering, orderMissing.length, recipe, pantry])
 
   return (
     <div className={`vs-cafe vs-cafe--${activeLook}${playable ? ' vs-cafe--playable' : ''}`}>
@@ -352,11 +450,27 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
               <ol className="vs-cafe-order-steps">
                 {recipe.steps.filter(s => s.action !== 'serve').map(s => <li key={s.id}>{s.label}</li>)}
               </ol>
+              {orderMissing.length > 0 && (
+                <span className="vs-cafe-stock-note is-missing">
+                  Out of {orderMissing.map(m => m.name).join(', ')}
+                </span>
+              )}
+              {orderLow.length > 0 && (
+                <span className="vs-cafe-stock-note is-low">
+                  Low stock: {orderLow[0].name} ({orderLow[0].count} left)
+                </span>
+              )}
             </div>
-            <UiButton variant="primary" onClick={startOrder}>
-              <img src={leafPng} alt="" width={22} height={22} draggable={false} />
-              <span>Brew</span>
-            </UiButton>
+            {orderMissing.length > 0 ? (
+              <UiButton variant="secondary" onClick={() => turnAwayGuest(orderMissing)}>
+                <span>Sorry, we’re out</span>
+              </UiButton>
+            ) : (
+              <UiButton variant="primary" onClick={startOrder}>
+                <img src={leafPng} alt="" width={22} height={22} draggable={false} />
+                <span>Brew</span>
+              </UiButton>
+            )}
           </div>
         )}
 

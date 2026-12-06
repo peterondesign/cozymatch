@@ -32,6 +32,7 @@ import { UiImage } from '../visual-system/ui/Image'
 import { InventorySlot, type InventoryBarTone } from '../visual-system/ui/components/InventorySlot'
 import { CoreIcon, PlayIcon, ArrowLeftIcon, CloseIcon, type CoreIconId } from '../visual-system/ui/icons'
 import { SatchelIcon } from '../visual-system/ui/components/UiChromeIcons'
+import { navigateToScene, type CozyScenePath } from '../navigation'
 import teaJarImg from '../visual-system/ui/assets/inventory/tea-jar.png'
 import pinkFlowerImg from '../visual-system/ui/assets/personalise/pink-flower.png'
 import matchaPowderImg from '../visual-system/ui/assets/inventory/matcha-powder.png'
@@ -121,6 +122,9 @@ export function PauseMenu() {
   const equipUpgrade = useGameStore(s => s.equipUpgrade)
   const setAudio = useGameStore(s => s.setAudio)
   const updateProfile = useGameStore(s => s.updateProfile)
+  const lastSyncedAt = useGameStore(s => s.lastSyncedAt)
+  const syncState = useGameStore(s => s.syncState)
+  const syncError = useGameStore(s => s.syncError)
   const markSynced = useGameStore(s => s.markSynced)
   const applyRestoredSnapshot = useGameStore(s => s.applyRestoredSnapshot)
   const resetAllGameData = useGameStore(s => s.resetAllGameData)
@@ -211,7 +215,7 @@ export function PauseMenu() {
   const goToRecommended = (scene: SceneId) => {
     playSfx('menuSelect')
     const path = scenePath(scene)
-    if (window.location.pathname.toLowerCase() !== path) window.location.assign(path)
+    if (window.location.pathname.toLowerCase() !== path) navigateToScene(path as CozyScenePath)
     else handleClose()
   }
 
@@ -291,7 +295,7 @@ export function PauseMenu() {
     setRestoreFeedback({ kind: 'ok', text: `Restored ${res.row.display_name}’s café!` })
     const targetPath = scenePath(res.row.current_scene)
     if (window.location.pathname.toLowerCase() !== targetPath) {
-      window.setTimeout(() => window.location.assign(targetPath), 700)
+      window.setTimeout(() => navigateToScene(targetPath as CozyScenePath), 700)
     }
   }
 
@@ -307,7 +311,7 @@ export function PauseMenu() {
     const owned = ownedUpgrades.includes(upg.id)
     const equipped = upg.category === 'size' ? equippedUpgrades.size === upg.id : equippedUpgrades.decor.includes(upg.id)
     const shortBy = Math.max(0, upg.price - coins)
-    const state = equipped ? 'is-equipped' : owned ? 'is-owned' : shortBy > 0 ? 'is-locked' : 'is-affordable'
+    const state = equipped ? 'is-equipped' : owned ? 'is-owned' : shortBy > 0 ? 'is-locked' : 'is-ready'
     const popped = justChanged?.id === upg.id
     return (
       <article
@@ -318,7 +322,7 @@ export function PauseMenu() {
         <div className="cozy-upg-art">
           <UpgradePreviewArt kind={upg.previewKind} upgradeId={upg.id} />
           {equipped && <span className="cozy-upg-badge" aria-label="Equipped">✓</span>}
-          {!owned && <span className="cozy-upg-tag"><span className="cozy-coin-dot" aria-hidden="true" />{upg.price}</span>}
+          {!owned && <span className="cozy-upg-tag"><span className="cozy-coin-dot" aria-hidden="true" />{upg.price.toLocaleString()}</span>}
         </div>
         <div className="cozy-upg-meta">
           <strong>{upg.name}</strong>
@@ -326,7 +330,7 @@ export function PauseMenu() {
         </div>
         <div className="cozy-upg-foot">
           <span className="cozy-upg-price">
-            {equipped ? 'In your café' : owned ? 'Owned' : shortBy > 0 ? `Need ${shortBy} more` : 'Affordable'}
+            {equipped ? 'In your café' : owned ? 'Owned' : shortBy > 0 ? `Need ${shortBy.toLocaleString()} more` : ''}
           </span>
           <UiButton
             variant={equipped ? 'tertiary' : owned ? 'secondary' : 'primary'}
@@ -780,6 +784,16 @@ export function PauseMenu() {
                   onClick={() => {
                     playSfx('menuSelect')
                     updateProfile({ playerName: nameDraft })
+                    if (isSupabaseConfigured()) {
+                      void syncSaveToCloud(recoveryCode, useGameStore.getState().exportSnapshot()).then(res => {
+                        if (res.ok) {
+                          markSynced()
+                          setSyncMessage('Profile name saved & synced!')
+                        } else {
+                          setSyncMessage(`Saved locally (cloud sync failed: ${res.error})`)
+                        }
+                      })
+                    }
                   }}
                 >
                   Save name
@@ -813,7 +827,13 @@ export function PauseMenu() {
                 >
                   {syncing ? 'Syncing…' : '☁️ Sync progress now'}
                 </UiButton>
-                {syncMessage && <span className="cozy-sync-msg">{syncMessage}</span>}
+                <span className="cozy-sync-msg">
+                  {syncMessage
+                    ?? (syncState === 'syncing' ? 'Syncing…'
+                      : syncState === 'error' && syncError ? `Sync error: ${syncError}`
+                        : lastSyncedAt ? `Synced · ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+                          : isSupabaseConfigured() ? 'Cloud sync ready' : 'Local save only')}
+                </span>
               </div>
             </section>
 

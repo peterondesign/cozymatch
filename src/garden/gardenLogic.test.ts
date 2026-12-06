@@ -69,4 +69,12 @@ describe('garden growth rules', () => {
     expect(regrown.growth).toBe(0)
     expect(getPlantStatus(regrown, start)).toBe('due')
   })
+
+  it('caps activity history to the last 5 entries', () => {
+    let plant = grownTo(0)
+    for (let i = 0; i < 8; i++) {
+      plant = performMaintenance(strawberry, plant, 'water', start + i * 3 * HOUR).plant
+    }
+    expect(plant.history).toHaveLength(5)
+  })
 })
