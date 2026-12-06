@@ -5,7 +5,7 @@ import { ToneMappingMode } from 'postprocessing'
 import { useMemo, useRef, type ComponentType, type RefObject } from 'react'
 import * as THREE from 'three'
 import type { Movement } from '../../Hud'
-import { CHARACTER_PROFILES } from '../characters/character-geometry'
+import { GUEST_PROFILES } from '../characters/character-profiles'
 import { CharacterLookContext } from '../characters/character-look'
 import { Character } from '../characters/character-props'
 import { MatchaOwnerCharacter, type PlayableOwnerState } from './MatchaOwnerCharacter'
@@ -343,7 +343,7 @@ function StrollingVisitor({
 
   return (
     <group ref={groupRef}>
-      <Character profile={CHARACTER_PROFILES[profileIndex]} animationState="walk" scale={0.92} />
+      <Character profile={GUEST_PROFILES[profileIndex]} animationState="walk" scale={0.92} />
     </group>
   )
 }
@@ -427,6 +427,30 @@ function PlayerSimController({
 
 const EMPTY_DECOR: readonly string[] = []
 
+/**
+ * Broad, non-repeating patches of sunnier and cooler grass baked into vertex colours, so the
+ * tiled grass texture never reads as a pattern from the park camera.
+ */
+function withMeadowColour(geometry: THREE.BufferGeometry) {
+  const position = geometry.attributes.position
+  const colours = new Float32Array(position.count * 3)
+  const sunny = new THREE.Color('#fff4d0')
+  const cool = new THREE.Color('#c8dcb4')
+  const colour = new THREE.Color()
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const z = position.getZ(i)
+    const n = Math.sin(x * 0.13 + 1.7) * Math.cos(z * 0.11 - 0.4) * 0.55
+      + Math.sin(x * 0.29 - z * 0.21 + 2.3) * 0.3
+      + Math.sin(x * 0.61 + z * 0.47) * 0.15
+    const k = n * 0.5 + 0.5
+    colour.setRGB(1, 1, 1).lerp(n > 0 ? sunny : cool, Math.abs(n) * 0.55).multiplyScalar(0.94 + k * 0.1)
+    colours.set([colour.r, colour.g, colour.b], i * 3)
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3))
+  return geometry
+}
+
 /** Café decorations placed in stall coordinates, carried to where the café stands in the park. */
 function CafeForecourt({ decor, look }: { decor: readonly string[]; look: ParkLook }) {
   return (
@@ -461,7 +485,7 @@ export function ParkScene({
 }) {
   const grassTex = useMemo(() => getGrassTexture(look), [look])
   const pathTex = useMemo(() => getPathTexture(look), [look])
-  const terrainGeom = useMemo(() => createRollingParkTerrainGeometry(112, 92, 128, 108), [])
+  const terrainGeom = useMemo(() => withMeadowColour(createRollingParkTerrainGeometry(112, 92, 128, 108)), [])
   const bridge = useMemo(() => getBridgeLayout(), [])
 
   const simRef = useRef<ParkPlayerSim>(createInitialPlayerSim())
@@ -708,7 +732,7 @@ export function ParkScene({
 
         {/* Continuous Gently Rolling Park Terrain with Carved River Valley (Click-to-Walk enabled) */}
         <mesh geometry={terrainGeom} receiveShadow onClick={handleGroundClick}>
-          <ParkMat role="grass" map={grassTex} />
+          <ParkMat role="grass" map={grassTex} vertexColors={look === 'colour'} />
         </mesh>
 
         {/* Soft Layered Distant Horizon Hills matching Park_v2.webp */}
@@ -852,7 +876,7 @@ export function ParkScene({
 
         {/* Character 4 (Man with sculpted full beard & sunglasses) relaxing by the south-east bench */}
         <Character
-          profile={CHARACTER_PROFILES[3]}
+          profile={GUEST_PROFILES[3]}
           position={atGround(11.5, 3.62, 0.24)}
           rotationY={-0.42}
           animationState="sit"
@@ -861,7 +885,7 @@ export function ParkScene({
 
         {/* Character 5 waving warmly beside the Grocer plaza */}
         <Character
-          profile={CHARACTER_PROFILES[4]}
+          profile={GUEST_PROFILES[4]}
           position={atGround(-7.2, -3.6, 0.05)}
           rotationY={0.45}
           animationState="wave"

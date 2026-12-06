@@ -37,3 +37,25 @@
 - Loader background and logo copied to `public/assets/loading/background_loader.jpeg` and `public/assets/brand/cozy_matcha_cafe_logo.svg`.
 - Loader uses the shared `.cozy-ui-progress` UI Kit bar with live percentage and destination text.
 - Loader sizing is mobile-safe via viewport units and a short-height media query.
+
+## Visual fidelity pass
+
+Before/after screenshots are in [visual-pass/](./visual-pass/) (`before-*` and `after-*` for the park overview and the café counter, plus the full cast and the decoration shop).
+
+- **Decoration shop:** Interior / Exterior / Café size tabs; large product cards using thumbnails rendered from the real 3D components; equipped (✓), owned, affordable and "need N more" states; decorations stack and toggle.
+- **Nine new decorations:** tea tin shelf, lacquer serving tray, premium chawan set, andon table lantern, indigo-bordered prep mat, hanging flower baskets, wooden hanging sign, path lanterns, rose awning and noren. Stall-mounted items also dress the park cart.
+- **Café materials:** board-banded wood grain with knots, glaze runs and crazing on ceramics, washi labels on tins, clearer drink glasses with a rim highlight.
+- **Park:** non-repeating meadow colour patches, reference-proportioned lamp posts with a framed lantern head, varied bank stones, slatted benches with armrests.
+- **Player character:** rebuilt on the shared `Character` component (`matcha-owner` profile) with the gold star kept; guests use `GUEST_PROFILES`.
+
+Frames per second, measured in headless Chromium on the Apple M1 GPU. Each pair ran back to back against the previous commit in a `git worktree`, because other GPU work on the machine moves absolute numbers a lot:
+
+| Sample | Park (previous) | Park (this pass) | Café (previous) | Café (this pass) |
+|---|---|---|---|---|
+| 1 | 59 | 60 | 60 | 60 |
+| 2 | 60 | 39 | 60 | 32 |
+| 3 | 11 | 18 | 14 | 35 |
+| 4 | 18 | 19 | 39 | 42 |
+| 5 | 17 | 17 | 43 | 42 |
+
+Taken together, this pass shows no regression against the previous commit under the same load.

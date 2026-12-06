@@ -11,7 +11,6 @@ import {
   avatarSrc,
   getStockInfo,
   scenePath,
-  type UpgradeCategory,
 } from './gameData'
 import {
   getEarnedInWindow,
@@ -130,7 +129,8 @@ export function PauseMenu() {
   const pantry = useGrocerStore(s => s.pantry)
 
   // Local sub-screen UI state
-  const [upgradeTab, setUpgradeTab] = useState<'size' | 'personalisation'>('size')
+  const [upgradeTab, setUpgradeTab] = useState<'size' | 'interior' | 'exterior'>('interior')
+  const [justChanged, setJustChanged] = useState<{ id: string; key: number } | null>(null)
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null)
   const [leaderPeriod, setLeaderPeriod] = useState<'24h' | '7d'>('24h')
   const [cloudRows, setCloudRows] = useState<CloudLeaderboardRow[] | null>(null)
@@ -257,12 +257,14 @@ export function PauseMenu() {
   }
 
   const handleUpgradeAction = (upgradeId: string) => {
+    setJustChanged({ id: upgradeId, key: Date.now() })
     const owned = ownedUpgrades.includes(upgradeId)
     if (owned) {
       playSfx('menuSelect')
-      equipUpgrade(upgradeId)
       const upg = CAFE_UPGRADES.find(u => u.id === upgradeId)
-      setUpgradeNotice(upg ? `Updated ${upg.name} in your café.` : null)
+      const showing = upg?.category === 'size' ? equippedUpgrades.size === upgradeId : equippedUpgrades.decor.includes(upgradeId)
+      equipUpgrade(upgradeId)
+      if (upg) setUpgradeNotice(upg.category !== 'size' && showing ? `${upg.name} put away.` : `${upg.name} is now in your café.`)
       return
     }
     const res = buyUpgrade(upgradeId)
@@ -333,11 +335,51 @@ export function PauseMenu() {
     }
   }
 
-  const sizeUpgrades = CAFE_UPGRADES.filter(u => u.category === 'size')
-  const personalisationGroups: { category: Exclude<UpgradeCategory, 'size'>; title: string; subtitle: string }[] = [
-    { category: 'exterior', title: 'Exterior', subtitle: 'Facade, patio, lighting and greenery' },
-    { category: 'interior', title: 'Interior', subtitle: 'Counter toys, flowers, lanterns and plants' },
+  const UPGRADE_TABS: { id: typeof upgradeTab; label: string; hint: string }[] = [
+    { id: 'interior', label: 'Interior', hint: 'Behind the counter: toys, flowers, lanterns, plants and tableware' },
+    { id: 'exterior', label: 'Exterior', hint: 'Out front: lights, greenery, signs and seating, seen from the park too' },
+    { id: 'size', label: 'Café size', hint: 'Expand the whole café' },
   ]
+  const tabUpgrades = CAFE_UPGRADES.filter(u => u.category === upgradeTab)
+  const tabHint = UPGRADE_TABS.find(tab => tab.id === upgradeTab)?.hint
+
+  const renderUpgradeCard = (upg: (typeof CAFE_UPGRADES)[number]) => {
+    const owned = ownedUpgrades.includes(upg.id)
+    const equipped = upg.category === 'size' ? equippedUpgrades.size === upg.id : equippedUpgrades.decor.includes(upg.id)
+    const shortBy = Math.max(0, upg.price - coins)
+    const state = equipped ? 'is-equipped' : owned ? 'is-owned' : shortBy > 0 ? 'is-locked' : 'is-affordable'
+    const popped = justChanged?.id === upg.id
+    return (
+      <article
+        key={popped ? `${upg.id}-${justChanged!.key}` : upg.id}
+        className={`cozy-upg-card ${state}${popped ? ' is-popped' : ''}`}
+        onMouseEnter={() => playSfx('menuHover')}
+      >
+        <div className="cozy-upg-art">
+          <UpgradePreviewArt kind={upg.previewKind} upgradeId={upg.id} />
+          {equipped && <span className="cozy-upg-badge" aria-label="Equipped">✓</span>}
+          {!owned && <span className="cozy-upg-tag"><span className="cozy-coin-dot" aria-hidden="true" />{upg.price}</span>}
+        </div>
+        <div className="cozy-upg-meta">
+          <strong>{upg.name}</strong>
+          <small>{upg.subtitle}</small>
+        </div>
+        <div className="cozy-upg-foot">
+          <span className="cozy-upg-price">
+            {equipped ? 'In your café' : owned ? 'Owned' : shortBy > 0 ? `Need ${shortBy} more` : 'Affordable'}
+          </span>
+          <UiButton
+            variant={equipped ? 'tertiary' : owned ? 'secondary' : 'primary'}
+            className={`cozy-upg-btn${equipped ? ' is-equipped' : owned ? ' is-owned' : ''}`}
+            disabled={!owned && shortBy > 0}
+            onClick={() => handleUpgradeAction(upg.id)}
+          >
+            {equipped ? (upg.category === 'size' ? 'Equipped ✓' : 'Put away') : owned ? 'Equip' : 'Buy'}
+          </UiButton>
+        </div>
+      </article>
+    )
+  }
 
   return (
     <div
@@ -515,100 +557,27 @@ export function PauseMenu() {
             </div>
 
             <div className="cozy-seg-tabs" role="tablist">
-              <UiButton
-                variant="tertiary"
-                role="tab"
-                aria-selected={upgradeTab === 'size'}
-                className={upgradeTab === 'size' ? 'is-active' : ''}
-                onMouseEnter={() => playSfx('menuHover')}
-                onClick={() => { playSfx('menuSelect'); setUpgradeTab('size') }}
-              >
-                Café size
-              </UiButton>
-              <UiButton
-                variant="tertiary"
-                role="tab"
-                aria-selected={upgradeTab === 'personalisation'}
-                className={upgradeTab === 'personalisation' ? 'is-active' : ''}
-                onMouseEnter={() => playSfx('menuHover')}
-                onClick={() => { playSfx('menuSelect'); setUpgradeTab('personalisation') }}
-              >
-                Café personalisation
-              </UiButton>
+              {UPGRADE_TABS.map(tab => (
+                <UiButton
+                  key={tab.id}
+                  variant="tertiary"
+                  role="tab"
+                  aria-selected={upgradeTab === tab.id}
+                  className={upgradeTab === tab.id ? 'is-active' : ''}
+                  onMouseEnter={() => playSfx('menuHover')}
+                  onClick={() => { playSfx('menuSelect'); setUpgradeTab(tab.id); setUpgradeNotice(null) }}
+                >
+                  {tab.label}
+                </UiButton>
+              ))}
             </div>
+            <p className="cozy-upg-tab-hint">{tabHint}</p>
 
-            {upgradeNotice && <div className="cozy-inline-alert is-ok">{upgradeNotice}</div>}
+            {upgradeNotice && <div className="cozy-inline-alert is-ok" key={upgradeNotice}>{upgradeNotice}</div>}
 
-            {upgradeTab === 'size' ? (
-              <div className="cozy-upgrade-grid">
-                {sizeUpgrades.map(upg => {
-                  const owned = ownedUpgrades.includes(upg.id)
-                  const equipped = equippedUpgrades.size === upg.id
-                  const canAfford = coins >= upg.price
-                  return (
-                    <article key={upg.id} className={`cozy-upg-card${equipped ? ' is-equipped' : ''}`} onMouseEnter={() => playSfx('menuHover')}>
-                      <UpgradePreviewArt kind={upg.previewKind} />
-                      <div className="cozy-upg-meta">
-                        <strong>{upg.name}</strong>
-                        <small>{upg.subtitle}</small>
-                      </div>
-                      <div className="cozy-upg-foot">
-                        <span className="cozy-upg-price">{owned ? (equipped ? 'Equipped' : 'Owned') : `✦ ${upg.price}`}</span>
-                        <UiButton
-                          variant={equipped ? 'tertiary' : owned ? 'secondary' : 'primary'}
-                          className={`cozy-upg-btn${equipped ? ' is-equipped' : owned ? ' is-owned' : ''}`}
-                          disabled={!owned && !canAfford}
-                          onClick={() => handleUpgradeAction(upg.id)}
-                        >
-                          {equipped ? 'Equipped ✓' : owned ? 'Equip' : 'Purchase'}
-                        </UiButton>
-                      </div>
-                    </article>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="cozy-upgrade-sections">
-                {personalisationGroups.map(group => {
-                  const items = CAFE_UPGRADES.filter(u => u.category === group.category)
-                  return (
-                    <section key={group.category} className="cozy-upg-section">
-                      <div className="cozy-upg-section-head">
-                        <h3>{group.title}</h3>
-                        <span>{group.subtitle}</span>
-                      </div>
-                      <div className="cozy-upgrade-grid">
-                        {items.map(upg => {
-                          const owned = ownedUpgrades.includes(upg.id)
-                          const equipped = equippedUpgrades.decor.includes(upg.id)
-                          const canAfford = coins >= upg.price
-                          return (
-                            <article key={upg.id} className={`cozy-upg-card${equipped ? ' is-equipped' : ''}`} onMouseEnter={() => playSfx('menuHover')}>
-                              <UpgradePreviewArt kind={upg.previewKind} upgradeId={upg.id} />
-                              <div className="cozy-upg-meta">
-                                <strong>{upg.name}</strong>
-                                <small>{upg.subtitle}</small>
-                              </div>
-                              <div className="cozy-upg-foot">
-                                <span className="cozy-upg-price">{owned ? (equipped ? 'Equipped' : 'Owned') : `✦ ${upg.price}`}</span>
-                                <UiButton
-                                  variant={equipped ? 'tertiary' : owned ? 'secondary' : 'primary'}
-                                  className={`cozy-upg-btn${equipped ? ' is-equipped' : owned ? ' is-owned' : ''}`}
-                                  disabled={!owned && !canAfford}
-                                  onClick={() => handleUpgradeAction(upg.id)}
-                                >
-                                  {equipped ? 'Equipped ✓' : owned ? 'Equip' : 'Purchase'}
-                                </UiButton>
-                              </div>
-                            </article>
-                          )
-                        })}
-                      </div>
-                    </section>
-                  )
-                })}
-              </div>
-            )}
+            <div className="cozy-upgrade-grid is-shop">
+              {tabUpgrades.map(renderUpgradeCard)}
+            </div>
           </div>
         )}
 

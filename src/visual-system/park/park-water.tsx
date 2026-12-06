@@ -197,6 +197,8 @@ const WATER_FRAG = /* glsl */ `
   }
 `
 
+const STONE_TINTS = ['#d9d1c3', '#cfc6b6', '#e2dace', '#c8bfae', '#d6cdbd']
+
 export function ParkWater({ timeState }: { timeState: ParkTimeState }) {
   const look = useParkLook()
   const matRef = useRef<THREE.ShaderMaterial>(null)
@@ -216,7 +218,7 @@ export function ParkWater({ timeState }: { timeState: ParkTimeState }) {
       createOrganicRock(0.46, 0.28, 0.56, 7.3, 0.38),
     ]
 
-    const pebbles: { pos: [number, number, number]; rotY: number; scale: number; geomIdx: number }[] = []
+    const pebbles: { pos: [number, number, number]; rotY: number; scale: [number, number, number]; geomIdx: number; tint: number }[] = []
     const pt = new THREE.Vector3()
     const tan = new THREE.Vector3()
     const side = new THREE.Vector3()
@@ -244,8 +246,14 @@ export function ParkWater({ timeState }: { timeState: ParkTimeState }) {
         pebbles.push({
           pos: [px, py, pz],
           rotY: rotY + Math.sin(i * 2.7 + s) * 0.25,
-          scale: 0.85 + ((i * 13 + (s > 0 ? 3 : 0)) % 5) * 0.11,
+          // Each stone gets its own proportions and tone, so the bank never reads as a row of copies
+          scale: (() => {
+            const base = 0.7 + ((i * 13 + (s > 0 ? 3 : 0)) % 7) * 0.1
+            const k = Math.sin(i * 12.9 + s * 3.1)
+            return [base * (1 + k * 0.18), base * (0.85 + Math.cos(i * 7.3) * 0.2), base * (1 - k * 0.15)] as [number, number, number]
+          })(),
           geomIdx: (i + (s > 0 ? 2 : 0)) % pGeoms.length,
+          tint: (Math.sin(i * 3.7 + s * 5.3) + 1) / 2,
         })
       }
     }
@@ -333,7 +341,9 @@ export function ParkWater({ timeState }: { timeState: ParkTimeState }) {
           castShadow
           receiveShadow
         >
-          <ParkMat role="stone" />
+          {look === 'clay'
+            ? <ParkMat role="stone" />
+            : <ParkMat role="stone" color={STONE_TINTS[Math.floor(b.tint * STONE_TINTS.length) % STONE_TINTS.length]} />}
         </mesh>
       ))}
 

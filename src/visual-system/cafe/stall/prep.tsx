@@ -213,8 +213,8 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
   const column = useMemo(createColumnMaterial, [])
   const glassMaterial = useMemo(
     () => new THREE.MeshPhysicalMaterial({
-      color: '#f4fbff', transparent: true, opacity: 0.24, roughness: 0.05, metalness: 0, clearcoat: 1,
-      clearcoatRoughness: 0.05, depthWrite: false, side: THREE.DoubleSide,
+      color: '#f7fcff', transparent: true, opacity: 0.16, roughness: 0.02, metalness: 0, clearcoat: 1,
+      clearcoatRoughness: 0.02, specularIntensity: 1, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide,
     }),
     [],
   )
@@ -453,7 +453,13 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
   return (
     <group ref={vesselGroup} position={STATION}>
       <mesh ref={liquid} geometry={geo.column} material={column.material} renderOrder={1} />
-      <mesh ref={glass} geometry={geo.glass} material={glassMaterial} renderOrder={3} castShadow />
+      <mesh ref={glass} geometry={geo.glass} material={glassMaterial} renderOrder={3} castShadow>
+        {/* A bright lip where the light catches the rim makes the glass read as glass */}
+        <mesh position={[0, 1.495, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={4}>
+          <torusGeometry args={[0.468, 0.008, 6, 64]} />
+          <meshStandardMaterial color="#ffffff" transparent opacity={0.6} roughness={0.05} />
+        </mesh>
+      </mesh>
       <mesh ref={cup} geometry={geo.cup} castShadow receiveShadow>
         <Mat role="ceramic" tex="ceramic" />
       </mesh>

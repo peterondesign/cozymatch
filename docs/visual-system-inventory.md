@@ -27,7 +27,7 @@ This inventory covers production-style and experimental assets under `src/visual
 | Character props | `src/visual-system/characters/character-props.tsx` | Lineup rendering, pose, clothing | High | Reusable for NPCs and owner |
 | Character animation | `src/visual-system/characters/character-animations.ts` | Idle/walk/wave/sit state data | High | 8 directions and transitions |
 | Character scene | `src/visual-system/characters/CharacterScene.tsx` | Turnaround and lineup | Demo-ready | Useful visual QA but separate from gameplay |
-| Owner character | `src/visual-system/park/MatchaOwnerCharacter.tsx` | Playable Matcha Owner | High | Gold star, apron, side bun, walk/sit/wave |
+| Owner character | `src/visual-system/park/MatchaOwnerCharacter.tsx` | Playable Matcha Owner | High | Shared `Character` with the `matcha-owner` profile, plus the gold star |
 | Legacy Park owner GLB | `src/park/ParkOwnerCharacter.tsx` | Game owner animation rig | Partial/asset-dependent | Verify GLB availability before promotion |
 
 ## 4. Park
@@ -69,7 +69,7 @@ This inventory covers production-style and experimental assets under `src/visual
 | Prep station | `src/visual-system/cafe/stall/prep.tsx`, `whisking.tsx` | Vessels, layered drink, tools and effects per action | Production | Reads `PrepState` every frame; no React re-renders |
 | Café customer | `src/visual-system/cafe/stall/customer.tsx` | Walk up, face, react, leave | Production | Uses the shared park characters |
 | Prep QTE | `src/visual-system/cafe/PrepQte.tsx` | Five short interactions for ten actions | Production | Scoring in `src/cafe/qte.ts` |
-| Decorations | `src/visual-system/cafe/decor/` | Every purchasable decoration in 3D, plus thumbnail preview page | Production | `/visual-system/decor?item=<id>` |
+| Decorations | `src/visual-system/cafe/decor/` | Every purchasable decoration in 3D, plus thumbnail preview page | Production | `/visual-system/decor?item=<id>`; re-render thumbnails with `node scripts/render-decor-thumbnails.mjs http://localhost:<port>` |
 | QTE showcase | `src/visual-system/ui/qte/` | Meters, arcs, timing, showcase | Reference | Earlier explorations |
 | Recipes | `src/cafe/recipes.ts` | Recipe catalog/rules | Production authority | Steps are composed from `PrepActionKind` |
 | Drink model | `src/cafe/drink.ts` | What the drink looks like after each step | Production authority | Pure; tested |

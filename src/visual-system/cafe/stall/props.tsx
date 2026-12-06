@@ -58,7 +58,7 @@ const BANNERS = [
 const BANNER_HEIGHT = 1.06
 
 /** A cloth panel hung from its top edge; the lower it hangs, the more it sways. */
-function Banner({ x, width, mark, phase }: { x: number; width: number; mark: boolean; phase: number }) {
+function Banner({ x, width, mark, phase, colour }: { x: number; width: number; mark: boolean; phase: number; colour?: string }) {
   const look = useLook()
   const { geometry, rest } = useMemo(() => {
     const box = new THREE.BoxGeometry(width, BANNER_HEIGHT, 0.035, 8, 12, 1)
@@ -81,12 +81,17 @@ function Banner({ x, width, mark, phase }: { x: number; width: number; mark: boo
 
   return (
     <mesh geometry={geometry} position={[x, ROD_Y - 0.02, ROD_Z]} castShadow receiveShadow>
-      {mark ? <Mat role="cloth" color="#ffffff" map={leafMarkTexture(look)} /> : <Mat role="cloth" />}
+      {mark
+        ? <Mat role="cloth" color="#ffffff" map={leafMarkTexture(look, colour)} />
+        : colour && look === 'colour' ? <Mat role="cloth" color={colour} /> : <Mat role="cloth" />}
     </mesh>
   )
 }
 
-function Noren() {
+/** Noren colour for each awning style the player can buy; the default is the sage green cloth. */
+export const AWNING_COLOURS: Record<string, string> = { exterior_awning_rose: '#c98a8f' }
+
+function Noren({ colour }: { colour?: string }) {
   return (
     <group>
       <mesh position={[0, ROD_Y, ROD_Z]} rotation={[0, 0, Math.PI / 2]} castShadow>
@@ -97,7 +102,7 @@ function Noren() {
         <Slab key={x} size={[0.13, 0.36, 0.11]} radius={0.03} role="woodDark" position={[x, ROD_Y + 0.12, ROD_Z]} />
       ))}
       {BANNERS.map((banner, i) => (
-        <Banner key={banner.x} {...banner} phase={i * 1.7} />
+        <Banner key={banner.x} {...banner} phase={i * 1.7} colour={colour} />
       ))}
     </group>
   )
@@ -316,6 +321,11 @@ function Tin({ radius, body, lid, ...props }: { radius: number; body: number; li
       <mesh geometry={lidGeometry} position={[0, body + 0.012, 0]} castShadow receiveShadow>
         <Mat role="tinLid" />
       </mesh>
+      {/* Washi label wrapped around the middle of the tin */}
+      <mesh position={[0, body * 0.5, 0]} receiveShadow>
+        <cylinderGeometry args={[radius + 0.004, radius + 0.004, Math.min(body * 0.5, 0.36), 48, 1, true]} />
+        <Mat role="paper" tex="label" />
+      </mesh>
     </group>
   )
 }
@@ -367,16 +377,38 @@ const STEMS: Vec3[][] = [
   [[0, 1.2, 0], [0.16, 1.5, 0.02], [0.42, 1.82, 0.04]],
 ]
 
-/** The stall itself and its everyday tools; decorations are added by `StallDecor`. */
-export function StallProps() {
+/** Tatami-weave prep mat with a woven indigo border, drawn as geometry so the border stays crisp. */
+export function PremiumMat(props: { position?: Vec3 }) {
+  const W = 2.78
+  const D = 1.26
+  const B = 0.11
+  return (
+    <group position={props.position}>
+      <Slab size={[W - 2 * B, 0.05, D - 2 * B]} radius={0.015} role="mat" tex="woven" position={[0, 0.025, 0]} />
+      {[-1, 1].map(side => (
+        <group key={side}>
+          <Slab size={[W, 0.06, B]} radius={0.02} role="indigo" position={[0, 0.03, side * (D / 2 - B / 2)]} />
+          <Slab size={[B, 0.06, D]} radius={0.02} role="indigo" position={[side * (W / 2 - B / 2), 0.03, 0]} />
+        </group>
+      ))}
+    </group>
+  )
+}
+
+/** The stall itself and its everyday tools; decorations are added by `StallDecor`, except the ones that restyle the stall. */
+export function StallProps({ decor = [] }: { decor?: readonly string[] }) {
+  const awning = decor.map(id => AWNING_COLOURS[id]).find(Boolean)
+  const premiumMat = decor.includes('interior_mat_premium')
   return (
     <group>
       <StallFrame />
-      <Noren />
+      <Noren colour={awning} />
       <FloorLantern position={[-3.69, 0, 0.42]} />
       <Tin radius={0.39} body={0.44} lid={0.2} position={[-1.48, 0, -0.28]} />
       <PowderTray position={[-1.97, 0, 0.68]} />
-      <Slab size={[2.62, 0.05, 1.16]} radius={0.02} role="mat" tex="woven" position={[0.28, 0.025, 0.32]} />
+      {premiumMat
+        ? <PremiumMat position={[0.28, 0, 0.32]} />
+        : <Slab size={[2.62, 0.05, 1.16]} radius={0.02} role="mat" tex="woven" position={[0.28, 0.025, 0.32]} />}
       <Tin radius={0.4} body={0.9} lid={0.23} position={[2, 0, -0.22]} />
       <Cup position={[2.62, 0, 0.8]} />
     </group>

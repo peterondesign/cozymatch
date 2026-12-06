@@ -11,7 +11,7 @@ export type Role =
   | 'tin' | 'tinLid' | 'tray' | 'powder' | 'mat'
   | 'ceramic' | 'bamboo' | 'thread' | 'vase' | 'leaf'
   | 'droplet' | 'backdrop'
-  | 'terracotta' | 'brass' | 'bulb' | 'amber' | 'cushion' | 'oak' | 'soil'
+  | 'terracotta' | 'brass' | 'bulb' | 'amber' | 'cushion' | 'oak' | 'soil' | 'indigo'
 
 type Spec = { color: string; roughness?: number; metalness?: number }
 
@@ -27,7 +27,7 @@ const PALETTE: Record<Look, Record<Role, Spec>> = {
     ceramic: grey('#8c8c8c'), bamboo: grey('#929292'), thread: grey('#747474'), vase: grey('#8a8a8a'), leaf: grey('#ababab'),
     droplet: { color: '#8f8f8f', roughness: 0.3 }, backdrop: { color: '#ededed', roughness: 1 },
     terracotta: grey('#8a8a8a'), brass: grey('#9a9a9a'), bulb: { color: '#ffffff', roughness: 0.4 },
-    amber: { color: '#e0e0e0', roughness: 0.5 }, cushion: grey('#b0b0b0'), oak: grey('#8e8e8e'), soil: grey('#6a6a6a'),
+    amber: { color: '#e0e0e0', roughness: 0.5 }, cushion: grey('#b0b0b0'), oak: grey('#8e8e8e'), soil: grey('#6a6a6a'), indigo: grey('#6e6e6e'),
   },
   colour: {
     wood: { color: '#b27a48', roughness: 0.72 }, woodDark: { color: '#7b4d32', roughness: 0.74 },
@@ -43,7 +43,7 @@ const PALETTE: Record<Look, Record<Role, Spec>> = {
     droplet: { color: '#8db146', roughness: 0.25 }, backdrop: { color: '#f0e2cb', roughness: 1 },
     terracotta: { color: '#c27a4e', roughness: 0.82 }, brass: { color: '#d4a548', roughness: 0.3, metalness: 0.85 },
     bulb: { color: '#fff1c4', roughness: 0.3 }, amber: { color: '#f0a64a', roughness: 0.4 },
-    cushion: { color: '#f1c7cf', roughness: 0.95 }, oak: { color: '#c08a55', roughness: 0.7 }, soil: { color: '#5b3f2c', roughness: 1 },
+    cushion: { color: '#f1c7cf', roughness: 0.95 }, oak: { color: '#c08a55', roughness: 0.7 }, soil: { color: '#5b3f2c', roughness: 1 }, indigo: { color: '#34466b', roughness: 0.9 },
   },
 }
 
@@ -112,10 +112,10 @@ const tile = (repeatX: number, repeatY: number) => (texture: THREE.CanvasTexture
 }
 
 /** The two-leaf mark printed on the middle noren banner. */
-export function leafMarkTexture(look: Look) {
-  const cloth = PALETTE[look].cloth.color
+export function leafMarkTexture(look: Look, clothColour?: string) {
+  const cloth = look === 'colour' && clothColour ? clothColour : PALETTE[look].cloth.color
   const ink = look === 'clay' ? '#c2c2c2' : '#f2e9cd'
-  return canvasTexture(`leaf:${look}`, 512, 448, (ctx, w, h) => {
+  return canvasTexture(`leaf:${look}:${cloth}`, 512, 448, (ctx, w, h) => {
     ctx.fillStyle = cloth
     ctx.fillRect(0, 0, w, h)
     ctx.translate(w / 2 - 6, h * 0.6)
@@ -154,11 +154,33 @@ export function paperTexture(look: Look) {
 }
 
 function woodTexture(vertical: boolean) {
-  return canvasTexture(`wood:${vertical}`, 256, 256, (ctx, w, h) => {
+  return canvasTexture(`wood:${vertical}`, 512, 512, (ctx, w, h) => {
     ctx.fillStyle = '#f5f1ea'
     ctx.fillRect(0, 0, w, h)
     const random = seeded(7)
-    for (let i = 0; i < 70; i++) {
+    // Broad tonal bands, as if the surface were joined from several boards
+    for (let y = 0; y < h; y += 40 + random() * 50) {
+      const band = 24 + random() * 70
+      ctx.fillStyle = random() > 0.5 ? `rgba(120, 72, 32, ${0.04 + random() * 0.07})` : `rgba(255, 246, 228, ${0.08 + random() * 0.1})`
+      ctx.fillRect(0, y, w, band)
+    }
+    // A few knots with rings swirling around them
+    for (let k = 0; k < 3; k++) {
+      const kx = random() * w
+      const ky = random() * h
+      for (let r = 2; r < 16; r += 3) {
+        ctx.strokeStyle = `rgba(80, 44, 18, ${0.22 - r * 0.011})`
+        ctx.lineWidth = 1.2
+        ctx.beginPath()
+        ctx.ellipse(kx, ky, r * 2.4, r * 0.8, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      ctx.fillStyle = 'rgba(70, 38, 14, 0.35)'
+      ctx.beginPath()
+      ctx.ellipse(kx, ky, 4, 1.6, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    for (let i = 0; i < 150; i++) {
       const y = random() * h
       const sway = 1 + random() * 3
       const cycles = 1 + Math.floor(random() * 3)
@@ -224,8 +246,44 @@ function ceramicTexture(glaze: boolean) {
       ctx.lineTo(w, h)
       ctx.closePath()
       ctx.fill()
+      // Glaze pools and runs below the dip line, and varies in depth across the bowl
+      const runs = seeded(5)
+      for (let i = 0; i < 26; i++) {
+        const x = runs() * w
+        const top = edge(x) - 2
+        const length = 10 + runs() * 34
+        const width = 4 + runs() * 7
+        const run = ctx.createLinearGradient(0, top, 0, top + length)
+        run.addColorStop(0, '#5d7b31')
+        run.addColorStop(1, 'rgba(93, 123, 49, 0)')
+        ctx.fillStyle = run
+        ctx.beginPath()
+        ctx.ellipse(x, top + length / 2, width / 2, length / 2, 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      for (let i = 0; i < 18; i++) {
+        ctx.fillStyle = `rgba(${runs() > 0.5 ? '40, 70, 20' : '170, 200, 120'}, ${0.06 + runs() * 0.08})`
+        ctx.beginPath()
+        ctx.ellipse(runs() * w, h * 0.6 + runs() * h * 0.4, 20 + runs() * 40, 8 + runs() * 16, 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
     }
     const random = seeded(glaze ? 21 : 9)
+    // Faint crazing in the glaze
+    ctx.strokeStyle = 'rgba(120, 100, 70, 0.12)'
+    ctx.lineWidth = 0.6
+    for (let i = 0; i < 60; i++) {
+      let x = random() * w
+      let y = random() * h * 0.55
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      for (let k = 0; k < 4; k++) {
+        x += (random() - 0.5) * 22
+        y += (random() - 0.5) * 22
+        ctx.lineTo(x, y)
+      }
+      ctx.stroke()
+    }
     for (let i = 0; i < 520; i++) {
       ctx.fillStyle = `rgba(110, 86, 58, ${0.12 + random() * 0.3})`
       ctx.beginPath()
@@ -235,7 +293,31 @@ function ceramicTexture(glaze: boolean) {
   }, glaze ? tile(1, 1) : tile(2, 1))
 }
 
+/** A washi tea label: cream paper with a green band and a little stamp. */
+function labelTexture() {
+  return canvasTexture('tin-label', 256, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#f2e8d0'
+    ctx.fillRect(0, 0, w, h)
+    const random = seeded(3)
+    for (let i = 0; i < 300; i++) {
+      ctx.fillStyle = `rgba(150, 120, 80, ${random() * 0.12})`
+      ctx.fillRect(random() * w, random() * h, 1 + random() * 3, 1)
+    }
+    ctx.fillStyle = '#5f7c35'
+    ctx.fillRect(0, 6, w, 4)
+    ctx.fillRect(0, h - 10, w, 4)
+    for (const x of [w * 0.25, w * 0.75]) {
+      ctx.fillStyle = '#b6423a'
+      ctx.fillRect(x - 9, h / 2 - 9, 18, 18)
+      ctx.fillStyle = '#f2e8d0'
+      ctx.fillRect(x - 5, h / 2 - 1, 10, 2)
+      ctx.fillRect(x - 1, h / 2 - 5, 2, 10)
+    }
+  })
+}
+
 const TEXTURES = {
+  label: labelTexture,
   wood: () => woodTexture(false),
   woodV: () => woodTexture(true),
   woven: wovenTexture,
@@ -261,7 +343,7 @@ export function Mat({ role, tex, ...over }: MatProps) {
     // Keyed so a look change rebuilds the material; adding or dropping a map needs a recompile
     <meshStandardMaterial
       key={`${look}:${role}:${tex ?? ''}`}
-      color={map && tex === 'glaze' ? '#ffffff' : spec.color}
+      color={map && (tex === 'glaze' || tex === 'label') ? '#ffffff' : spec.color}
       roughness={spec.roughness ?? 0.9}
       metalness={spec.metalness ?? 0}
       map={map}

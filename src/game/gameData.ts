@@ -217,6 +217,8 @@ export type CafeUpgrade = {
     | 'exterior-ferns'
     | 'chandelier-interior'
     | 'bonsai-interior'
+    /** Shown only through its rendered thumbnail */
+    | 'decor'
 }
 
 export const CAFE_UPGRADES: CafeUpgrade[] = [
@@ -335,6 +337,17 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     price: 420,
     previewKind: 'bonsai-interior',
   },
+  // More interior
+  { id: 'interior_shelf', category: 'interior', name: 'Tea Tin Shelf', subtitle: 'A cedar shelf of tea tins on the stall post', price: 150, previewKind: 'decor' },
+  { id: 'interior_tray', category: 'interior', name: 'Lacquer Serving Tray', subtitle: 'Three cups and a little teapot, ready to pour', price: 130, previewKind: 'decor' },
+  { id: 'interior_chawan_set', category: 'interior', name: 'Premium Chawan Set', subtitle: 'Stacked tea bowls, a caddy and a bamboo scoop', price: 220, previewKind: 'decor' },
+  { id: 'interior_table_lantern', category: 'interior', name: 'Andon Table Lantern', subtitle: 'A softly glowing paper lantern for the counter', price: 160, previewKind: 'decor' },
+  { id: 'interior_mat_premium', category: 'interior', name: 'Indigo-Bordered Prep Mat', subtitle: 'A tatami-weave mat with a woven indigo edge', price: 180, previewKind: 'decor' },
+  // More exterior
+  { id: 'exterior_baskets', category: 'exterior', name: 'Hanging Flower Baskets', subtitle: 'Overflowing baskets on either side of the canopy', price: 200, previewKind: 'decor' },
+  { id: 'exterior_sign', category: 'exterior', name: 'Wooden Hanging Sign', subtitle: 'An oak sign with the leaf mark for passers-by', price: 170, previewKind: 'decor' },
+  { id: 'exterior_post_lanterns', category: 'exterior', name: 'Path Lanterns', subtitle: 'Two glowing lantern posts welcoming guests', price: 240, previewKind: 'decor' },
+  { id: 'exterior_awning_rose', category: 'exterior', name: 'Rose Awning & Noren', subtitle: 'Recolours the awning and the noren in dusty rose', price: 300, previewKind: 'decor' },
   {
     id: 'seating_stools',
     category: 'seating',

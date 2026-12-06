@@ -276,7 +276,7 @@ export const StallScene = memo(function StallScene({
           onArrive={onCustomerArrive}
         />
       )}
-      <StallProps />
+      <StallProps decor={equipped?.decor} />
       <StallDecor decor={equipped?.decor ?? []} />
       <WhiskStation prep={prep} active={preparing} />
       <PrepStation prep={prep} active={preparing} />

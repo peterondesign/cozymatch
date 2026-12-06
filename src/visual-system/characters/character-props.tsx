@@ -517,7 +517,7 @@ export function Character({
                 </mesh>
               ))}
               {profile.bun && (
-                <group>
+                <group rotation={profile.bun === 'side' ? [0.2, 0, -0.95] : [0, 0, 0]}>
                   <mesh geometry={geom.bunHair.bun} castShadow receiveShadow>
                     <Mat role="hair" />
                   </mesh>

@@ -34,7 +34,8 @@ export interface CharacterProfile {
   palette: CharacterPalette
   /** Hood up over the hair */
   hood?: boolean
-  bun?: boolean
+  /** A bun on top, or swept to one side */
+  bun?: boolean | 'side'
   longHair?: number
   beard?: boolean
   glasses?: 'round' | 'sun'
@@ -49,6 +50,19 @@ export interface CharacterProfile {
 const WHITE_SNEAKERS = { shoes: '#f3f0ea', shoeSole: '#dcd7cd' }
 
 export const CHARACTER_PROFILES: CharacterProfile[] = [
+  // The player's own Matcha Owner; park and café guests use the rest of the cast
+  {
+    id: 'matcha-owner',
+    name: 'You',
+    description: 'Chestnut side bun, cream shirt and the olive café apron',
+    headScale: 1,
+    bodyScale: 0.98,
+    hair: 'swept-up',
+    bun: 'side',
+    top: 'tee',
+    apron: true,
+    palette: { skin: '#f4c4a2', hair: '#7b4c32', eyebrows: '#6b4029', top: '#f3e0d0', topAccent: '#e8d2bd', bottom: '#cca064', shoes: '#f4e3d9', shoeSole: '#e2d0c6', accessory: '#556d43', accessoryDark: '#3f5332', mouth: '#c86058' },
+  },
   {
     id: 'woman-brown-hair',
     name: 'Mia',
@@ -169,3 +183,6 @@ export const CHARACTER_PROFILES: CharacterProfile[] = [
     palette: { skin: '#5c3a28', hair: '#1d1714', eyebrows: '#1f1714', top: '#d9a441', topAccent: '#f2e6c9', bottom: '#8d9094', ...WHITE_SNEAKERS, accessory: '#3f5b4c', accessoryDark: '#2a3d33', mouth: '#7a3f33', blush: '#7f4433' },
   },
 ]
+
+/** Everyone except the player: park visitors and café guests are drawn from these. */
+export const GUEST_PROFILES = CHARACTER_PROFILES.filter(profile => profile.id !== 'matcha-owner')

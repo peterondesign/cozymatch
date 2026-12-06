@@ -7,7 +7,8 @@ import {
   createOrganicTrunk,
   createRoundedBox,
 } from './park-geometry'
-import { FairyLights, HangingIvy } from '../cafe/decor/decor'
+import { FairyLights, FlowerBasket, HangingIvy, HangingSign } from '../cafe/decor/decor'
+import { AWNING_COLOURS } from '../cafe/stall/props'
 import { LookContext as StallLookContext } from '../cafe/stall/look'
 import { Character } from '../characters/character-props'
 import { CHARACTER_PROFILES } from '../characters/character-profiles'
@@ -229,7 +230,8 @@ export function StarterMatchaCart({
   const look = useParkLook()
   const isClay = look === 'clay'
   const g = useMemo(() => getArchGeoms(), [])
-  const awningTex = useMemo(() => getAwningTexture(look, '#809b60'), [look])
+  const awningAccent = decor.map(id => AWNING_COLOURS[id]).find(Boolean) ?? '#809b60'
+  const awningTex = useMemo(() => getAwningTexture(look, awningAccent), [look, awningAccent])
   const cedarTex = useMemo(() => getWoodPlankTexture(look, 'cedar'), [look])
   const honeyTex = useMemo(() => getWoodPlankTexture(look, 'honey'), [look])
   const plasterTex = useMemo(() => getPlasterTexture(look), [look])
@@ -408,7 +410,7 @@ export function StarterMatchaCart({
             <mesh key={idx} position={[x, -0.22, 0.38]} rotation={[0.12, 0, 0]} castShadow>
               <cylinderGeometry args={[0.115, 0.115, 0.055, 16, 1, false, 0, Math.PI]} />
               <meshStandardMaterial
-                color={isClay ? (isSage ? '#969696' : '#dfdfdf') : (isSage ? '#809b60' : '#f4ead6')}
+                color={isClay ? (isSage ? '#969696' : '#dfdfdf') : (isSage ? awningAccent : '#f4ead6')}
                 roughness={0.82}
               />
             </mesh>
@@ -433,6 +435,13 @@ export function StarterMatchaCart({
             beamVine={false}
           />
         )}
+        {decor.includes('exterior_baskets') && (
+          <>
+            <FlowerBasket position={[-1.2, 1.5, 1.02]} scale={0.5} />
+            <FlowerBasket position={[1.2, 1.5, 1.02]} scale={0.5} seed={4} />
+          </>
+        )}
+        {decor.includes('exterior_sign') && <HangingSign position={[-1.46, 1.9, 1.0]} rotationY={Math.PI / 2} scale={0.75} />}
       </StallLookContext.Provider>
 
       {/* Left Hanging Eave Lantern */}
@@ -905,14 +914,24 @@ export function ParkBench({
         <group key={i} position={[x, 0, 0]}>
           <mesh geometry={g.benchLegFront} position={[0, 0.23, 0.17]} castShadow><ParkMat role="woodDark" /></mesh>
           <mesh geometry={g.benchLegBack} position={[0, 0.44, -0.19]} castShadow><ParkMat role="woodDark" /></mesh>
+          {/* Armrest */}
+          <mesh position={[0, 0.62, -0.01]} castShadow>
+            <boxGeometry args={[0.07, 0.05, 0.42]} />
+            <ParkMat role="woodDark" />
+          </mesh>
         </group>
       ))}
-      <mesh geometry={g.benchSeat} position={[0, 0.46, 0.02]} castShadow receiveShadow>
-        <ParkMat role="woodLight" />
-      </mesh>
-      <mesh geometry={g.benchBack} position={[0, 0.80, -0.19]} rotation={[-0.12, 0, 0]} castShadow receiveShadow>
-        <ParkMat role="woodLight" />
-      </mesh>
+      {/* Seat and back built from separate slats, like a real park bench */}
+      {[-0.15, 0, 0.15].map(z => (
+        <mesh key={z} geometry={g.benchSeat} position={[0, 0.46, 0.02 + z]} scale={[1, 0.8, 0.27]} castShadow receiveShadow>
+          <ParkMat role="woodLight" />
+        </mesh>
+      ))}
+      {[0.08, -0.08].map(y => (
+        <mesh key={y} geometry={g.benchBack} position={[0, 0.8 + y, -0.19 - y * 0.12]} rotation={[-0.12, 0, 0]} scale={[1, 0.42, 1]} castShadow receiveShadow>
+          <ParkMat role="woodLight" />
+        </mesh>
+      ))}
     </group>
   )
 }
@@ -926,29 +945,42 @@ export function ParkLampPost({
 }) {
   const lights = useParkLanternLights()
   const g = useMemo(() => getArchGeoms(), [])
+  // Shorter than before, with a framed glass lantern head and a soft glow even by day, as in the reference
+  const glow = 0.55 + lanternGlow * 2.6
   return (
     <group position={position}>
-      <mesh geometry={g.lampBase} castShadow receiveShadow>
+      <mesh geometry={g.lampBase} scale={[0.85, 0.8, 0.85]} castShadow receiveShadow>
         <ParkMat role="metalDark" />
       </mesh>
-      <mesh geometry={g.lampPost} position={[0, 1.08, 0]} castShadow>
+      <mesh geometry={g.lampPost} position={[0, 0.86, 0]} scale={[0.8, 0.78, 0.8]} castShadow>
         <ParkMat role="metalDark" />
       </mesh>
-      <mesh position={[0, 1.98, 0]} castShadow>
-        <capsuleGeometry args={[0.145, 0.14, 12, 20]} />
-        <meshStandardMaterial
-          color="#fff7df"
-          emissive="#ffbd52"
-          emissiveIntensity={0.32 + lanternGlow * 2.9}
-          roughness={0.24}
-        />
-      </mesh>
-      <mesh position={[0, 2.22, 0]} castShadow>
-        <coneGeometry args={[0.26, 0.18, 20]} />
-        <ParkMat role="metalDark" />
-      </mesh>
+      <group position={[0, 1.66, 0]}>
+        <mesh position={[0, -0.02, 0]} castShadow>
+          <cylinderGeometry args={[0.1, 0.12, 0.05, 16]} />
+          <ParkMat role="metalDark" />
+        </mesh>
+        <mesh position={[0, 0.16, 0]}>
+          <boxGeometry args={[0.2, 0.28, 0.2]} />
+          <meshStandardMaterial color="#fff3d6" emissive="#ffbd5c" emissiveIntensity={glow} roughness={0.2} />
+        </mesh>
+        {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => (
+          <mesh key={`${sx}${sz}`} position={[sx * 0.105, 0.16, sz * 0.105]} castShadow>
+            <boxGeometry args={[0.03, 0.31, 0.03]} />
+            <ParkMat role="metalDark" />
+          </mesh>
+        ))}
+        <mesh position={[0, 0.36, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
+          <coneGeometry args={[0.2, 0.14, 4]} />
+          <ParkMat role="metalDark" />
+        </mesh>
+        <mesh position={[0, 0.46, 0]} castShadow>
+          <sphereGeometry args={[0.03, 10, 8]} />
+          <ParkMat role="metalDark" />
+        </mesh>
+      </group>
       {lights && lanternGlow > 0.08 && (
-        <pointLight position={[0, 2.0, 0]} color="#ffc162" intensity={lanternGlow * 3.8} distance={9.5} decay={2} />
+        <pointLight position={[0, 1.82, 0]} color="#ffc162" intensity={lanternGlow * 3.4} distance={9} decay={2} />
       )}
     </group>
   )

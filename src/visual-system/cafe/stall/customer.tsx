@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Character } from '../../characters/character-props'
 import { CharacterLookContext } from '../../characters/character-look'
-import { CHARACTER_PROFILES } from '../../characters/character-geometry'
+import { GUEST_PROFILES } from '../../characters/character-profiles'
 import type { AnimationState } from '../../characters/character-animations'
 import { ARRIVAL_PATH, CUSTOMER_SCALE } from './world'
 
@@ -97,7 +97,7 @@ export function CafeCustomer({
   return (
     <group ref={root} visible={shown} scale={CUSTOMER_SCALE} position={ARRIVAL_PATH[0]}>
       <CharacterLookContext.Provider value="colour">
-        <Character profile={CHARACTER_PROFILES[profileIndex % CHARACTER_PROFILES.length]} animationState={animation} />
+        <Character profile={GUEST_PROFILES[profileIndex % GUEST_PROFILES.length]} animationState={animation} />
       </CharacterLookContext.Provider>
     </group>
   )

@@ -3,7 +3,7 @@ import { useLayoutEffect, useMemo, useRef, type ReactElement } from 'react'
 import * as THREE from 'three'
 import { lathe, taperedTube } from '../stall/geometry'
 import { Mat, type Role } from '../stall/look'
-import { Ball, BlossomBranch, HangingLantern, LuckyCat, Slab, SPHERE, type Vec3 } from '../stall/props'
+import { Ball, BlossomBranch, HangingLantern, LuckyCat, PremiumMat, Slab, SPHERE, type Vec3 } from '../stall/props'
 
 /**
  * Every purchasable decoration, built from the same code-made geometry and materials as the stall.
@@ -484,6 +484,250 @@ export function SakuraBooth(props: { position?: Vec3; rotationY?: number; scale?
   )
 }
 
+// ── More counter pieces ─────────────────────────────────────────────────────
+
+/** A cedar shelf fixed to a stall post, holding three little tea tins and a jar. */
+export function PostShelf(props: { position?: Vec3; rotationY?: number; scale?: number }) {
+  return (
+    <group position={props.position} rotation={[0, props.rotationY ?? 0, 0]} scale={props.scale}>
+      <Slab size={[0.9, 0.06, 0.34]} radius={0.02} role="wood" tex="wood" position={[0, 0, 0]} />
+      {[-1, 1].map(side => (
+        <Slab key={side} size={[0.05, 0.22, 0.26]} radius={0.015} role="woodDark" position={[side * 0.34, -0.12, -0.03]} />
+      ))}
+      {([[-0.28, 'tin', 0.11, 0.2], [-0.04, 'tinLid', 0.09, 0.16], [0.18, 'terracotta', 0.08, 0.13]] as const).map(([x, role, r, h]) => (
+        <group key={x} position={[x, 0.03, 0]}>
+          <mesh position={[0, h / 2, 0]} castShadow>
+            <cylinderGeometry args={[r, r, h, 24]} />
+            <Mat role={role} />
+          </mesh>
+          <mesh position={[0, h + 0.012, 0]} castShadow>
+            <cylinderGeometry args={[r * 1.04, r * 1.04, 0.03, 24]} />
+            <Mat role={role === 'terracotta' ? 'wood' : 'tinLid'} />
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[0.34, 0.1, 0.02]} castShadow>
+        <sphereGeometry args={[0.07, 16, 12]} />
+        <Mat role="amber" transparent opacity={0.85} />
+      </mesh>
+    </group>
+  )
+}
+
+/** A rounded lacquer tray with three small cups and a little teapot. */
+export function ServingTray(props: { position?: Vec3; rotationY?: number; scale?: number }) {
+  const cup = useMemo(() => lathe(p => {
+    p.moveTo(0, 0)
+    p.lineTo(0.06, 0)
+    p.quadraticCurveTo(0.075, 0.01, 0.08, 0.04)
+    p.lineTo(0.09, 0.11)
+    p.lineTo(0.08, 0.11)
+    p.lineTo(0.07, 0.02)
+    p.lineTo(0, 0.02)
+  }, 28, 3), [])
+  return (
+    <group position={props.position} rotation={[0, props.rotationY ?? 0, 0]} scale={props.scale}>
+      <Slab size={[0.98, 0.05, 0.56]} radius={0.02} role="woodDark" position={[0, 0.025, 0]} />
+      {[[0.49, 0], [-0.49, 0]].map(([x]) => (
+        <Slab key={x} size={[0.04, 0.08, 0.56]} radius={0.015} role="woodDark" position={[x, 0.06, 0]} />
+      ))}
+      {[[0, 0.28], [0, -0.28]].map(([, z]) => (
+        <Slab key={z} size={[0.98, 0.08, 0.04]} radius={0.015} role="woodDark" position={[0, 0.06, z]} />
+      ))}
+      {[-0.28, -0.06, 0.16].map((x, i) => (
+        <mesh key={x} geometry={cup} position={[x, 0.05, i === 1 ? 0.1 : -0.06]} castShadow receiveShadow>
+          <Mat role="ceramic" tex="glaze" />
+        </mesh>
+      ))}
+      <group position={[0.33, 0.05, 0.04]}>
+        <mesh position={[0, 0.09, 0]} scale={[1, 0.85, 1]} castShadow>
+          <sphereGeometry args={[0.11, 22, 16]} />
+          <Mat role="vase" tex="ceramic" />
+        </mesh>
+        <mesh position={[0.12, 0.1, 0]} rotation={[0, 0, -0.9]} castShadow>
+          <cylinderGeometry args={[0.014, 0.024, 0.1, 10]} />
+          <Mat role="vase" />
+        </mesh>
+        <mesh position={[0, 0.2, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <torusGeometry args={[0.08, 0.01, 8, 20, Math.PI]} />
+          <Mat role="bamboo" />
+        </mesh>
+      </group>
+    </group>
+  )
+}
+
+/** A premium tea set: two stacked chawan on a stand, a bamboo scoop and a lidded caddy. */
+export function ChawanSet(props: { position?: Vec3; rotationY?: number; scale?: number }) {
+  const bowl = useMemo(() => lathe(p => {
+    p.moveTo(0, 0)
+    p.lineTo(0.09, 0)
+    p.lineTo(0.1, 0.03)
+    p.quadraticCurveTo(0.2, 0.06, 0.21, 0.18)
+    p.lineTo(0.195, 0.18)
+    p.quadraticCurveTo(0.18, 0.07, 0.08, 0.05)
+    p.lineTo(0, 0.05)
+  }, 40, 5), [])
+  return (
+    <group position={props.position} rotation={[0, props.rotationY ?? 0, 0]} scale={props.scale}>
+      <Slab size={[0.62, 0.05, 0.36]} radius={0.02} role="wood" tex="wood" position={[0, 0.025, 0]} />
+      <mesh geometry={bowl} position={[-0.12, 0.05, 0]} castShadow receiveShadow>
+        <Mat role="tinLid" />
+      </mesh>
+      <mesh geometry={bowl} position={[-0.12, 0.11, 0]} scale={0.92} castShadow receiveShadow>
+        <Mat role="ceramic" tex="glaze" />
+      </mesh>
+      <mesh position={[0.17, 0.13, 0]} castShadow>
+        <cylinderGeometry args={[0.07, 0.075, 0.16, 22]} />
+        <Mat role="lanternFrame" />
+      </mesh>
+      <mesh position={[0.17, 0.22, 0]} castShadow>
+        <sphereGeometry args={[0.07, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <Mat role="lanternFrame" />
+      </mesh>
+      <mesh position={[0.05, 0.06, 0.13]} rotation={[0, 0.3, Math.PI / 2]} castShadow>
+        <capsuleGeometry args={[0.008, 0.24, 4, 8]} />
+        <Mat role="bamboo" />
+      </mesh>
+    </group>
+  )
+}
+
+/** A small andon: a paper lantern in a wooden frame that glows warmly on the counter. */
+export function TableLantern(props: { position?: Vec3; scale?: number }) {
+  const paper = useRef<THREE.MeshStandardMaterial>(null)
+  useFrame(({ clock }) => {
+    if (paper.current) paper.current.emissiveIntensity = 0.7 + Math.sin(clock.elapsedTime * 2.2) * 0.08 + Math.sin(clock.elapsedTime * 5.1) * 0.04
+  })
+  return (
+    <group position={props.position} scale={props.scale}>
+      <Slab size={[0.34, 0.04, 0.34]} radius={0.015} role="woodDark" position={[0, 0.02, 0]} />
+      <mesh position={[0, 0.25, 0]}>
+        <boxGeometry args={[0.24, 0.4, 0.24]} />
+        <Mat ref={paper} role="paper" emissive="#ffbf6b" emissiveIntensity={0.7} />
+      </mesh>
+      {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => (
+        <Slab key={`${sx}${sz}`} size={[0.035, 0.46, 0.035]} radius={0.01} role="woodDark" position={[sx * 0.13, 0.25, sz * 0.13]} />
+      ))}
+      <Slab size={[0.3, 0.03, 0.3]} radius={0.01} role="woodDark" position={[0, 0.47, 0]} />
+    </group>
+  )
+}
+
+// ── More exterior pieces ────────────────────────────────────────────────────
+
+/** A moss-lined hanging basket overflowing with flowers and trailing leaves. */
+export function FlowerBasket(props: { position?: Vec3; scale?: number; seed?: number }) {
+  const parts = useMemo(() => {
+    const random = seeded(31 + (props.seed ?? 0))
+    const flowers: LeafItem[] = []
+    const leaves: LeafItem[] = []
+    for (let i = 0; i < 26; i++) {
+      const a = random() * Math.PI * 2
+      const d = Math.sqrt(random()) * 0.24
+      flowers.push({
+        at: new THREE.Vector3(Math.cos(a) * d, 0.04 + random() * 0.08, Math.sin(a) * d),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(random(), random() * 3, 0)),
+        scale: [0.05, 0.035, 0.05],
+      })
+    }
+    for (let i = 0; i < 40; i++) {
+      const a = random() * Math.PI * 2
+      const drop = random() * 0.35
+      leaves.push({
+        at: new THREE.Vector3(Math.cos(a) * (0.26 + drop * 0.1), -drop, Math.sin(a) * (0.26 + drop * 0.1)),
+        quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(random() * 1.5, a, random())),
+        scale: [0.05, 0.012, 0.04],
+      })
+    }
+    return { flowers, leaves }
+  }, [props.seed])
+  return (
+    <group position={props.position} scale={props.scale}>
+      {/* Three cords from the rim meet at a hook above the basket */}
+      {[0, 1, 2].map(i => {
+        const a = (i / 3) * Math.PI * 2
+        const rim = new THREE.Vector3(Math.cos(a) * 0.26, 0, Math.sin(a) * 0.26)
+        const hook = new THREE.Vector3(0, 0.56, 0)
+        const dir = hook.clone().sub(rim)
+        const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize())
+        return (
+          <mesh key={i} position={rim.clone().lerp(hook, 0.5)} quaternion={quat}>
+            <cylinderGeometry args={[0.005, 0.005, dir.length(), 5]} />
+            <Mat role="thread" />
+          </mesh>
+        )
+      })}
+      <mesh position={[0, -0.02, 0]} rotation={[Math.PI, 0, 0]} castShadow>
+        <sphereGeometry args={[0.28, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <Mat role="branch" />
+      </mesh>
+      <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.27, 24]} />
+        <Mat role="leaf" />
+      </mesh>
+      <Leaves items={parts.flowers} role="petal" />
+      <Leaves items={parts.leaves} role="leaf" />
+    </group>
+  )
+}
+
+/** A wooden sign with the café's leaf mark, hanging from two little chains. */
+export function HangingSign(props: { position?: Vec3; rotationY?: number; scale?: number }) {
+  const swing = useRef<THREE.Group>(null)
+  useFrame(({ clock }) => {
+    if (swing.current) swing.current.rotation.x = Math.sin(clock.elapsedTime * 1.1) * 0.04
+  })
+  return (
+    <group position={props.position} rotation={[0, props.rotationY ?? 0, 0]} scale={props.scale}>
+      <group ref={swing}>
+        {[-0.32, 0.32].map(x => (
+          <mesh key={x} position={[x, -0.15, 0]}>
+            <cylinderGeometry args={[0.008, 0.008, 0.3, 5]} />
+            <Mat role="brass" />
+          </mesh>
+        ))}
+        <Slab size={[0.9, 0.42, 0.06]} radius={0.05} role="oak" tex="wood" position={[0, -0.5, 0]} />
+        <Slab size={[0.8, 0.32, 0.02]} radius={0.04} role="woodDark" position={[0, -0.5, 0.032]} />
+        <Slab size={[0.8, 0.32, 0.02]} radius={0.04} role="woodDark" position={[0, -0.5, -0.032]} />
+        {[1, -1].map(side => (
+          <group key={side} position={[0, -0.5, side * 0.045]} rotation={[0, side > 0 ? 0 : Math.PI, 0]}>
+            <Ball role="leaf" position={[-0.07, 0.02, 0]} rotation={[0, 0, 0.7]} scale={[0.05, 0.11, 0.01]} />
+            <Ball role="leaf" position={[0.07, 0.03, 0]} rotation={[0, 0, -0.6]} scale={[0.06, 0.13, 0.01]} />
+          </group>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+/** A wooden post with a glowing paper lantern hung from its crossarm. */
+export function PostLantern(props: { position?: Vec3; rotationY?: number; scale?: number }) {
+  return (
+    <group position={props.position} rotation={[0, props.rotationY ?? 0, 0]} scale={props.scale}>
+      <Slab size={[0.4, 0.12, 0.4]} radius={0.04} role="woodDark" position={[0, 0.06, 0]} />
+      <Slab size={[0.16, 2.3, 0.16]} radius={0.04} role="woodDark" tex="woodV" position={[0, 1.2, 0]} />
+      <Slab size={[0.6, 0.1, 0.12]} radius={0.03} role="woodDark" position={[0.22, 2.25, 0]} />
+      <group position={[0.42, 1.98, 0]}>
+        <mesh position={[0, 0.13, 0]}>
+          <cylinderGeometry args={[0.006, 0.006, 0.18, 5]} />
+          <Mat role="thread" />
+        </mesh>
+        <mesh scale={[1, 1.25, 1]} castShadow>
+          <sphereGeometry args={[0.17, 22, 16]} />
+          <Mat role="paper" emissive="#ffb35a" emissiveIntensity={1.5} />
+        </mesh>
+        {[-0.18, 0.18].map(y => (
+          <mesh key={y} position={[0, y, 0]}>
+            <cylinderGeometry args={[0.09, 0.09, 0.04, 16]} />
+            <Mat role="lanternFrame" />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  )
+}
+
 // ── Placement ───────────────────────────────────────────────────────────────
 
 /** Mounted on the stall itself: drawn by the café scene. */
@@ -501,6 +745,18 @@ const STALL_ITEMS: Record<string, () => ReactElement> = {
   exterior_bonsai: () => <SakuraBonsai position={[3.25, 0, -0.55]} scale={1.05} />,
   exterior_fairy: () => <FairyLights />,
   exterior_ivy: () => <HangingIvy />,
+  interior_shelf: () => <PostShelf position={[-3.53, 1.55, -0.32]} />,
+  interior_tray: () => <ServingTray position={[0.62, 0, -0.82]} rotationY={0.08} />,
+  interior_chawan_set: () => <ChawanSet position={[-0.82, 0, -0.78]} rotationY={-0.1} />,
+  interior_table_lantern: () => <TableLantern position={[1.38, 0, -0.78]} />,
+  // The premium mat and the rose awning restyle the stall itself, see StallProps
+  exterior_baskets: () => (
+    <>
+      <FlowerBasket position={[-2.9, 3.05, 0.32]} />
+      <FlowerBasket position={[2.9, 3.05, 0.32]} seed={4} />
+    </>
+  ),
+  exterior_sign: () => <HangingSign position={[0, BEAM_BOTTOM - 0.02, -1.15]} />,
 }
 
 /** Standing in the park around the café: drawn by the park, so they show from outside and through the window. */
@@ -513,6 +769,12 @@ const FORECOURT_ITEMS: Record<string, () => ReactElement> = {
   ),
   exterior_oak: () => <OakTableSet position={[5.6, GROUND, -3.9]} rotationY={0.35} />,
   exterior_sakura: () => <SakuraBooth position={[-6.4, GROUND, -5.4]} rotationY={-0.5} />,
+  exterior_post_lanterns: () => (
+    <>
+      <PostLantern position={[-5.0, GROUND, -2.3]} rotationY={Math.PI} />
+      <PostLantern position={[5.0, GROUND, -2.3]} />
+    </>
+  ),
 }
 
 function placed(items: Record<string, () => ReactElement>, decor: readonly string[]) {
@@ -535,6 +797,34 @@ export function ForecourtDecor({ decor }: { decor: readonly string[] }) {
 /** Close-ups for items whose in-scene placement is too spread out to read as a thumbnail. */
 const PREVIEW_ITEMS: Record<string, () => ReactElement> = {
   exterior_ferns: () => <FernPlanter />,
+  exterior_post_lanterns: () => <PostLantern />,
+  exterior_baskets: () => <FlowerBasket />,
+  exterior_sign: () => <HangingSign />,
+  interior_shelf: () => <PostShelf />,
+  interior_mat_premium: () => (
+    <group rotation={[0.55, 0, 0]}>
+      <PremiumMat />
+    </group>
+  ),
+  exterior_awning_rose: () => <AwningSwatch />,
+}
+
+/** Preview of the rose awning: a short run of noren in the rose cloth. */
+function AwningSwatch() {
+  return (
+    <group>
+      {[-0.7, 0, 0.7].map(x => (
+        <mesh key={x} position={[x, 0.5, 0]}>
+          <boxGeometry args={[0.64, 1, 0.035]} />
+          <Mat role="cloth" color="#c98a8f" />
+        </mesh>
+      ))}
+      <mesh position={[0, 1.02, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <capsuleGeometry args={[0.04, 2.1, 6, 12]} />
+        <Mat role="woodDark" />
+      </mesh>
+    </group>
+  )
 }
 
 /** One decoration on its own, for shop thumbnails rendered from the real component. */
@@ -544,4 +834,4 @@ export function DecorItem({ id }: { id: string }) {
 }
 
 /** Every decoration the shop sells has a 3D component here. */
-export const DECOR_IDS = [...Object.keys(STALL_ITEMS), ...Object.keys(FORECOURT_ITEMS)]
+export const DECOR_IDS = [...new Set([...Object.keys(STALL_ITEMS), ...Object.keys(FORECOURT_ITEMS), ...Object.keys(PREVIEW_ITEMS)])]

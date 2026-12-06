@@ -2603,3 +2603,104 @@
     flex-basis: 34px;
   }
 }
+
+/* ---------- Decoration shop: large product cards ---------- */
+.cozy-menu-shell.is-sub .cozy-upgrade-grid.is-shop {
+  width: min(860px, 100%);
+}
+
+.cozy-upgrade-grid.is-shop {
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 16px;
+}
+
+.cozy-upg-tab-hint {
+  margin: 4px auto 12px;
+  width: min(860px, 100%);
+  font-size: 13px;
+  color: #876647;
+}
+
+.cozy-upg-art {
+  position: relative;
+  aspect-ratio: 48 / 33;
+  border-radius: 14px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #fbf3e4, #ecdcc0);
+}
+
+.cozy-upg-art .upg-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.25s ease;
+}
+
+.cozy-upg-card:hover .cozy-upg-art .upg-art {
+  transform: scale(1.04);
+}
+
+.cozy-upg-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #7fa83a;
+  color: #fff;
+  font-weight: 900;
+  box-shadow: 0 2px 0 #557a20, 0 4px 10px rgba(0, 0, 0, 0.15);
+}
+
+.cozy-upg-tag {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  background: rgba(255, 251, 242, 0.94);
+  font-weight: 800;
+  font-size: 14px;
+  color: #5b3c1f;
+}
+
+.cozy-upg-card.is-locked .cozy-upg-art .upg-art {
+  filter: saturate(0.55) brightness(0.95);
+}
+
+.cozy-upg-card.is-locked .cozy-upg-price {
+  color: #b05a3c;
+}
+
+.cozy-upg-card.is-affordable .cozy-upg-price {
+  color: #5f8a2a;
+}
+
+.cozy-upg-card.is-owned {
+  border-color: #cfb27f;
+}
+
+.cozy-upg-card.is-popped {
+  animation: cozy-upg-pop 0.42s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+@keyframes cozy-upg-pop {
+  0% { transform: scale(0.96); }
+  55% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
+.cozy-upg-card.is-popped .cozy-upg-badge {
+  animation: cozy-upg-badge 0.4s ease-out;
+}
+
+@keyframes cozy-upg-badge {
+  from { transform: scale(0) rotate(-40deg); }
+  to { transform: scale(1) rotate(0); }
+}
