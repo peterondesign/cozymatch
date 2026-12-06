@@ -576,19 +576,179 @@
 
 @media (max-width: 700px) {
   .vs-cafe-order-bubble {
-    left: 12px;
-    right: 12px;
+    left: 8px;
+    right: 8px;
     top: auto;
-    bottom: 24px;
+    bottom: max(8px, env(safe-area-inset-bottom));
     max-width: none;
-    flex-wrap: wrap;
+    min-height: 86px;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 8px 8px 8px 8px;
+    border-radius: 18px;
   }
 
   .vs-cafe-order-bubble::after {
     display: none;
   }
 
+  .vs-cafe-order-bubble .cozy-ui-btn {
+    min-width: 82px;
+    min-height: 46px;
+    padding-inline: 11px;
+    font-size: 12.5px;
+  }
+
+  .vs-cafe-order-text {
+    flex: 1;
+  }
+
+  .vs-cafe-order-text small {
+    font-size: 10.5px;
+  }
+
   .vs-cafe-order-text strong {
+    font-size: 13.5px;
     white-space: normal;
   }
+
+  .vs-cafe-order-steps {
+    max-width: 240px;
+  }
+
+  .vs-cafe-order-steps li {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .vs-cafe-prep-strip {
+    top: max(58px, calc(env(safe-area-inset-top) + 48px));
+    max-width: calc(100vw - 16px);
+    gap: 7px;
+    padding: 6px 9px;
+  }
+
+  .vs-cafe-prep-name {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12.5px;
+  }
+
+  .vs-cafe-prep-strip ol {
+    gap: 4px;
+  }
+
+  .vs-cafe-prep-strip li {
+    width: 7px;
+    height: 7px;
+  }
+
+  .vs-cafe-patience {
+    width: 42px;
+  }
+
+  .vs-prep-qte {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  .vs-prep-qte-widget {
+    max-width: calc(100vw - 16px);
+    padding: 6px 8px 5px;
+  }
+
+  .vs-prep-qte-instruction {
+    max-width: calc(100vw - 20px);
+    gap: 5px;
+    font-size: 11.5px;
+  }
+
+  .vs-prep-qte-instruction kbd {
+    display: none;
+  }
+
+  .vs-cafe-result-card {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    max-height: min(72dvh, 520px);
+    width: calc(100vw - 16px);
+    overflow-y: auto;
+    border-radius: 18px;
+    padding: 10px 12px 12px;
+  }
+
+  .vs-cafe-result-stars {
+    font-size: 1.25rem;
+  }
+
+  .vs-cafe-result-title {
+    font-size: 1rem;
+  }
+
+  .vs-cafe-result-coins {
+    font-size: 1.45rem;
+  }
+
+  .vs-cafe-result-breakdown {
+    max-width: 100%;
+    gap: 7px;
+    font-size: 10.5px;
+  }
+
+  .vs-cafe-result-level {
+    max-height: 72px;
+  }
+
+  .vs-cafe-result-card .cozy-ui-btn {
+    min-height: 42px;
+  }
+
+  .vs-cafe-camera-reset {
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: 38px;
+    height: 38px;
+  }
+}
+
+@media (max-width: 430px) {
+  .vs-drink-swatch {
+    width: 38px;
+    height: 48px;
+  }
+
+  .vs-cafe-order-bubble {
+    min-height: 78px;
+  }
+
+  .vs-cafe-order-steps {
+    display: none;
+  }
+
+  .vs-cafe-result-breakdown {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .vs-cafe-order-bubble {
+    bottom: 8px;
+    max-width: 520px;
+  }
+
+  .vs-cafe-prep-strip {
+    top: 58px;
+  }
+
+  .vs-cafe-result-card {
+    bottom: 8px;
+    max-height: calc(100dvh - 64px);
+  }
+
+  .vs-prep-qte {
+    padding-bottom: 6px;
+  }
+}
 }

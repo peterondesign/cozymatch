@@ -354,8 +354,8 @@
 
 @media (max-width: 760px) {
   .vs-park-dpad-wrap {
-    left: 10px;
-    bottom: 10px;
+    left: 20px;
+    bottom: max(10px, env(safe-area-inset-bottom));
   }
 }
 
@@ -435,4 +435,110 @@
   z-index: 8;
   transform: translateX(-50%);
   pointer-events: none;
+}
+
+/* Mobile-first park controls */
+@media (max-width: 760px) {
+  .vs-park--playable .vs-park-bar {
+    left: 8px;
+    right: 8px;
+  }
+
+  .vs-park--playable .vs-park-header-right {
+    width: 100%;
+  }
+
+  .vs-park-dpad-wrap .dpad {
+    grid-template-columns: repeat(3, 32px);
+    grid-template-rows: repeat(3, 32px);
+    gap: 3px;
+    padding: 5px;
+  }
+
+  .vs-park-dpad-wrap .dpad button {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+  }
+
+  .vs-park-actions {
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    max-width: 58vw;
+    gap: 5px;
+  }
+
+  .vs-park-action-btn {
+    min-height: 38px;
+    padding: 8px 11px;
+    font-size: 11.5px;
+  }
+
+  .vs-park-dialogue {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: calc(100vw - 16px);
+  }
+
+  .vs-park-dialogue-meta {
+    min-height: 28px;
+  }
+
+  .vs-park-dialogue-meta .vs-park-walkaway {
+    min-height: 28px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  .vs-park-outcome {
+    bottom: max(64px, calc(env(safe-area-inset-bottom) + 58px));
+  }
+
+  .vs-park-notice {
+    top: 58px;
+    max-width: calc(100vw - 24px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 430px) {
+  .vs-park-dpad-wrap .dpad {
+    grid-template-columns: repeat(3, 30px);
+    grid-template-rows: repeat(3, 30px);
+  }
+
+  .vs-park-dpad-wrap .dpad button {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+  }
+
+  .vs-park-actions {
+    max-width: 52vw;
+  }
+
+  .vs-park-action-btn {
+    max-width: 150px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .vs-park-dpad-wrap {
+    bottom: 8px;
+  }
+
+  .vs-park-actions {
+    bottom: 8px;
+  }
+
+  .vs-park-dialogue {
+    bottom: 6px;
+  }
+
+  .vs-park-outcome {
+    bottom: 54px;
+  }
 }

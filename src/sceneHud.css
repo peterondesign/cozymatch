@@ -72,3 +72,84 @@
   .scene-hud[data-scene="grocer"] .dpad button { border-width: 2px; border-radius: 10px; font-size: 15px; }
   .scene-hud .scene-navigation { bottom: 2vh; padding: 8px 11px; font-size: 13px; }
 }
+
+@media (max-width:760px) {
+  .scene-hud .shop-hud {
+    top: max(8px, env(safe-area-inset-top));
+  }
+
+  .scene-hud .shop-hud .cozy-hud-cluster {
+    width: 100%;
+    max-width: none;
+    justify-content: flex-end;
+  }
+
+  .scene-hud .shop-hud .cozy-hud-exit-park {
+    min-height: 30px;
+  }
+
+  .scene-hud .shop-hud .cozy-ui-chip--cream,
+  .scene-hud .shop-hud .cozy-level-wrap {
+    display: none;
+  }
+
+  .scene-hud .shop-footer {
+    left: 8px;
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  .scene-hud[data-scene="grocer"] .dpad {
+    left: 8px;
+    bottom: max(68px, calc(env(safe-area-inset-bottom) + 60px));
+  }
+
+  .scene-hud #cart-list {
+    bottom: max(156px, calc(env(safe-area-inset-bottom) + 148px));
+  }
+}
+
+@media (max-width:430px) {
+  .scene-hud .shop-hud .cozy-hud-cluster {
+    gap: 3px;
+  }
+
+  .scene-hud .shop-hud .cozy-hud-exit-park {
+    max-width: 64px;
+  }
+
+  .scene-hud .shop-hud .cozy-hud-menu-btn {
+    width: 36px;
+    min-width: 36px;
+  }
+
+  .scene-hud .shop-footer {
+    gap: 5px;
+  }
+
+  .scene-hud .cart-wrap {
+    max-width: 46vw;
+  }
+
+  .scene-hud .cart-pill {
+    max-width: 46vw;
+  }
+
+  .scene-hud .prompts {
+    max-width: 52vw;
+  }
+}
+
+@media (max-height:520px) and (orientation: landscape) {
+  .scene-hud .shop-hud {
+    top: 6px;
+  }
+
+  .scene-hud .shop-footer {
+    bottom: 6px;
+  }
+
+  .scene-hud[data-scene="grocer"] .dpad {
+    bottom: 62px;
+  }
+}
