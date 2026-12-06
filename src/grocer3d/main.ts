@@ -986,7 +986,7 @@ const reportFrame = frameReporter('grocer', renderer)
 let previousFrame = performance.now()
 let fpsFrames = 0; let fpsT = performance.now()
 renderer.setAnimationLoop(() => {
-  if (document.hidden) return
+  if (document.hidden || useGameStore.getState().menuOpen) return
   const now = performance.now()
   const milliseconds = now - previousFrame
   previousFrame = now

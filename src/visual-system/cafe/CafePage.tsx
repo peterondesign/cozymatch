@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber'
-import { useMemo, useState } from 'react'
+import { useMemo, useReducer, useState } from 'react'
 import leafPng from '../ui/assets/qte/png-atoms/step-leaf.png'
 import '../ui/styles.css'
 import './cafe.css'
@@ -7,6 +7,8 @@ import type { Look } from './stall/look'
 import { StallScene } from './stall/StallScene'
 import { createWhiskState, resetWhisk, type Mode } from './stall/whiskState'
 import { WhiskHud } from './WhiskHud'
+import { RECIPES } from '../../cafe/recipes'
+import { cafeSessionReducer, createCafeSession } from '../../game/scenes/cafe/cafeSession'
 
 const LOOKS: { id: Look; label: string }[] = [
   { id: 'clay', label: 'Clay' },
@@ -18,11 +20,26 @@ export function CafePage() {
   const [look, setLook] = useState<Look>('clay')
   const [mode, setMode] = useState<Mode>('stall')
   const whisk = useMemo(createWhiskState, [])
+  const [session, dispatchSession] = useReducer(
+    cafeSessionReducer,
+    RECIPES[0],
+    recipe => createCafeSession(recipe),
+  )
+  const currentSessionRecipe = session.recipe
+  const sessionProgress = `${session.stepIndex + 1} / ${currentSessionRecipe.steps.length}`
 
   const restart = () => resetWhisk(whisk)
   const startWhisking = () => {
     restart()
+    dispatchSession({ type: 'customer-ready' })
+    dispatchSession({ type: 'start-recipe' })
     setMode('whisk')
+  }
+
+  const closeWhisking = () => {
+    const nextRecipe = RECIPES[(session.orderIndex + 1) % RECIPES.length]
+    dispatchSession({ type: 'next-order', recipe: nextRecipe })
+    setMode('stall')
   }
 
   return (
@@ -30,14 +47,18 @@ export function CafePage() {
       <header className="vs-cafe-bar">
         <div>
           <h1 className="vs-cafe-title">Café stall</h1>
-          <p className="vs-cafe-sub">WebGL from code only: geometry, shaders and canvas-made textures</p>
+          <p className="vs-cafe-sub">
+            {currentSessionRecipe.name} · Step {sessionProgress}
+          </p>
         </div>
-        <div className="vs-cafe-toggle" role="group" aria-label="Surface look">
+        <div className="vs-cafe-header-right">
+          <div className="vs-cafe-toggle" role="group" aria-label="Surface look">
           {LOOKS.map(option => (
             <button key={option.id} type="button" aria-pressed={look === option.id} onClick={() => setLook(option.id)}>
               {option.label}
             </button>
           ))}
+          </div>
         </div>
       </header>
 
@@ -61,7 +82,7 @@ export function CafePage() {
             </button>
           </div>
         ) : (
-          <WhiskHud whisk={whisk} onClose={() => setMode('stall')} onAgain={restart} />
+          <WhiskHud whisk={whisk} onClose={closeWhisking} onAgain={restart} />
         )}
       </div>
     </div>

@@ -1,0 +1,59 @@
+<svg viewBox="0 0 2048 1152" xmlns="http://www.w3.org/2000/svg" width="2048" height="1152">
+  <title>Cozy Matcha Cafe Circular Logo</title>
+  <desc>A warm cream hand-lettered Cozy Matcha Cafe badge with sage matcha leaves and circular accent lines.</desc>
+  <defs>
+    <linearGradient id="cream-grad" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#fff3d2" />
+      <stop offset="0.55" stop-color="#f5e8c7" />
+      <stop offset="1" stop-color="#ead7a9" />
+    </linearGradient>
+    <linearGradient id="leaf-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#b4cf68" />
+      <stop offset="0.52" stop-color="#9fbd58" />
+      <stop offset="1" stop-color="#78963f" />
+    </linearGradient>
+    <linearGradient id="leaf-grad-right" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b4cf68" />
+      <stop offset="0.52" stop-color="#9fbd58" />
+      <stop offset="1" stop-color="#78963f" />
+    </linearGradient>
+  </defs>
+
+  <g opacity="0.36" fill="none" stroke="#241c18" stroke-width="13" stroke-linecap="round">
+    <path d="M627 329 C704 178 856 111 1015 111" />
+    <path d="M1033 111 C1208 122 1355 198 1422 329" />
+    <path d="M562 737 C620 888 770 1002 930 1021" />
+    <path d="M1118 1021 C1283 998 1426 889 1470 737" />
+  </g>
+
+  <g fill="none" stroke="url(#cream-grad)" stroke-width="35" stroke-linecap="round">
+    <path d="M625 325 C705 176 853 111 1013 110" />
+    <path d="M1037 110 C1205 122 1350 199 1424 325" />
+    <path d="M565 735 C624 887 768 995 925 1016" />
+    <path d="M1123 1016 C1281 995 1423 889 1467 735" />
+  </g>
+
+  <g opacity="0.42" fill="#251c18">
+    <path d="M918 70 C970 62 1017 87 1033 126 C1058 88 1104 72 1144 79 C1133 112 1120 153 1094 176 C1070 197 1047 199 1033 213 C1018 199 985 198 959 177 C934 157 927 113 918 70Z" />
+    <path d="M810 923 C884 900 975 925 1022 1002 C1065 925 1151 902 1225 919 C1199 972 1177 1024 1132 1053 C1093 1078 1055 1072 1023 1100 C994 1072 952 1075 914 1054 C867 1028 846 972 810 923Z" />
+  </g>
+
+  <g stroke="#403719" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="url(#leaf-grad)" d="M918 67 C973 60 1017 88 1033 128 C1054 88 1100 75 1142 82 C1129 119 1118 151 1090 176 C1068 196 1047 197 1034 208 C1021 197 988 196 962 178 C935 159 928 112 918 67Z" />
+    <path fill="none" d="M1033 201 C1034 159 1011 123 963 100 M1033 201 C1048 157 1080 127 1101 116" />
+    <path fill="url(#leaf-grad)" d="M809 920 C883 897 973 925 1022 1003 C1066 926 1152 901 1226 918 C1200 971 1176 1024 1131 1052 C1093 1077 1054 1071 1023 1098 C994 1071 951 1074 913 1052 C866 1024 845 970 809 920Z" />
+    <path fill="none" d="M1023 1089 C1017 1024 977 973 893 946 M1023 1089 C1042 1018 1089 971 1155 951 M902 995 C938 992 968 1003 992 1017 M1057 1008 C1091 988 1127 984 1152 986" />
+  </g>
+
+  <g opacity="0.36" fill="#251c18" stroke="#251c18" stroke-width="2">
+    <text x="1024" y="371" text-anchor="middle" font-family="Cooper Black, Bookman Old Style, Georgia, serif" font-size="218" font-weight="900" letter-spacing="-14">Cozy</text>
+    <text x="1024" y="636" text-anchor="middle" font-family="Cooper Black, Bookman Old Style, Georgia, serif" font-size="286" font-weight="900" letter-spacing="-25">Matcha</text>
+    <text x="1024" y="896" text-anchor="middle" font-family="Cooper Black, Bookman Old Style, Georgia, serif" font-size="246" font-weight="900" letter-spacing="-20">Cafe</text>
+  </g>
+
+  <g fill="url(#cream-grad)" stroke="#f5e8c7" stroke-width="1.5" stroke-linejoin="round">
+    <text x="1020" y="366" text-anchor="middle" font-family="Cooper Black, Bookman Old Style, Georgia, serif" font-size="218" font-weight="900" letter-spacing="-14">Cozy</text>
+    <text x="1024" y="631" text-anchor="middle" font-family="Cooper Black, Bookman Old Style, Georgia, serif" font-size="286" font-weight="900" letter-spacing="-25">Matcha</text>
+    <text x="1024" y="891" text-anchor="middle" font-family="Cooper Black, Bookman Old Style, Georgia, serif" font-size="246" font-weight="900" letter-spacing="-20">Cafe</text>
+  </g>
+</svg>

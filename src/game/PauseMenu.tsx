@@ -27,28 +27,77 @@ import {
   type CloudLeaderboardRow,
 } from './supabaseSync'
 import { UpgradePreviewArt } from './UpgradePreviewArt'
+import { UiButton, UiIconButton } from '../visual-system/ui/Button'
+import { UiImage } from '../visual-system/ui/Image'
+import { InventorySlot, type InventoryBarTone } from '../visual-system/ui/components/InventorySlot'
+import { CoreIcon, PlayIcon, ArrowLeftIcon, CloseIcon, type CoreIconId } from '../visual-system/ui/icons'
+import { SatchelIcon } from '../visual-system/ui/components/UiChromeIcons'
+import teaJarImg from '../visual-system/ui/assets/inventory/tea-jar.png'
+import pinkFlowerImg from '../visual-system/ui/assets/personalise/pink-flower.png'
+import matchaPowderImg from '../visual-system/ui/assets/inventory/matcha-powder.png'
+import teaLeavesImg from '../visual-system/ui/assets/inventory/tea-leaves.png'
+import sugarCubesImg from '../visual-system/ui/assets/inventory/sugar-cubes.png'
+import fruitImg from '../visual-system/ui/assets/inventory/fruit.png'
+import milkImg from '../visual-system/ui/assets/inventory/milk.png'
+import waterImg from '../visual-system/ui/assets/inventory/water.png'
+import iceCubesImg from '../visual-system/ui/assets/inventory/ice-cubes.png'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const WEEK_MS = 7 * DAY_MS
+
+const INVENTORY_IMAGES: Record<string, string> = {
+  matcha: matchaPowderImg,
+  tea: teaLeavesImg,
+  sugar: sugarCubesImg,
+  strawberry: fruitImg,
+  blueberry: fruitImg,
+  banana: fruitImg,
+  mango: fruitImg,
+  peach: fruitImg,
+  watermelon: fruitImg,
+  milk: milkImg,
+  water: waterImg,
+  ice: iceCubesImg,
+  honey: teaJarImg,
+}
+
+function inventoryBarTone(level: string): InventoryBarTone {
+  if (level === 'well') return 'green'
+  if (level === 'moderate') return 'olive'
+  if (level === 'low') return 'orange'
+  return 'red'
+}
 
 type MenuNavItem = {
   id: MenuScreen | 'contact' | 'resume'
   title: string
   subtitle: string
-  icon: string
   group: 'primary' | 'utility'
 }
 
 const MAIN_NAV: MenuNavItem[] = [
-  { id: 'resume', title: 'Resume', subtitle: 'Continue your café journey', icon: '▶', group: 'primary' },
-  { id: 'upgrades', title: 'Café upgrades', subtitle: 'Make your café your own', icon: '🍵', group: 'primary' },
-  { id: 'levels', title: 'Level journey', subtitle: 'Choose your next chapter', icon: '📖', group: 'primary' },
-  { id: 'settings', title: 'Settings', subtitle: 'Personalise your experience', icon: '⚙', group: 'primary' },
-  { id: 'inventory', title: 'Inventory', subtitle: 'Manage your ingredients', icon: '🧺', group: 'utility' },
-  { id: 'leaderboard', title: 'Leaderboard', subtitle: 'See how other players are doing', icon: '🏆', group: 'utility' },
-  { id: 'account', title: 'Account', subtitle: 'Manage and sync your progress', icon: '☁', group: 'utility' },
-  { id: 'contact', title: 'Contact us', subtitle: 'Get help or share feedback', icon: '✉', group: 'utility' },
+  { id: 'resume', title: 'Resume', subtitle: 'Continue your café journey', group: 'primary' },
+  { id: 'upgrades', title: 'Café upgrades', subtitle: 'Make your café your own', group: 'primary' },
+  { id: 'levels', title: 'Level journey', subtitle: 'Choose your next chapter', group: 'primary' },
+  { id: 'settings', title: 'Settings', subtitle: 'Personalise your experience', group: 'primary' },
+  { id: 'inventory', title: 'Inventory', subtitle: 'Manage your ingredients', group: 'utility' },
+  { id: 'leaderboard', title: 'Leaderboard', subtitle: 'See how other players are doing', group: 'utility' },
+  { id: 'account', title: 'Account', subtitle: 'Manage and sync your progress', group: 'utility' },
+  { id: 'contact', title: 'Contact us', subtitle: 'Get help or share feedback', group: 'utility' },
 ]
+
+function CoreMenuIcon({ itemId }: { itemId: MenuNavItem['id'] }) {
+  const id: CoreIconId =
+    itemId === 'upgrades' ? 'matcha-bowl'
+      : itemId === 'levels' ? 'book'
+        : itemId === 'settings' ? 'settings'
+          : itemId === 'inventory' ? 'basket'
+            : itemId === 'leaderboard' ? 'trophy'
+              : itemId === 'account' ? 'profile'
+                : itemId === 'contact' ? 'sprout'
+                  : 'book'
+  return <CoreIcon id={id} size={30} />
+}
 
 export function PauseMenu() {
   const menuOpen = useGameStore(s => s.menuOpen)
@@ -306,73 +355,50 @@ export function PauseMenu() {
         {/* Top bar */}
         <header className="cozy-menu-header">
           {screen !== 'main' ? (
-            <button
-              type="button"
+            <UiIconButton
+              label="Back to menu"
               className="cozy-back-btn"
               onMouseEnter={() => playSfx('menuHover')}
               onClick={handleBack}
             >
-              ← Menu
-            </button>
+              <ArrowLeftIcon size={24} />
+            </UiIconButton>
           ) : (
             <div className="cozy-menu-main-label">
-              <span aria-hidden="true">🍵</span>
-              <strong>Main Menu</strong>
+              <UiImage src="/assets/brand/cozy_matcha_cafe_logo_dark.svg" alt="Cozy Matcha Café" />
             </div>
           )}
 
-          <button
-            type="button"
+          <UiIconButton
+            label="Resume game"
             className="cozy-close-btn"
-            aria-label="Resume game"
             onMouseEnter={() => playSfx('menuHover')}
             onClick={handleClose}
           >
-            ✕
-          </button>
+            <CloseIcon size={22} />
+          </UiIconButton>
         </header>
 
         {/* MAIN MENU */}
         {screen === 'main' && (
           <div className="cozy-menu-body">
-            <div className="cozy-menu-title">
-              <span className="cozy-menu-mark" aria-hidden="true">🍃</span>
-              <h1><span>Cozy</span><span>Matcha</span><span>Café</span></h1>
-              <p>Take a little break.</p>
+            <div className="cozy-menu-decor" aria-hidden="true">
+              <UiImage className="cozy-menu-flower" src={pinkFlowerImg} alt="" />
+              <UiImage className="cozy-menu-teapot" src={teaJarImg} alt="" />
             </div>
 
             <nav className="cozy-main-nav" aria-label="Main menu navigation">
-              <div className="cozy-primary-nav">
-                {MAIN_NAV.filter(item => item.group === 'primary').map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`cozy-nav-card is-${item.group}${item.id === 'resume' ? ' is-featured' : ''}`}
-                    onMouseEnter={() => playSfx('menuHover')}
-                    onClick={() => handleNavClick(item)}
-                  >
-                    <span className="cozy-nav-ico" aria-hidden="true">{item.icon}</span>
-                    <span className="cozy-nav-text">
-                      <strong>{item.title}</strong>
-                      <small>{item.subtitle}</small>
-                    </span>
-                    <span className="cozy-nav-arrow" aria-hidden="true">
-                      {item.id === 'contact' ? '↗' : item.id === 'resume' ? '' : '›'}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <div className="cozy-utility-nav">
-                {MAIN_NAV.filter(item => item.group === 'utility').map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-label={item.title}
-                    className={`cozy-nav-card is-${item.group}`}
-                    onMouseEnter={() => playSfx('menuHover')}
-                    onClick={() => handleNavClick(item)}
-                  >
-                    <span className="cozy-nav-ico" aria-hidden="true">{item.icon}</span>
+              {MAIN_NAV.map(item => (
+                <UiButton
+                  key={item.id}
+                  variant={item.id === 'resume' ? 'primary' : item.group === 'primary' ? 'secondary' : 'tertiary'}
+                  aria-label={item.title}
+                  className="cozy-nav-card"
+                  icon={item.id === 'resume' ? <PlayIcon size={16} /> : <CoreMenuIcon itemId={item.id} />}
+                  onMouseEnter={() => playSfx('menuHover')}
+                  onClick={() => handleNavClick(item)}
+                >
+                  <span className="cozy-nav-content">
                     <span className="cozy-nav-text">
                       <strong>{item.title}</strong>
                       <small>{item.subtitle}</small>
@@ -380,9 +406,9 @@ export function PauseMenu() {
                     <span className="cozy-nav-arrow" aria-hidden="true">
                       {item.id === 'contact' ? '↗' : '›'}
                     </span>
-                  </button>
-                ))}
-              </div>
+                  </span>
+                </UiButton>
+              ))}
             </nav>
           </div>
         )}
@@ -403,9 +429,9 @@ export function PauseMenu() {
                 const progress = getLevelCompletion(lvl.level, objectiveProgress)
 
                 return (
-                  <button
+                  <UiButton
                     key={lvl.level}
-                    type="button"
+                    variant="tertiary"
                     disabled={isLocked}
                     className={`cozy-level-card${isCurrent ? ' is-current' : isCompleted ? ' is-completed' : ' is-locked'}`}
                     onMouseEnter={() => { if (!isLocked) playSfx('menuHover') }}
@@ -416,7 +442,7 @@ export function PauseMenu() {
                     <span className="cozy-level-status">
                       {isCurrent ? `Current · ${progress.completedCount}/${progress.totalCount}` : isCompleted ? '✓ Completed' : '🔒 Locked'}
                     </span>
-                  </button>
+                  </UiButton>
                 )
               })}
             </div>
@@ -425,43 +451,55 @@ export function PauseMenu() {
 
         {/* INVENTORY */}
         {screen === 'inventory' && (
-          <div className="cozy-menu-body">
-            <div className="cozy-screen-head">
-              <h2>Your inventory</h2>
-              <p>Automatically updated from grocery runs, garden harvests, and drinks served at the counter.</p>
-            </div>
+          <div className="cozy-menu-body cozy-menu-ui-body">
+            <header className="cozy-ui-card-header cozy-menu-ui-header">
+              <div className="cozy-ui-card-title-group">
+                <div className="cozy-ui-card-title-row">
+                  <SatchelIcon size={24} />
+                  <h2 className="cozy-ui-card-title">Inventory</h2>
+                </div>
+                <p className="cozy-ui-card-subtitle">Your ingredients and supplies.</p>
+              </div>
+            </header>
 
-            <div className="cozy-inventory-grid">
-              {INVENTORY_CATALOG.map(item => {
-                const qty = pantry[item.id] ?? 0
-                const stock = getStockInfo(qty)
-                return (
-                  <article
-                    key={item.id}
-                    className={`cozy-inv-card is-${stock.level}`}
-                    onMouseEnter={() => playSfx('menuHover')}
-                  >
-                    <div className="cozy-inv-art" style={{ background: `radial-gradient(circle at 35% 30%, #fffdf8, ${item.color}38)` }}>
-                      <span aria-hidden="true">{item.icon}</span>
-                    </div>
-                    <div className="cozy-inv-info">
-                      <strong>{item.name}</strong>
-                      <span className="cozy-inv-qty">{qty} in stock</span>
-                      <div
-                        className="cozy-stock-track"
-                        role="progressbar"
-                        aria-label={`${item.name} stock`}
-                        aria-valuemin={0}
-                        aria-valuemax={20}
-                        aria-valuenow={Math.min(20, qty)}
-                      >
-                        <span className={`cozy-stock-fill is-${stock.level}`} style={{ width: `${stock.percent}%` }} />
-                      </div>
-                      <small className={`cozy-stock-label is-${stock.level}`}>{stock.label}</small>
-                    </div>
-                  </article>
-                )
-              })}
+            <div className="cozy-ui-inventory-grid cozy-menu-inventory-grid">
+              <div className="cozy-ui-inventory-column">
+                {INVENTORY_CATALOG.filter((_, index) => index % 2 === 0).map(item => {
+                  const qty = pantry[item.id] ?? 0
+                  const stock = getStockInfo(qty)
+                  return (
+                    <InventorySlot
+                      key={item.id}
+                      name={item.name}
+                      count={qty}
+                      total={20}
+                      image={INVENTORY_IMAGES[item.id] ?? matchaPowderImg}
+                      barTone={inventoryBarTone(stock.level)}
+                      warning={stock.level === 'low'}
+                    />
+                  )
+                })}
+              </div>
+              <div className="cozy-ui-inventory-column">
+                {INVENTORY_CATALOG.filter((_, index) => index % 2 === 1).map(item => {
+                  const qty = pantry[item.id] ?? 0
+                  const stock = getStockInfo(qty)
+                  return (
+                    <InventorySlot
+                      key={item.id}
+                      name={item.name}
+                      count={qty}
+                      total={20}
+                      image={INVENTORY_IMAGES[item.id] ?? matchaPowderImg}
+                      barTone={inventoryBarTone(stock.level)}
+                      warning={stock.level === 'low'}
+                    />
+                  )
+                })}
+              </div>
+            </div>
+            <div className="cozy-ui-inventory-corner-prop" aria-hidden="true">
+              <UiImage src={teaJarImg} alt="" className="cozy-ui-tea-jar-img" />
             </div>
           </div>
         )}
@@ -481,8 +519,8 @@ export function PauseMenu() {
             </div>
 
             <div className="cozy-seg-tabs" role="tablist">
-              <button
-                type="button"
+              <UiButton
+                variant="tertiary"
                 role="tab"
                 aria-selected={upgradeTab === 'size'}
                 className={upgradeTab === 'size' ? 'is-active' : ''}
@@ -490,9 +528,9 @@ export function PauseMenu() {
                 onClick={() => { playSfx('menuSelect'); setUpgradeTab('size') }}
               >
                 Café size
-              </button>
-              <button
-                type="button"
+              </UiButton>
+              <UiButton
+                variant="tertiary"
                 role="tab"
                 aria-selected={upgradeTab === 'personalisation'}
                 className={upgradeTab === 'personalisation' ? 'is-active' : ''}
@@ -500,7 +538,7 @@ export function PauseMenu() {
                 onClick={() => { playSfx('menuSelect'); setUpgradeTab('personalisation') }}
               >
                 Café personalisation
-              </button>
+              </UiButton>
             </div>
 
             {upgradeNotice && <div className="cozy-inline-alert is-ok">{upgradeNotice}</div>}
@@ -520,14 +558,14 @@ export function PauseMenu() {
                       </div>
                       <div className="cozy-upg-foot">
                         <span className="cozy-upg-price">{owned ? (equipped ? 'Equipped' : 'Owned') : `✦ ${upg.price}`}</span>
-                        <button
-                          type="button"
+                        <UiButton
+                          variant={equipped ? 'tertiary' : owned ? 'secondary' : 'primary'}
                           className={`cozy-upg-btn${equipped ? ' is-equipped' : owned ? ' is-owned' : ''}`}
                           disabled={!owned && !canAfford}
                           onClick={() => handleUpgradeAction(upg.id)}
                         >
                           {equipped ? 'Equipped ✓' : owned ? 'Equip' : 'Purchase'}
-                        </button>
+                        </UiButton>
                       </div>
                     </article>
                   )
@@ -557,14 +595,14 @@ export function PauseMenu() {
                               </div>
                               <div className="cozy-upg-foot">
                                 <span className="cozy-upg-price">{owned ? (equipped ? 'Equipped' : 'Owned') : `✦ ${upg.price}`}</span>
-                                <button
-                                  type="button"
+                                <UiButton
+                                  variant={equipped ? 'tertiary' : owned ? 'secondary' : 'primary'}
                                   className={`cozy-upg-btn${equipped ? ' is-equipped' : owned ? ' is-owned' : ''}`}
                                   disabled={!owned && !canAfford}
                                   onClick={() => handleUpgradeAction(upg.id)}
                                 >
                                   {equipped ? 'Equipped ✓' : owned ? 'Equip' : 'Purchase'}
-                                </button>
+                                </UiButton>
                               </div>
                             </article>
                           )
@@ -587,8 +625,8 @@ export function PauseMenu() {
             </div>
 
             <div className="cozy-seg-tabs" role="tablist">
-              <button
-                type="button"
+              <UiButton
+                variant="tertiary"
                 role="tab"
                 aria-selected={leaderPeriod === '24h'}
                 className={leaderPeriod === '24h' ? 'is-active' : ''}
@@ -596,9 +634,9 @@ export function PauseMenu() {
                 onClick={() => { playSfx('menuSelect'); setLeaderPeriod('24h') }}
               >
                 Last 24 hours
-              </button>
-              <button
-                type="button"
+              </UiButton>
+              <UiButton
+                variant="tertiary"
                 role="tab"
                 aria-selected={leaderPeriod === '7d'}
                 className={leaderPeriod === '7d' ? 'is-active' : ''}
@@ -606,7 +644,7 @@ export function PauseMenu() {
                 onClick={() => { playSfx('menuSelect'); setLeaderPeriod('7d') }}
               >
                 Last 7 days
-              </button>
+              </UiButton>
             </div>
 
             {leaderLoading && <p className="cozy-muted-note">Refreshing café rankings…</p>}
@@ -630,7 +668,7 @@ export function PauseMenu() {
                   >
                     <span className="cozy-rank-cell" role="cell">{medal}</span>
                     <span className="cozy-player-cell" role="cell">
-                      <img src={avatarSrc(entry.avatarId)} alt="" />
+                      <UiImage src={avatarSrc(entry.avatarId)} alt="" />
                       <strong>{entry.isYou ? `${entry.displayName} (You)` : entry.displayName}</strong>
                     </span>
                     <span role="cell">Lv. {entry.level}</span>
@@ -689,19 +727,19 @@ export function PauseMenu() {
             <section className="cozy-settings-card">
               <h3>Avatar</h3>
               <div className="cozy-avatar-row">
-                <img className="cozy-settings-avatar" src={avatarSrc(avatarId)} alt={playerName} />
+                <UiImage className="cozy-settings-avatar" src={avatarSrc(avatarId)} alt={playerName} />
                 <div className="cozy-avatar-row-copy">
                   <strong>Your character</strong>
                   <small>Customise your name and appearance</small>
                 </div>
-                <button
-                  type="button"
+                <UiButton
+                  variant="secondary"
                   className="cozy-btn-secondary"
                   onMouseEnter={() => playSfx('menuHover')}
                   onClick={() => { playSfx('menuSelect'); setAvatarPickerOpen(v => !v) }}
                 >
                   {avatarPickerOpen ? 'Done' : 'Customise'}
-                </button>
+                </UiButton>
               </div>
 
               {avatarPickerOpen && (
@@ -715,8 +753,8 @@ export function PauseMenu() {
                         value={nameDraft}
                         onChange={e => setNameDraft(e.target.value)}
                       />
-                      <button
-                        type="button"
+                      <UiButton
+                        variant="secondary"
                         className="cozy-btn-secondary"
                         onClick={() => {
                           playSfx('menuSelect')
@@ -724,14 +762,14 @@ export function PauseMenu() {
                         }}
                       >
                         Save
-                      </button>
+                      </UiButton>
                     </div>
                   </label>
                   <div className="cozy-avatar-grid">
                     {AVATARS.map(av => (
-                      <button
+                      <UiIconButton
                         key={av.id}
-                        type="button"
+                        label={av.label}
                         className={`cozy-avatar-choice${avatarId === av.id ? ' is-selected' : ''}`}
                         onMouseEnter={() => playSfx('menuHover')}
                         onClick={() => {
@@ -739,8 +777,8 @@ export function PauseMenu() {
                           updateProfile({ avatarId: av.id })
                         }}
                       >
-                        <img src={av.src} alt={av.label} loading="lazy" />
-                      </button>
+                        <UiImage src={av.src} alt={av.label} loading="lazy" />
+                      </UiIconButton>
                     ))}
                   </div>
                 </div>
@@ -755,28 +793,28 @@ export function PauseMenu() {
                     <strong>Delete game history</strong>
                     <small>Reset level, gold, inventory, upgrades, and garden timers on this device.</small>
                   </div>
-                  <button
-                    type="button"
+                  <UiButton
+                    variant="tertiary"
                     className="cozy-btn-danger"
                     onMouseEnter={() => playSfx('menuHover')}
                     onClick={() => { playSfx('menuBack'); setDeleteConfirmOpen(true) }}
                   >
                     Delete game history
-                  </button>
+                  </UiButton>
                 </div>
               ) : (
                 <div className="cozy-danger-confirm">
                   <p><strong>Are you sure?</strong> This action is irreversible and clears all local café progress.</p>
                   <div className="cozy-danger-actions">
-                    <button
-                      type="button"
+                    <UiButton
+                      variant="secondary"
                       className="cozy-btn-secondary"
                       onClick={() => { playSfx('menuBack'); setDeleteConfirmOpen(false) }}
                     >
                       Cancel
-                    </button>
-                    <button
-                      type="button"
+                    </UiButton>
+                    <UiButton
+                      variant="tertiary"
                       className="cozy-btn-danger"
                       onClick={() => {
                         playSfx('menuClose')
@@ -785,7 +823,7 @@ export function PauseMenu() {
                       }}
                     >
                       Yes, delete everything
-                    </button>
+                    </UiButton>
                   </div>
                 </div>
               )}
@@ -797,7 +835,7 @@ export function PauseMenu() {
         {screen === 'account' && (
           <div className="cozy-menu-body">
             <div className="cozy-account-hero">
-              <img src={avatarSrc(avatarId)} alt={playerName} />
+              <UiImage src={avatarSrc(avatarId)} alt={playerName} />
               <div>
                 <h2>{playerName}</h2>
                 <p>Level {currentLevel} · Café owner</p>
@@ -815,6 +853,30 @@ export function PauseMenu() {
               </div>
             </div>
 
+            <section className="cozy-settings-card cozy-account-name-card">
+              <h3>Profile name</h3>
+              <div className="cozy-inline-input">
+                <input
+                  type="text"
+                  maxLength={32}
+                  value={nameDraft}
+                  onChange={e => setNameDraft(e.target.value)}
+                  aria-label="Display name"
+                />
+                <UiButton
+                  variant="primary"
+                  className="cozy-btn-primary"
+                  onMouseEnter={() => playSfx('menuHover')}
+                  onClick={() => {
+                    playSfx('menuSelect')
+                    updateProfile({ playerName: nameDraft })
+                  }}
+                >
+                  Save name
+                </UiButton>
+              </div>
+            </section>
+
             <section className="cozy-settings-card">
               <h3>Your café recovery code</h3>
               <p className="cozy-muted-note">
@@ -822,25 +884,25 @@ export function PauseMenu() {
               </p>
               <div className="cozy-code-box">
                 <code>{recoveryCode}</code>
-                <button
-                  type="button"
+                <UiButton
+                  variant="secondary"
                   className="cozy-btn-secondary"
                   onMouseEnter={() => playSfx('menuHover')}
                   onClick={handleCopyCode}
                 >
                   {copiedCode ? '✓ Copied' : 'Copy'}
-                </button>
+                </UiButton>
               </div>
               <div className="cozy-sync-actions">
-                <button
-                  type="button"
+                <UiButton
+                  variant="secondary"
                   className="cozy-btn-secondary"
                   disabled={syncing}
                   onMouseEnter={() => playSfx('menuHover')}
                   onClick={handleManualSync}
                 >
                   {syncing ? 'Syncing…' : '☁️ Sync progress now'}
-                </button>
+                </UiButton>
                 {syncMessage && <span className="cozy-sync-msg">{syncMessage}</span>}
               </div>
             </section>
@@ -858,14 +920,15 @@ export function PauseMenu() {
                   onChange={e => setRestoreInput(e.target.value)}
                   required
                 />
-                <button
+                <UiButton
                   type="submit"
+                  variant="primary"
                   className="cozy-btn-primary"
                   disabled={restoreFeedback.kind === 'loading'}
                   onMouseEnter={() => playSfx('menuHover')}
                 >
                   {restoreFeedback.kind === 'loading' ? 'Restoring…' : 'Restore progress'}
-                </button>
+                </UiButton>
               </form>
               {restoreFeedback.text && (
                 <div className={`cozy-inline-alert is-${restoreFeedback.kind}`}>

@@ -5,6 +5,7 @@ import { Bloom, EffectComposer, ToneMapping, Vignette } from '@react-three/postp
 import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import { useSceneLighting } from '../sceneLighting'
+import { useGameStore } from '../game/gameStore'
 import { GARDEN_PLANTS, stageIndex, type GardenPlantId } from './gardenCatalog'
 import { getPlantStatus, type PlantProgress } from './gardenLogic'
 
@@ -442,9 +443,11 @@ export function Garden3DScene({
   fx: GardenFxEvent | null
 }) {
   const settings = useSceneLighting((s) => s.profiles.park[night ? 'night' : 'day'])
+  const menuOpen = useGameStore((state) => state.menuOpen)
 
   return (
     <Canvas
+      frameloop={menuOpen ? 'never' : 'always'}
       shadows
       dpr={[1, 1.5]}
       camera={{ fov: 38, position: [BED_X[selectedId] + 0.55, 2.4, 4.85], near: 0.2, far: 140 }}

@@ -49,6 +49,12 @@
   box-shadow: 0 3px 8px #65492b44;
 }
 
+.cafe-icon-btn.cozy-ui-icon-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
 .cafe-icon-btn:hover {
   background: #fff8e8;
 }

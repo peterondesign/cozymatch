@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useGrocerStore } from '../store'
 import { isNight, markSceneReady, saveNight } from '../sceneLifecycle'
-import { SceneDevPanel } from '../SceneDevPanel'
 import { getLevel } from '../levels/levelCatalog'
 import { useProgressionStore } from '../levels/progressionStore'
 import { GameHudBar } from '../game/GameHudBar'
+import { UiButton, UiIconButton } from '../visual-system/ui/Button'
 import { useGameStore } from '../game/gameStore'
 import { recordCloudGoldEarning } from '../game/supabaseSync'
 import { cafeAudio } from './audio'
@@ -372,9 +372,9 @@ export function Cafe() {
           earnedPop={earnedPop}
           extraLeft={
             <>
-              <button type="button" className="cafe-icon-btn" onClick={toggleMute} aria-label={muted ? 'Unmute audio' : 'Mute audio'}>
+              <UiIconButton label={muted ? 'Unmute audio' : 'Mute audio'} className="cafe-icon-btn" onClick={toggleMute}>
                 {muted ? '🔇' : '🔊'}
-              </button>
+              </UiIconButton>
               <a className="leave-button" href="/park">← Exit to Park</a>
             </>
           }
@@ -437,9 +437,9 @@ export function Cafe() {
           const isCurrent = index === stepIndex && (phase === 'ready' || phase === 'playing')
           const score = stepScores[index]
           return (
-            <button
+            <UiButton
               key={step.id}
-              type="button"
+              variant={isCurrent ? 'primary' : 'tertiary'}
               className={`step-pill${isCurrent ? ' is-current' : ''}${isDone ? ' is-done' : ''}${!isCurrent && !isDone ? ' is-locked' : ''}`}
               disabled={!isCurrent || phase !== 'ready'}
               onClick={startStep}
@@ -451,7 +451,7 @@ export function Cafe() {
                   {score}%
                 </em>
               )}
-            </button>
+            </UiButton>
           )
         })}
       </nav>
@@ -489,13 +489,13 @@ export function Cafe() {
 
             <div className="result-actions">
               {outcome.kind === 'loss' && (
-                <button type="button" className="result-btn-secondary" onClick={() => resetForOrder(orderIndex)}>
+                <UiButton variant="secondary" className="result-btn-secondary" onClick={() => resetForOrder(orderIndex)}>
                   ↻ Remake Drink
-                </button>
+                </UiButton>
               )}
-              <button type="button" className="result-btn-primary" onClick={() => resetForOrder(orderIndex + 1)}>
+              <UiButton variant="primary" className="result-btn-primary" onClick={() => resetForOrder(orderIndex + 1)}>
                 Welcome Next Guest →
-              </button>
+              </UiButton>
             </div>
           </div>
         </div>
@@ -504,17 +504,16 @@ export function Cafe() {
         <div className="cafe-restock-toast" role="status">
           <span>⚠ Restock soon: {missingIngredients.join(', ')}</span>
           <a href="/grocer">Grocer</a>
-          <button
-            type="button"
+          <UiIconButton
             aria-label="Dismiss restock warning"
+            label="Dismiss restock warning"
             onClick={() => setStockDismissed(true)}
             className="cafe-restock-dismiss"
           >
             ×
-          </button>
+          </UiIconButton>
         </div>
       )}
-      <SceneDevPanel scene="cafe" />
     </main>
   )
 }

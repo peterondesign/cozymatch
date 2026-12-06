@@ -1,28 +1,169 @@
 .game-scene-content{width:100%;height:100%}
-.matcha-loader{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 35%,#fff8e6,#f3e2be);color:#67472d;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif;opacity:1;transition:opacity .38s ease}
+
+.matcha-loader{
+  position:fixed;
+  inset:0;
+  z-index:1000;
+  overflow:hidden;
+  color:#4b3827;
+  background:
+    linear-gradient(180deg,rgba(255,255,255,.08) 0%,rgba(255,250,238,.12) 42%,rgba(255,250,238,.92) 78%,#fffaf0 100%),
+    url('/assets/loading/background_loader_matcha_assets.jpeg') center / cover no-repeat;
+  font-family:"Avenir Next","Trebuchet MS","Segoe UI",sans-serif;
+  opacity:1;
+  transition:opacity .38s ease;
+}
+
 .matcha-loader-fade{opacity:0;pointer-events:none}
-.matcha-loader::before,.matcha-loader::after{content:"";position:absolute;bottom:-90px;width:350px;height:200px;border-radius:50%;background:#c9ce87;filter:blur(1px);pointer-events:none}
-.matcha-loader::before{left:-90px;transform:rotate(15deg)}
-.matcha-loader::after{right:-110px;transform:rotate(-18deg);background:#b4c078}
-.matcha-loader-card{position:relative;z-index:1;width:min(420px,100%);overflow:hidden;border:1px solid #fff9e9;border-radius:28px;background:#fff7e6;box-shadow:0 20px 70px #82613522,0 3px 8px #82613512}
-.matcha-loader-art{aspect-ratio:4/3;overflow:hidden;background:#d9b677}
-.matcha-loader-art canvas{display:block;width:100%;height:100%;filter:none;border-radius:0}
-.matcha-loader-copy{padding:24px 30px 28px;text-align:center}
-.matcha-loader-eyebrow{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#8f9b51;font-weight:800}
-.matcha-loader h1{font-size:24px;line-height:1.3;margin:10px 0;color:inherit;letter-spacing:-.04em}
-.matcha-loader p{font-size:14px;min-height:20px;margin:0 0 18px;font-weight:500;line-height:1.5;color:#947650}
-.matcha-loader-steps{display:flex;gap:6px;max-width:250px;margin:0 auto 18px}
-.matcha-loader-steps span{height:5px;flex:1;background:#e8dbb9;border-radius:10px;transition:background .3s}
-.matcha-loader-steps .active{background:#96ab53}
-.matcha-loader-destination{font-size:11px;letter-spacing:.06em;color:#9b865e}
-.matcha-loader button{display:block;margin:15px auto 0;border:1px solid #aeb674;border-radius:12px;padding:10px 18px;color:#51652d;background:#e4e9bb}
-.matcha-loader-night{background:radial-gradient(ellipse at 50% 35%,#273b43,#101d30);color:#f3e4c4}
-.matcha-loader-night::before,.matcha-loader-night::after{background:#2b433e}
-.matcha-loader-night .matcha-loader-card{background:#22353b;border-color:#53614b;box-shadow:0 20px 80px #040d2144,0 0 70px #efbd5b0d}
-.matcha-loader-night .matcha-loader-eyebrow{color:#c6cd93}
-.matcha-loader-night p{color:#d2c49f}
-.matcha-loader-night .matcha-loader-destination{color:#adbaae}
-.matcha-loader-night .matcha-loader-steps span{background:#3c504b}
-.matcha-loader-night .matcha-loader-steps .active{background:#dfc57f}
-@media(max-width:500px){.matcha-loader{padding:24px}.matcha-loader-copy{padding:21px 22px 24px}.matcha-loader h1{font-size:22px}}
-@media(prefers-reduced-motion:reduce){.matcha-loader-steps span{transition:none}}
+
+.matcha-loader-card{
+  position:absolute;
+  inset:0;
+  z-index:1;
+  width:100%;
+  height:100%;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:flex-end;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  backdrop-filter:none;
+  padding:0;
+}
+
+.matcha-loader-brand{
+  position:absolute;
+  top:clamp(28px,6vh,72px);
+  left:50%;
+  width:min(380px,72vw);
+  height:clamp(130px,20vh,210px);
+  display:grid;
+  place-items:center;
+  transform:translateX(-50%);
+  margin:0;
+}
+
+.matcha-loader-brand img{
+  display:block;
+  width:100%;
+  max-height:100%;
+  object-fit:contain;
+  filter:drop-shadow(0 12px 18px rgba(62,47,30,.12));
+}
+
+.matcha-loader-copy{
+  width:min(520px,calc(100vw - 32px));
+  margin:0 auto clamp(34px,8vh,78px);
+  text-align:center;
+}
+
+.matcha-loader p{
+  min-height:28px;
+  margin:0 0 12px;
+  color:#4e3d2b;
+  font-size:clamp(16px,3vw,21px);
+  font-weight:800;
+  line-height:1.35;
+  text-shadow:0 2px 12px rgba(255,250,238,.75);
+}
+
+.matcha-loader p.is-error{color:#9a4034}
+
+.matcha-loader-progress{
+  width:min(360px,calc(100vw - 48px));
+  margin:0 auto 10px;
+}
+
+.matcha-loader-progress .cozy-ui-progress{
+  gap:10px;
+  padding-top:0;
+}
+
+.matcha-loader-progress .cozy-ui-progress-track{
+  height:12px;
+  background:rgba(255,250,238,.72);
+  border:1px solid rgba(112,92,62,.18);
+  box-shadow:inset 0 1px 2px rgba(92,67,44,.10);
+}
+
+.matcha-loader-progress .cozy-ui-progress-fill{
+  background:linear-gradient(180deg,#b2cc78 0%,#7e9f43 100%);
+  transition:width .16s linear;
+}
+
+.matcha-loader-progress .cozy-ui-progress-value{
+  min-width:44px;
+  font-size:14px;
+  font-weight:850;
+  color:#4b3827;
+  text-shadow:0 1px 8px rgba(255,250,238,.8);
+}
+
+.matcha-loader-destination{
+  display:block;
+  min-height:18px;
+  color:#63703f;
+  font-size:11px;
+  font-weight:850;
+  letter-spacing:.09em;
+  text-transform:uppercase;
+  text-shadow:0 1px 8px rgba(255,250,238,.8);
+}
+
+.matcha-loader button{
+  display:block;
+  margin:14px auto 0;
+  border:1px solid #aeb674;
+  border-radius:12px;
+  padding:10px 18px;
+  color:#51652d;
+  background:#e4e9bb;
+  cursor:pointer;
+}
+
+.matcha-loader-night{
+  background:
+    linear-gradient(180deg,rgba(32,45,66,.12) 0%,rgba(18,29,48,.18) 48%,rgba(18,29,48,.82) 100%),
+    url('/assets/loading/background_loader_matcha_assets.jpeg') center / cover no-repeat;
+  color:#f3e4c4;
+}
+
+.matcha-loader-night p,
+.matcha-loader-night .matcha-loader-destination,
+.matcha-loader-night .cozy-ui-progress-value{
+  color:#fff4d8;
+  text-shadow:0 2px 10px rgba(16,26,44,.72);
+}
+
+@media(max-width:500px){
+  .matcha-loader-brand{
+    top:clamp(18px,5vh,44px);
+    width:min(280px,82vw);
+    height:clamp(112px,18vh,160px);
+  }
+  .matcha-loader-copy{
+    bottom:clamp(22px,5vh,46px);
+  }
+  .matcha-loader p{font-size:16px}
+  .matcha-loader-progress{width:min(300px,calc(100vw - 48px))}
+}
+
+@media(max-height:540px){
+  .matcha-loader-brand{
+    top:10px;
+    width:min(230px,58vw);
+    height:100px;
+  }
+  .matcha-loader-copy{
+    bottom:16px;
+  }
+  .matcha-loader p{margin-bottom:8px;font-size:14px}
+  .matcha-loader-progress{margin-bottom:6px}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .matcha-loader,.matcha-loader-progress .cozy-ui-progress-fill{transition:none}
+}

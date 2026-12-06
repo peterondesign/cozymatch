@@ -4,6 +4,9 @@ import { playSfx } from '../sfx'
 import { useGrocerStore } from '../store'
 import { formatInGameTime } from './gameData'
 import { getLevelCompletion, useGameStore } from './gameStore'
+import { UiButton } from '../visual-system/ui/Button'
+import { HudChip } from '../visual-system/ui/HudChip'
+import { CoinIcon, MoonIcon, SunIcon, CoreIcon, MenuIcon } from '../visual-system/ui/icons'
 
 type Props = {
   /** When true (Grocer3D), renders id="coins" so the imperative grocer script can drive the number directly. */
@@ -52,27 +55,26 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft }: Prop
       {extraLeft}
 
       {/* Gold pill */}
-      <div className="cozy-hud-pill cozy-hud-gold" title="Gold balance">
-        <span className="cozy-coin-dot" aria-hidden="true" />
+      <HudChip variant="cocoa" icon={<CoinIcon size={28} />}>
         <b id={grocerManaged ? 'coins' : undefined} aria-label="Gold balance">
           {grocerManaged ? coins : formattedGold}
         </b>
         {earnedPop && earnedPop.key > 0 && (
           <em key={earnedPop.key} className="cozy-gold-pop">+{earnedPop.amount}</em>
         )}
-      </div>
+      </HudChip>
 
       {/* Time pill */}
-      <div className="cozy-hud-pill cozy-hud-time" title="In-game time">
-        <span className="cozy-hud-ico" aria-hidden="true">{isEvening ? '🌙' : '☀️'}</span>
-        <span>{formattedTime}</span>
-      </div>
+      <HudChip variant="cream" icon={isEvening ? <MoonIcon size={22} /> : <SunIcon size={22} />}>
+        {formattedTime}
+      </HudChip>
 
       {/* Level pill + Objectives Popover */}
       <div className="cozy-level-wrap">
-        <button
-          type="button"
+        <UiButton
+          variant="tertiary"
           className={`cozy-hud-pill cozy-hud-btn cozy-hud-level${popoverOpen ? ' is-open' : ''}`}
+          icon={<CoreIcon id="sprout" size={24} />}
           aria-expanded={popoverOpen}
           aria-haspopup="dialog"
           onMouseEnter={() => playSfx('menuHover')}
@@ -81,10 +83,9 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft }: Prop
             setPopoverOpen(v => !v)
           }}
         >
-          <span className="cozy-level-star" aria-hidden="true">★</span>
           <span>Level {currentLevel}</span>
           <em className="cozy-level-progress-badge">{levelInfo.completedCount}/{levelInfo.totalCount}</em>
-        </button>
+        </UiButton>
 
         {popoverOpen && (
           <div className="cozy-objectives-popover" role="dialog" aria-label={`Level ${currentLevel} objectives`}>
@@ -113,8 +114,8 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft }: Prop
             </ul>
             <div className="cozy-obj-foot">
               <span>Reward: <b>✦ {levelInfo.def.rewardGold} gold</b></span>
-              <button
-                type="button"
+              <UiButton
+                variant="tertiary"
                 className="cozy-obj-journey-btn"
                 onMouseEnter={() => playSfx('menuHover')}
                 onClick={() => {
@@ -124,29 +125,27 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft }: Prop
                 }}
               >
                 All levels →
-              </button>
+              </UiButton>
             </div>
           </div>
         )}
       </div>
 
       {/* Menu button */}
-      <button
-        type="button"
+      <UiButton
+        variant="tertiary"
         className="cozy-hud-pill cozy-hud-btn cozy-hud-menu-btn"
         aria-label="Open pause menu (Escape)"
+        icon={<MenuIcon size={22} />}
         onMouseEnter={() => playSfx('menuHover')}
         onClick={() => {
           playSfx('menuOpen')
           openMenu('main')
         }}
       >
-        <span className="cozy-hamburger" aria-hidden="true">
-          <i /><i /><i />
-        </span>
         <span className="cozy-menu-label">Menu</span>
         <kbd className="cozy-esc-key">Esc</kbd>
-      </button>
+      </UiButton>
     </div>
   )
 }

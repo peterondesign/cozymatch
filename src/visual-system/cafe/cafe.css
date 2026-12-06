@@ -36,6 +36,14 @@
   color: #7a5a41;
 }
 
+.vs-cafe-header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .vs-cafe-toggle {
   display: inline-flex;
   flex-shrink: 0;

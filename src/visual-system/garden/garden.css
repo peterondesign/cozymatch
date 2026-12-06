@@ -44,6 +44,14 @@
   font-weight: 500;
 }
 
+.vs-garden-header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .vs-garden-toggle {
   display: flex;
   gap: 4px;
@@ -189,4 +197,43 @@
   background: #556d43;
   border-color: #556d43;
   color: #ffffff;
+}
+
+.vs-garden-live-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.vs-garden-live-btn {
+  padding: 7px 14px;
+  border: 1px solid rgba(56, 72, 50, 0.22);
+  border-radius: 999px;
+  background: #556d43;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.vs-garden-live-progress {
+  min-width: 120px;
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 700;
+  opacity: 0.82;
+}
+
+.vs-garden-notice {
+  min-height: 20px;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #556d43;
+}
+
+.vs-garden--clay .vs-garden-notice {
+  color: #d4d7df;
 }

@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { useGLTF, useTexture } from '@react-three/drei'
+import { useTexture } from '@react-three/drei'
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
@@ -25,17 +25,13 @@ function clockNightFactor(fallbackNight: boolean): number {
 }
 import { PARK_V2_BOUNDS, PARK_V2_CAMERA } from './parkV2Config'
 import { ParkV2Props } from './ParkV2Props'
-import { upgradeParkMaterial } from './parkMaterialLab'
 import { PlanarReflection } from './parkPlanarReflection'
 import { ParkCharacter3D } from './ParkV2Figures'
 import { ParkOwnerCharacter } from './ParkOwnerCharacter'
 import { ParkClickMarker, createGroundClick, recordGroundClick } from './ParkClickMarker'
-import { ParkV2Sim, surfaceAt, type ParkContext, type PortalId } from './parkV2Sim'
+import { ParkV2Sim, PORTAL_SPOTS, surfaceAt, type ParkContext, type PortalId } from './parkV2Sim'
 
 export type ParkV2Controls = { interact: () => void; wave: () => void }
-
-useGLTF.preload('/assets/park-v2/park-terrain.glb')
-useGLTF.preload('/assets/park-v2/park-horizon.glb')
 
 /** Keeps 16:9 Park_v2.webp framing on desktop, fills viewport on mobile, and supports click-and-hold drag panning within XYZ bounds. */
 function CalibratedCamera({ sim }: { sim: ParkV2Sim }) {
@@ -286,9 +282,6 @@ function makeHorizonHillMaterial(baseHex: string, rimHex: string, hazeStrength: 
 
 /** Layer 1C + Layer 2A: Blender-sculpted AO-baked terrain + painterly atmospheric horizon hills. */
 function BlenderTerrainAndHorizon({ night }: { night: boolean }) {
-  const terrain = useGLTF('/assets/park-v2/park-terrain.glb')
-  const horizon = useGLTF('/assets/park-v2/park-horizon.glb')
-
   const hillMats = useMemo(
     () => ({
       near_hill: makeHorizonHillMaterial('#9ab06a', '#e4dc9a', 0.2),
@@ -297,34 +290,28 @@ function BlenderTerrainAndHorizon({ night }: { night: boolean }) {
     }),
     [],
   )
+  const terrainGeometry = useMemo(() => {
+    const geometry = new THREE.PlaneGeometry(64, 46, 28, 20)
+    const position = geometry.attributes.position
+    for (let index = 0; index < position.count; index += 1) {
+      const x = position.getX(index)
+      const z = position.getY(index)
+      position.setZ(index, -0.36 + Math.sin(x * 0.18) * 0.08 + Math.cos(z * 0.15) * 0.07)
+    }
+    position.needsUpdate = true
+    geometry.rotateX(-Math.PI / 2)
+    geometry.computeVertexNormals()
+    return geometry
+  }, [])
+  const terrainMaterial = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: '#a9b56c', roughness: 0.94, metalness: 0 }),
+    [],
+  )
 
   useEffect(() => {
-    terrain.scene.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const mesh = obj as THREE.Mesh
-        mesh.receiveShadow = true
-        mesh.castShadow = false
-        if (mesh.material instanceof THREE.MeshStandardMaterial) {
-          mesh.material.color.setRGB(1.16, 1.10, 1.14)
-          if (mesh.material.map) {
-            mesh.material.map.anisotropy = 16
-            mesh.material.map.needsUpdate = true
-          }
-          mesh.material = upgradeParkMaterial(mesh.material, 'terrain')
-        }
-      }
-    })
-    horizon.scene.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const mesh = obj as THREE.Mesh
-        mesh.receiveShadow = false
-        mesh.castShadow = false
-        const key = obj.name as keyof typeof hillMats
-        if (hillMats[key]) mesh.material = hillMats[key]
-      }
-    })
+    terrainMaterial.color.set(night ? '#7d875e' : '#a9b56c')
     markSceneReady()
-  }, [terrain, horizon, hillMats])
+  }, [hillMats, night, terrainGeometry, terrainMaterial])
 
   useFrame((_, dt) => {
     const targetNight = Math.max(night ? 1 : 0, clockNightFactor(night))
@@ -335,8 +322,21 @@ function BlenderTerrainAndHorizon({ night }: { night: boolean }) {
 
   return (
     <>
-      <primitive object={terrain.scene} />
-      <primitive object={horizon.scene} />
+      <mesh geometry={terrainGeometry} material={terrainMaterial} receiveShadow />
+      <group position={[0, 0.2, -17]}>
+        <mesh position={[-14, 3.8, 0]} scale={[11, 4.2, 2.4]}>
+          <sphereGeometry args={[1, 32, 18]} />
+          <primitive object={hillMats.near_hill} attach="material" />
+        </mesh>
+        <mesh position={[0, 4.8, -1]} scale={[14, 5.2, 2.8]}>
+          <sphereGeometry args={[1, 32, 18]} />
+          <primitive object={hillMats.mid_hill} attach="material" />
+        </mesh>
+        <mesh position={[15, 5.8, -2]} scale={[13, 6, 3.2]}>
+          <sphereGeometry args={[1, 32, 18]} />
+          <primitive object={hillMats.far_hill} attach="material" />
+        </mesh>
+      </group>
       {/* Grass skirt starting strictly south of the park edge (z >= 16) so it never covers the river */}
       <mesh position={[0, -0.06, 106]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[180, 180]} />
@@ -657,6 +657,7 @@ export function ParkV2Scene({
   const sim = useMemo(() => new ParkV2Sim(), [])
   const groundClick = useMemo(createGroundClick, [])
   const settings = useSceneLighting((s) => s.profiles.park[night ? 'night' : 'day'])
+  const menuOpen = useGameStore((state) => state.menuOpen)
 
   const onGroundClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
@@ -674,6 +675,7 @@ export function ParkV2Scene({
 
   return (
     <Canvas
+      frameloop={menuOpen ? 'never' : 'always'}
       shadows
       dpr={[1, 1.5]}
       camera={{ fov: PARK_V2_CAMERA.fov, position: [...PARK_V2_CAMERA.position], near: 0.2, far: 240 }}
@@ -693,6 +695,19 @@ export function ParkV2Scene({
       <Suspense fallback={null}>
         <ParkV2Props night={night} cafeLight={settings.cafeLight} grocerLight={settings.grocerLight} />
       </Suspense>
+      {PORTAL_SPOTS.map((portal) => (
+        <mesh
+          key={`portal-hit-${portal.id}`}
+          position={[portal.x, 0.12, portal.z]}
+          onClick={(event) => {
+            event.stopPropagation()
+            onPortal(portal.id)
+          }}
+        >
+          <circleGeometry args={[portal.radius * 0.82, 32]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ))}
       <SimulationRunner
         sim={sim}
         movement={movement}

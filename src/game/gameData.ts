@@ -1,4 +1,5 @@
 import { grocerCatalog } from '../grocerCatalog'
+import { playableScenePath, sceneFromRoute } from './core/sceneRegistry'
 
 export const CONTACT_US_URL = 'https://tally.so/r/810XRA'
 
@@ -397,18 +398,9 @@ export function formatInGameTime(totalMinutes: number): string {
 }
 
 export function scenePath(scene: SceneId): string {
-  switch (scene) {
-    case 'park': return '/park'
-    case 'grocer': return '/grocer'
-    case 'cafe': return '/cafe'
-    case 'garden': return '/garden'
-  }
+  return playableScenePath(scene)
 }
 
 export function sceneFromPath(pathname: string): SceneId {
-  const p = pathname.replace(/\/+$/, '').toLowerCase()
-  if (p === '/park') return 'park'
-  if (p === '/cafe' || p === '/counter') return 'cafe'
-  if (p === '/garden') return 'garden'
-  return 'grocer'
+  return sceneFromRoute(pathname)
 }

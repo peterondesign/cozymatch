@@ -170,6 +170,25 @@ export function MoonIcon({ size = 22 }: { size?: number }) {
   )
 }
 
+export function SunIcon({ size = 22 }: { size?: number }) {
+  const rays = Array.from({ length: 8 }, (_, index) => {
+    const angle = (index * Math.PI) / 4
+    const x1 = 14 + Math.cos(angle) * 8
+    const y1 = 14 + Math.sin(angle) * 8
+    const x2 = 14 + Math.cos(angle) * 11
+    const y2 = 14 + Math.sin(angle) * 11
+    return <line key={index} x1={x1} y1={y1} x2={x2} y2={y2} />
+  })
+
+  return (
+    <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <g stroke="#d6911c" strokeWidth="1.8" strokeLinecap="round">{rays}</g>
+      <circle cx="14" cy="14" r="5.6" fill="#f5b83c" stroke="#d6911c" strokeWidth="0.9" />
+      <path d="M11.5 11.6C12.4 10.7 13.7 10.3 14.8 10.5" stroke="#fff1a6" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 export function StarIcon({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden="true">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { UiIconButton } from './visual-system/ui/Button'
 
 export type Movement = { up: boolean; down: boolean; left: boolean; right: boolean }
 export const emptyMovement = (): Movement => ({ up: false, down: false, left: false, right: false })
@@ -45,7 +46,18 @@ export function DPad({ movement, horizontalVerb = 'Turn', diagonals = false }: D
     directions.forEach(direction => { movement.current[direction] = false })
   }
   const button = (key: string, className: string, label: string, glyph: string, ...directions: (keyof Movement)[]) =>
-    <button key={key} className={className} data-dir={directions.length === 1 ? ({ up: 'fwd', down: 'back', left: 'left', right: 'right' } as const)[directions[0]] : undefined} aria-label={label} onPointerDown={start(...directions)} onPointerUp={end(...directions)} onPointerCancel={end(...directions)} onLostPointerCapture={end(...directions)}>{glyph}</button>
+    <UiIconButton
+      key={key}
+      label={label}
+      className={className}
+      data-dir={directions.length === 1 ? ({ up: 'fwd', down: 'back', left: 'left', right: 'right' } as const)[directions[0]] : undefined}
+      onPointerDown={start(...directions)}
+      onPointerUp={end(...directions)}
+      onPointerCancel={end(...directions)}
+      onLostPointerCapture={end(...directions)}
+    >
+      {glyph}
+    </UiIconButton>
   return <div className={`dpad${diagonals ? ' dpad-eight' : ''}`} aria-label="Movement controls">
     {(['up', 'left', 'down', 'right'] as const).map(direction =>
       button(direction, `dpad-${direction}`, `${direction === 'left' || direction === 'right' ? horizontalVerb : 'Move'} ${direction}`, arrows[direction], direction))}

@@ -1,14 +1,38 @@
 import { useState } from 'react'
 import type { CafeUpgrade } from './gameData'
+import { UiImage } from '../visual-system/ui/Image'
+import starterStandImg from '../visual-system/ui/assets/stands/starter-stand.png'
+import matchaCafeImg from '../visual-system/ui/assets/stands/matcha-cafe.png'
+import teaHouseImg from '../visual-system/ui/assets/stands/tea-house.png'
+import hangingSignImg from '../visual-system/ui/assets/personalise/hanging-sign.png'
+import lanternImg from '../visual-system/ui/assets/personalise/lantern.png'
+import matchaBowlWhiskImg from '../visual-system/ui/assets/personalise/matcha-bowl-whisk.png'
+import pinkFlowerImg from '../visual-system/ui/assets/personalise/pink-flower.png'
+import stripedAwningImg from '../visual-system/ui/assets/personalise/striped-awning.png'
+
+const PREVIEW_IMAGES: Record<CafeUpgrade['previewKind'], string> = {
+  'small-cafe': starterStandImg,
+  'medium-cafe': matchaCafeImg,
+  'large-cafe': teaHouseImg,
+  stools: matchaBowlWhiskImg,
+  'oak-tables': starterStandImg,
+  'sakura-booths': pinkFlowerImg,
+  lanterns: lanternImg,
+  'fairy-lights': hangingSignImg,
+  chandelier: stripedAwningImg,
+  'matcha-ferns': matchaBowlWhiskImg,
+  'hanging-ivy': hangingSignImg,
+  'sakura-bonsai': pinkFlowerImg,
+}
 
 /** Studio-rendered cozy PNG previews generated via FAL for every café size and decoration upgrade. */
 export function UpgradePreviewArt({ kind }: { kind: CafeUpgrade['previewKind'] }) {
   const [fallback, setFallback] = useState(false)
   if (!fallback) {
     return (
-      <img
+      <UiImage
         className="upg-art"
-        src={`/assets/upgrades/${kind}.png`}
+        src={PREVIEW_IMAGES[kind]}
         alt=""
         loading="lazy"
         onError={() => setFallback(true)}

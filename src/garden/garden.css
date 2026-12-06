@@ -7,6 +7,7 @@
 .garden-tab{border:2px solid transparent;background:#fff0d3f2;color:#66472f;border-radius:20px;padding:9px 18px;font:inherit;font-size:17px;box-shadow:0 3px 8px #65492b44;cursor:pointer}
 .garden-tab[aria-selected=true]{border-color:#f0c25a;box-shadow:0 0 0 3px #ffe08a88,0 3px 8px #65492b44}
 .garden-arrow{position:absolute;z-index:30;top:46%;width:46px;height:46px;border-radius:50%;border:1px solid #e6c997;background:#fff0d3f2;color:#66472f;font-size:28px;line-height:1;box-shadow:0 3px 8px #65492b44;cursor:pointer}
+.garden-arrow.cozy-ui-icon-btn{width:46px;height:46px;padding:0}
 .garden-arrow-left{left:24px}
 .garden-arrow-right{left:auto;right:400px}
 .garden-stage{position:absolute;z-index:10;left:calc(50% - 180px);top:50%;transform:translate(-50%,-46%);width:min(44vw,560px);height:min(44vh,420px);pointer-events:none}
@@ -29,6 +30,7 @@
 .garden-primary-button{width:100%;border:2px solid #cfe2b4;background:linear-gradient(180deg,#7fb34d,#4f8a2e);color:#fffdf2;border-radius:20px;padding:16px 20px;font:inherit;font-size:24px;font-weight:700;box-shadow:0 5px 12px #3d5c2a66;cursor:pointer}
 .garden-primary-button:disabled{background:linear-gradient(180deg,#8f9b78,#6f7d5a);border-color:#b8c3a2;cursor:default}
 .garden-chip{border:1px solid #e6c997;background:#fff0d3f2;color:#66472f;border-radius:12px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}
+.garden-chip.cozy-ui-btn{min-height:0;padding:6px 12px;border-radius:12px}
 .garden-support{margin:0;background:#fff4d8e6;border-radius:12px;padding:5px 12px;font-size:14px;text-align:center;box-shadow:0 2px 5px #7f572b33}
 .garden-panel{position:absolute;z-index:20;top:130px;right:28px;bottom:110px;width:340px;overflow:auto;background:#fff7e4f5;border:2px solid #e3c38f;border-radius:22px;padding:18px;box-shadow:0 6px 18px #5d3f1f44;pointer-events:auto}
 .garden-panel-head{display:flex;align-items:center;gap:12px;border-bottom:1px solid #e6d5b9;padding-bottom:12px}

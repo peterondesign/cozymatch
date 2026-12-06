@@ -5,6 +5,11 @@ import './garden.css'
 import type { ParkLook } from '../park/park-look'
 import { GARDEN_INGREDIENTS } from './garden-ingredients'
 import { GardenScene } from './GardenScene'
+import { GARDEN_PLANTS, GARDEN_STAGES, stageIndex, type GardenPlantId } from '../../garden/gardenCatalog'
+import { useGardenStore } from '../../garden/gardenStore'
+import { useGrocerStore } from '../../store'
+import { formatGrowth, getPlantStatus } from '../../garden/gardenLogic'
+import { playSfx } from '../../sfx'
 
 const LOOKS: { id: ParkLook; label: string }[] = [
   { id: 'colour', label: 'Colour' },
@@ -15,8 +20,38 @@ const LOOKS: { id: ParkLook; label: string }[] = [
 export function GardenPage() {
   const [look, setLook] = useState<ParkLook>('colour')
   const [index, setIndex] = useState(0)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [now, setNow] = useState(() => useGardenStore.getState().now())
+  const plants = useGardenStore(state => state.plants)
+  const syncGarden = useGardenStore(state => state.sync)
+  const maintain = useGardenStore(state => state.maintain)
+  const harvest = useGardenStore(state => state.harvest)
+  const growAgain = useGardenStore(state => state.growAgain)
+  const addToPantry = useGrocerStore(state => state.addToPantry)
 
   const current = GARDEN_INGREDIENTS[index]
+  const matchingPlant = GARDEN_PLANTS.find(plant =>
+    (plant.id === 'matcha' && current.id === 'matcha-powder') ||
+    (plant.id === 'strawberry' && current.id === 'strawberries') ||
+    (plant.id === 'blueberry' && current.id === 'blueberries') ||
+    (plant.id === 'peach' && current.id === 'peach-slices') ||
+    (plant.id === 'tea' && current.id === 'tea') ||
+    (plant.id === 'honey' && current.id === 'honey')
+  )
+  const plantProgress = matchingPlant ? plants[matchingPlant.id as GardenPlantId] : null
+  const status = plantProgress ? getPlantStatus(plantProgress, now) : null
+  const growth = plantProgress?.growth ?? 0
+
+  useEffect(() => {
+    syncGarden()
+  }, [syncGarden])
+
+  useEffect(() => {
+    const updateNow = () => setNow(useGardenStore.getState().now())
+    updateNow()
+    const id = window.setInterval(updateNow, 1000)
+    return () => window.clearInterval(id)
+  }, [])
 
   const prev = useCallback(() => {
     setIndex(i => (i - 1 + GARDEN_INGREDIENTS.length) % GARDEN_INGREDIENTS.length)
@@ -35,6 +70,38 @@ export function GardenPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [prev, next])
 
+  const handlePrimaryAction = useCallback(() => {
+    if (!matchingPlant) {
+      setNotice('This ingredient is available in the visual stage reference, but it is not yet a growable game plant.')
+      return
+    }
+    const garden = useGardenStore.getState()
+    const currentStatus = getPlantStatus(garden.plants[matchingPlant.id], garden.now())
+    if (currentStatus === 'ready') {
+      const result = harvest(matchingPlant.id)
+      if (result.ok) {
+        addToPantry(matchingPlant.pantryId, matchingPlant.harvestYield)
+        playSfx('checkout')
+        setNotice(`Harvested ${matchingPlant.harvestYield} ${matchingPlant.rewardName}.`)
+      } else {
+        setNotice(result.reason ?? null)
+      }
+      return
+    }
+    if (currentStatus === 'harvested') {
+      const result = growAgain(matchingPlant.id)
+      setNotice(result.ok ? 'Growing again.' : result.reason ?? null)
+      return
+    }
+    const result = maintain(matchingPlant.id, matchingPlant.maintenance[0].id)
+    if (result.ok) {
+      playSfx('addToCart')
+      setNotice(`${matchingPlant.maintenance[0].done}.`)
+    } else {
+      setNotice(result.reason ?? null)
+    }
+  }, [addToPantry, growAgain, harvest, maintain, matchingPlant])
+
   return (
     <div className={`vs-garden vs-garden--${look}`}>
       <header className="vs-garden-bar">
@@ -45,17 +112,19 @@ export function GardenPage() {
           </p>
         </div>
 
-        <div className="vs-garden-toggle" role="group" aria-label="Surface look">
-          {LOOKS.map(option => (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={look === option.id}
-              onClick={() => setLook(option.id)}
-            >
-              {option.label}
-            </button>
-          ))}
+        <div className="vs-garden-header-right">
+          <div className="vs-garden-toggle" role="group" aria-label="Surface look">
+            {LOOKS.map(option => (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={look === option.id}
+                onClick={() => setLook(option.id)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
@@ -106,6 +175,25 @@ export function GardenPage() {
             </button>
           ))}
         </div>
+        {matchingPlant && plantProgress && (
+          <div className="vs-garden-live-row">
+            <button type="button" className="vs-garden-live-btn" onClick={handlePrimaryAction}>
+              {status === 'ready'
+                ? 'Harvest'
+                : status === 'harvested'
+                  ? 'Grow Again'
+                  : matchingPlant.maintenance[0].verb}
+            </button>
+            <span className="vs-garden-live-progress">
+              {formatGrowth(growth)}% · {GARDEN_STAGES[stageIndex(growth)]}
+            </span>
+          </div>
+        )}
+        {notice && (
+          <div className="vs-garden-notice" role="status">
+            {notice}
+          </div>
+        )}
       </footer>
     </div>
   )

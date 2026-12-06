@@ -6,11 +6,8 @@ import milkImg from '../assets/inventory/milk.png'
 import waterImg from '../assets/inventory/water.png'
 import iceCubesImg from '../assets/inventory/ice-cubes.png'
 import teaJarImg from '../assets/inventory/tea-jar.png'
-import {
-  BackButton,
-  SatchelIcon,
-  WarningBadge,
-} from './UiChromeIcons'
+import { BackButton, SatchelIcon } from './UiChromeIcons'
+import { InventorySlot } from './InventorySlot'
 
 type InventoryItemData = {
   id: string
@@ -86,45 +83,6 @@ const INVENTORY_ITEMS_RIGHT: InventoryItemData[] = [
   },
 ]
 
-function InventoryItemCard({ item }: { item: InventoryItemData }) {
-  const percentage = Math.round((item.count / item.total) * 100)
-
-  return (
-    <div className="cozy-ui-inventory-item-card">
-      <div className="cozy-ui-inventory-item-art">
-        <img src={item.img} alt={item.name} className="cozy-ui-inventory-item-img" />
-      </div>
-
-      <div className="cozy-ui-inventory-item-info">
-        <div className="cozy-ui-inventory-item-header">
-          <span className="cozy-ui-inventory-item-name">{item.name}</span>
-          <span className="cozy-ui-inventory-item-count">
-            {item.count} / {item.total}
-          </span>
-        </div>
-
-        <div className="cozy-ui-inventory-bar-wrapper">
-          <div
-            className="cozy-ui-inventory-bar-track"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={item.total}
-            aria-valuenow={item.count}
-            aria-label={`${item.name} ${item.count} of ${item.total}`}
-          >
-            <div
-              className={`cozy-ui-inventory-bar-fill cozy-ui-inventory-bar-fill--${item.barTone}`}
-              style={{ width: `${percentage}%` }}
-            />
-          </div>
-
-          {item.hasWarning && <WarningBadge />}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export function InventoryCard() {
   return (
     <article className="cozy-ui-screen-card cozy-ui-inventory-card" aria-label="Inventory">
@@ -144,13 +102,13 @@ export function InventoryCard() {
       <div className="cozy-ui-inventory-grid">
         <div className="cozy-ui-inventory-column">
           {INVENTORY_ITEMS_LEFT.map(item => (
-            <InventoryItemCard key={item.id} item={item} />
+            <InventorySlot key={item.id} name={item.name} count={item.count} total={item.total} image={item.img} barTone={item.barTone} warning={item.hasWarning} />
           ))}
         </div>
 
         <div className="cozy-ui-inventory-column">
           {INVENTORY_ITEMS_RIGHT.map(item => (
-            <InventoryItemCard key={item.id} item={item} />
+            <InventorySlot key={item.id} name={item.name} count={item.count} total={item.total} image={item.img} barTone={item.barTone} warning={item.hasWarning} />
           ))}
         </div>
       </div>

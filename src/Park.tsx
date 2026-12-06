@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { emptyMovement } from './Hud'
 import { SceneHud } from './SceneHud'
-import { SceneDevPanel } from './SceneDevPanel'
 import { ParkDialogueModal } from './levels/LevelBadge'
 import { getLevel } from './levels/levelCatalog'
 import { useProgressionStore } from './levels/progressionStore'
@@ -11,12 +10,12 @@ import { useGrocerStore } from './store'
 import { useGameStore } from './game/gameStore'
 import { isNight, saveNight } from './sceneLifecycle'
 import { playSfx } from './sfx'
+import { UiButton } from './visual-system/ui/Button'
 
 const keyMap: Record<string, 'up' | 'down' | 'left' | 'right'> = {
   w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down',
   a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right',
 }
-const overlayModes = ['off', 'half', 'full'] as const
 
 export function Park() {
   const restockShelves = useGrocerStore(state => state.restockShelves)
@@ -35,7 +34,6 @@ export function Park() {
     window.addEventListener('cozy-theme-change', sync)
     return () => window.removeEventListener('cozy-theme-change', sync)
   }, [])
-  const [overlay, setOverlay] = useState<(typeof overlayModes)[number]>('off')
   const [dialogueOpen, setDialogueOpen] = useState(false)
   useEffect(() => { restockShelves() }, [restockShelves])
   useEffect(() => () => window.clearTimeout(noticeTimer.current), [])
@@ -94,17 +92,25 @@ export function Park() {
     <div className="park-scene">
       <ParkV2Scene night={night} movement={movement} controls={controls} onContext={setContext} onPortal={enterPortal} />
     </div>
-    {overlay !== 'off' && <img className={`park-reference park-reference-${overlay}`} src="/assets/reference/park.webp" alt="" aria-hidden="true" />}
     <SceneHud scene="park" coins={coins} notice={notice} movement={movement}>
       <div className="park-actions">
-        {context.canWave && <button onClick={() => { playSfx('wave'); controls.current?.wave(); setDialogueOpen(true) }}><kbd>F</kbd> 👋 Wave & Chat</button>}
-        {context.action && <button className="park-action-main" onClick={() => { playSfx(context.action === 'sit' ? 'sitBench' : context.action === 'stand' ? 'standUp' : 'uiClick'); controls.current?.interact() }}><kbd>E</kbd> {context.label}</button>}
+        {context.canWave && (
+          <UiButton variant="tertiary" onClick={() => { playSfx('wave'); controls.current?.wave(); setDialogueOpen(true) }}>
+            <kbd>F</kbd> Wave &amp; Chat
+          </UiButton>
+        )}
+        {context.action && (
+          <UiButton
+            variant="primary"
+            className="park-action-main"
+            onClick={() => { playSfx(context.action === 'sit' ? 'sitBench' : context.action === 'stand' ? 'standUp' : 'uiClick'); controls.current?.interact() }}
+          >
+            <kbd>E</kbd> {context.label}
+          </UiButton>
+        )}
       </div>
       <div className="movement-hint"><kbd>WASD</kbd> Move · <kbd>E</kbd> Interact / Sit · <kbd>F</kbd> Wave</div>
     </SceneHud>
     <ParkDialogueModal open={dialogueOpen} onClose={() => setDialogueOpen(false)} />
-    <SceneDevPanel scene="park">
-      <button onClick={() => setOverlay(mode => overlayModes[(overlayModes.indexOf(mode) + 1) % overlayModes.length])}>Reference: {overlay}</button>
-    </SceneDevPanel>
   </main>
 }

@@ -1,14 +1,26 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { drawMatcha, MATCHA_DURATION, matchaSteps } from './matchaAnimation'
+import { useEffect, useState, type ReactNode } from 'react'
 import { isNight, isSceneReady } from './sceneLifecycle'
+import { ProgressBar } from './visual-system/ui/HudChip'
+import './visual-system/ui/styles.css'
 import './matchaLoader.css'
 
+const LOADING_DURATION_MS = 4200
+
+const loadingVariants = [
+  'Gathering ingredients',
+  'Sifting matcha',
+  'Whisking gently',
+  'Pouring the first pour',
+  'Finishing the details',
+  'Opening the next scene',
+] as const
+
 export function MatchaLoader({ children }: { children: ReactNode }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
   const pathname = location.pathname.toLowerCase()
   const [visible, setVisible] = useState(() => !new URLSearchParams(location.search).has('noloader') && !pathname.startsWith('/visual-system'))
   const [fading, setFading] = useState(false)
   const [night, setNight] = useState(isNight)
+  const [percentage, setPercentage] = useState(0)
   const [step, setStep] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const destination = pathname.startsWith('/park') ? 'park'
@@ -42,18 +54,37 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!visible) return
-    const context = canvas.current?.getContext('2d')
-    if (!context) { setError('Your browser could not draw the loader. Please reload.'); return }
     const start = performance.now()
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
     let frame = 0
-    let shown = -1
     const render = (now: number) => {
       const elapsed = now - start
-      const next = reducedMotion ? 5 : Math.min(5, Math.floor((elapsed % MATCHA_DURATION) / MATCHA_DURATION * 6))
-      drawMatcha(context, reducedMotion ? MATCHA_DURATION - 1 : elapsed, night)
-      if (next !== shown) { shown = next; setStep(next) }
-      if (isSceneReady() && elapsed >= 280) {
+      const duration = reducedMotion ? 2400 : LOADING_DURATION_MS
+      const rawProgress = Math.min(100, (elapsed / duration) * 100)
+      const sceneReady = isSceneReady()
+      const cappedProgress = sceneReady ? Math.max(rawProgress, 96) : rawProgress
+      const nextStep = sceneReady
+        ? loadingVariants.length - 1
+        : Math.min(loadingVariants.length - 2, Math.floor((rawProgress / 100) * loadingVariants.length))
+      setPercentage(sceneReady ? Math.max(96, Math.round(cappedProgress)) : Math.round(rawProgress))
+      setStep(nextStep)
+
+      if (sceneReady && elapsed >= 280) {
+        setPercentage(100)
+        setStep(loadingVariants.length - 1)
+        setFading(true)
+        window.setTimeout(() => {
+          setVisible(false)
+          window.dispatchEvent(new Event('cozy-loader-done'))
+        }, 380)
+        return
+      }
+
+      // Some visual-system and future routes may not call markSceneReady().
+      // Keep the loader honest by completing the fallback animation after 4.2 seconds.
+      if (!sceneReady && elapsed >= duration) {
+        setPercentage(100)
+        setStep(loadingVariants.length - 1)
         setFading(true)
         window.setTimeout(() => {
           setVisible(false)
@@ -74,13 +105,17 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
     <div className="game-scene-content" inert={visible} aria-hidden={visible ? true : undefined}>{children}</div>
     {visible && <section className={`matcha-loader${night ? ' matcha-loader-night' : ''}${fading ? ' matcha-loader-fade' : ''}`} role="status" aria-label={`Preparing matcha before entering the ${destination}`} aria-busy={!error}>
       <div className="matcha-loader-card">
-        <div className="matcha-loader-art"><canvas ref={canvas} width={480} height={360} aria-label="Animated matcha preparation: gathering, sifting, whisking, pouring milk and latte art" /></div>
+        <div className="matcha-loader-brand" aria-label="Cozy Matcha Café">
+          <img src="/assets/brand/cozy_matcha_cafe_logo.svg" alt="Cozy Matcha Café" />
+        </div>
         <div className="matcha-loader-copy">
-          <span className="matcha-loader-eyebrow">{night ? 'A little evening ritual' : 'A little moment of calm'}</span>
-          <h1>Preparing your matcha…</h1>
-          <p>{error ?? matchaSteps[step]}</p>
-          <div className="matcha-loader-steps" aria-hidden="true">{matchaSteps.map((label, index) => <span key={label} className={index <= step ? 'active' : ''} />)}</div>
-          <span className="matcha-loader-destination">Next stop · {destination === 'cafe' ? 'Café' : destination === 'park' ? 'Cozy Park' : destination === 'garden' ? 'Garden' : destination === 'visual-system' ? 'Visual system' : 'Grocer'}</span>
+          <p className={error ? 'is-error' : ''}>{error ?? loadingVariants[step]}</p>
+          <div className="matcha-loader-progress">
+            <ProgressBar value={percentage} />
+          </div>
+          <span className="matcha-loader-destination">
+            Next stop · {destination === 'cafe' ? 'Café' : destination === 'park' ? 'Cozy Park' : destination === 'garden' ? 'Garden' : destination === 'visual-system' ? 'Visual system' : 'Grocer'}
+          </span>
           {error && <button onClick={() => location.reload()}>Reload scene</button>}
         </div>
       </div>
