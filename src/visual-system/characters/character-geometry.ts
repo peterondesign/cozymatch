@@ -1169,42 +1169,59 @@ export function createHoodieDetailsGeometries(): {
 // Character 4: Sculpted Full Beard & Open Jacket Lapels
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function createSculptedBeardGeometry(): THREE.BufferGeometry {
-  // Smooth volumetric beard & jawline coverage hugging the lower half of the sculpted head
-  const geom = new THREE.SphereGeometry(1, 36, 24, 0, Math.PI * 2, Math.PI * 0.46, Math.PI * 0.54)
-  const pos = geom.attributes.position
-  const v = new THREE.Vector3()
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i)
-    const nx = v.x
-    const ny = v.y
-    const nz = v.z
-    // Keep beard full on chin & lower cheeks, tapering cleanly toward the ears & back of jaw
-    const frontness = smoothstep(-0.25, 0.65, nz)
-    const scaleX = 0.184 + frontness * 0.008
-    const scaleY = 0.194 + frontness * 0.008
-    const scaleZ = 0.182 + frontness * 0.012
+export function createSculptedBeardGeometry(): {
+  chinBeard: THREE.BufferGeometry
+  mustache: THREE.BufferGeometry
+  sideburnL: THREE.BufferGeometry
+  sideburnR: THREE.BufferGeometry
+} {
+  // Plush, rounded sculpted full beard wrapping the lower jawline & chin cleanly below the mouth
+  const chinPts = [
+    new THREE.Vector3(-0.148, -0.038, 0.052),
+    new THREE.Vector3(-0.128, -0.105, 0.118),
+    new THREE.Vector3(-0.068, -0.155, 0.162),
+    new THREE.Vector3(0.0, -0.172, 0.176),
+    new THREE.Vector3(0.068, -0.155, 0.162),
+    new THREE.Vector3(0.128, -0.105, 0.118),
+    new THREE.Vector3(0.148, -0.038, 0.052),
+  ]
+  const chinBeard = buildVariableTube(chinPts, t => {
+    const mid = Math.sin(t * Math.PI)
+    const rMain = 0.028 + 0.044 * Math.pow(mid, 0.75)
+    const rDepth = 0.024 + 0.036 * Math.pow(mid, 0.75)
+    return [rMain, rDepth]
+  }, 36, 18, true)
 
-    let x = nx * scaleX
-    let y = ny * scaleY
-    let z = nz * scaleZ
+  // Soft curved sculpted mustache framing the upper lip and joining the beard sides
+  const mustPts = [
+    new THREE.Vector3(-0.072, -0.078, 0.156),
+    new THREE.Vector3(-0.036, -0.048, 0.178),
+    new THREE.Vector3(0.0, -0.042, 0.184),
+    new THREE.Vector3(0.036, -0.048, 0.178),
+    new THREE.Vector3(0.072, -0.078, 0.156),
+  ]
+  const mustache = buildVariableTube(mustPts, t => {
+    const mid = Math.sin(t * Math.PI)
+    const r = 0.011 + 0.008 * mid
+    return [r, r * 0.85]
+  }, 20, 12, true)
 
-    // Taper smoothly inward behind ears so back of head stays clean
-    const backTuck = smoothstep(0.0, -0.55, nz)
-    x *= 1 - backTuck * 0.22
-    z += backTuck * 0.045
-    y += backTuck * 0.040
+  const makeSideburn = (side: -1 | 1) =>
+    buildVariableTube([
+      new THREE.Vector3(side * 0.162, 0.028, 0.038),
+      new THREE.Vector3(side * 0.158, -0.012, 0.050),
+      new THREE.Vector3(side * 0.145, -0.052, 0.068),
+    ], t => {
+      const r = THREE.MathUtils.lerp(0.018, 0.024, t)
+      return [r, r * 0.82]
+    }, 12, 10, true)
 
-    // Slight fullness at bottom chin tip
-    const chinTip = smoothstep(-0.55, -0.98, ny) * smoothstep(0.1, 0.8, nz)
-    y -= chinTip * 0.018
-    z += chinTip * 0.010
-
-    pos.setXYZ(i, x, y, z)
+  return {
+    chinBeard,
+    mustache,
+    sideburnL: makeSideburn(1),
+    sideburnR: makeSideburn(-1),
   }
-  pos.needsUpdate = true
-  geom.computeVertexNormals()
-  return geom
 }
 
 export function createOpenJacketPanelGeometry(side: -1 | 1): THREE.BufferGeometry {

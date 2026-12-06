@@ -1,0 +1,210 @@
+import { getBridgeLayout, getParkRiverCurve, parkRiverHalfWidth, sampleParkTerrainY } from './park-geometry'
+import type { Movement } from '../../Hud'
+import type { AnimationState } from '../characters/character-animations'
+
+export type ParkPortalId = 'grocer' | 'tea' | 'garden'
+
+export interface ParkPortalSpot {
+  id: ParkPortalId
+  x: number
+  z: number
+  radius: number
+  label: string
+}
+
+export interface ParkBenchSpot {
+  x: number
+  z: number
+  yaw: number
+  seatX: number
+  seatZ: number
+}
+
+export interface ParkContextInfo {
+  action: 'portal' | 'sit' | 'stand' | null
+  portalId?: ParkPortalId
+  benchIndex?: number
+  label: string
+}
+
+export const IDLE_PARK_CONTEXT: ParkContextInfo = { action: null, label: '' }
+
+export const PARK_PORTALS: ParkPortalSpot[] = [
+  { id: 'grocer', x: -10.2, z: -5.2, radius: 2.8, label: '🛒 Enter Grocer' },
+  { id: 'tea', x: 10.6, z: -4.4, radius: 2.8, label: '🍵 Enter Matcha Café' },
+  { id: 'garden', x: -10.2, z: 3.4, radius: 2.7, label: '🌱 Inspect Garden' },
+]
+
+export const PARK_BENCHES: ParkBenchSpot[] = [
+  { x: 1.4, z: -2.9, yaw: -0.25, seatX: 1.36, seatZ: -2.70 },
+  { x: 11.5, z: 3.8, yaw: -0.42, seatX: 11.35, seatZ: 3.60 },
+]
+
+const SOLID_OBSTACLES: { x: number; z: number; rx: number; rz: number }[] = [
+  { x: -11.2, z: -8.0, rx: 4.2, rz: 2.9 }, // Grocer
+  { x: 11.4, z: -6.4, rx: 2.4, rz: 2.0 },  // Matcha Kiosk
+  { x: -11.8, z: 2.8, rx: 1.6, rz: 1.4 },  // Garden bed
+  { x: -0.9, z: -0.4, rx: 0.9, rz: 0.8 },  // Meadow boulder
+  { x: 8.2, z: 2.6, rx: 0.8, rz: 0.7 },    // East boulder
+]
+
+export interface ParkPlayerSim {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  animationState: AnimationState
+  walkSpeed: number
+  sittingBench: number | null
+  waveTimer: number
+  clickTarget: { x: number; z: number } | null
+}
+
+export function createInitialPlayerSim(): ParkPlayerSim {
+  const x = -2.4
+  const z = 0.4
+  return {
+    x,
+    y: sampleParkTerrainY(x, z) + 0.04,
+    z,
+    yaw: 0.2,
+    animationState: 'idle',
+    walkSpeed: 0,
+    sittingBench: null,
+    waveTimer: 0,
+    clickTarget: null,
+  }
+}
+
+export function isPointOnBridge(x: number, z: number): { onBridge: boolean; y: number } {
+  const bridge = getBridgeLayout()
+  const dx = x - bridge.center.x
+  const dz = z - bridge.center.z
+  const along = dx * bridge.crossDir.x + dz * bridge.crossDir.z
+  const perp = Math.abs(-dx * bridge.crossDir.z + dz * bridge.crossDir.x)
+  const halfSpan = bridge.span * 0.5 + 0.35
+  if (Math.abs(along) <= halfSpan && perp <= 1.25) {
+    const t = Math.max(0, Math.min(1, (along + bridge.span * 0.5) / bridge.span))
+    const baseY = Math.max(
+      sampleParkTerrainY(bridge.westEnd.x, bridge.westEnd.z),
+      sampleParkTerrainY(bridge.eastEnd.x, bridge.eastEnd.z),
+    )
+    return { onBridge: true, y: baseY + Math.sin(t * Math.PI) * 0.72 + 0.11 }
+  }
+  return { onBridge: false, y: sampleParkTerrainY(x, z) + 0.04 }
+}
+
+export function isParkPointWalkable(x: number, z: number): boolean {
+  if (x < -20 || x > 20 || z < -14 || z > 11.5) return false
+  if (isPointOnBridge(x, z).onBridge) return true
+
+  for (const obs of SOLID_OBSTACLES) {
+    const nx = (x - obs.x) / obs.rx
+    const nz = (z - obs.z) / obs.rz
+    if (nx * nx + nz * nz < 1) return false
+  }
+
+  // Check distance to organic river curve so player crosses ONLY via the wooden bridge
+  const curve = getParkRiverCurve()
+  const pt = curve.getPoint(0)
+  const samples = 48
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples
+    curve.getPointAt(t, pt)
+    const hw = parkRiverHalfWidth(t) + 0.35
+    if (Math.hypot(x - pt.x, z - pt.z) < hw) return false
+  }
+  return true
+}
+
+export function computeParkContext(sim: ParkPlayerSim): ParkContextInfo {
+  if (sim.sittingBench !== null) {
+    return { action: 'stand', benchIndex: sim.sittingBench, label: '🧍 Stand Up' }
+  }
+  for (const portal of PARK_PORTALS) {
+    if (Math.hypot(sim.x - portal.x, sim.z - portal.z) <= portal.radius) {
+      return { action: 'portal', portalId: portal.id, label: portal.label }
+    }
+  }
+  for (let i = 0; i < PARK_BENCHES.length; i++) {
+    const b = PARK_BENCHES[i]
+    if (Math.hypot(sim.x - b.x, sim.z - b.z) <= 2.3) {
+      return { action: 'sit', benchIndex: i, label: '🪑 Sit on Bench' }
+    }
+  }
+  return IDLE_PARK_CONTEXT
+}
+
+function lerpAngle(a: number, b: number, t: number): number {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI
+  if (diff < -Math.PI) diff += Math.PI * 2
+  return a + diff * t
+}
+
+export function stepPlayerSim(sim: ParkPlayerSim, movement: Movement, dt: number): void {
+  const clampedDt = Math.min(dt, 0.05)
+
+  if (sim.waveTimer > 0) {
+    sim.waveTimer = Math.max(0, sim.waveTimer - clampedDt)
+  }
+
+  let dx = (movement.right ? 1 : 0) - (movement.left ? 1 : 0)
+  let dz = (movement.down ? 1 : 0) - (movement.up ? 1 : 0)
+
+  // Manual WASD / DPad input cancels click-to-walk and stands up from bench
+  if (dx !== 0 || dz !== 0) {
+    sim.clickTarget = null
+    if (sim.sittingBench !== null) {
+      sim.sittingBench = null
+    }
+  } else if (sim.clickTarget && sim.sittingBench === null) {
+    const tx = sim.clickTarget.x - sim.x
+    const tz = sim.clickTarget.z - sim.z
+    const dist = Math.hypot(tx, tz)
+    if (dist < 0.25) {
+      sim.clickTarget = null
+    } else {
+      dx = tx / dist
+      dz = tz / dist
+    }
+  }
+
+  const len = Math.hypot(dx, dz)
+  if (len > 0.001) {
+    const nx = dx / len
+    const nz = dz / len
+    const speed = 5.4
+    const nextX = sim.x + nx * speed * clampedDt
+    const nextZ = sim.z + nz * speed * clampedDt
+
+    // Smooth wall sliding along X or Z if diagonal hits an obstacle/bank
+    if (isParkPointWalkable(nextX, nextZ)) {
+      sim.x = nextX
+      sim.z = nextZ
+    } else if (isParkPointWalkable(nextX, sim.z)) {
+      sim.x = nextX
+    } else if (isParkPointWalkable(sim.x, nextZ)) {
+      sim.z = nextZ
+    } else {
+      sim.clickTarget = null
+    }
+
+    const targetYaw = Math.atan2(nx, nz)
+    sim.yaw = lerpAngle(sim.yaw, targetYaw, 1 - Math.exp(-clampedDt * 14))
+    sim.y = isPointOnBridge(sim.x, sim.z).y
+    sim.walkSpeed = speed
+    sim.animationState = sim.waveTimer > 0 ? 'wave' : 'walk'
+  } else if (sim.sittingBench !== null) {
+    const b = PARK_BENCHES[sim.sittingBench]
+    sim.x = b.seatX
+    sim.z = b.seatZ
+    sim.y = sampleParkTerrainY(b.seatX, b.seatZ) + 0.24
+    sim.yaw = b.yaw
+    sim.walkSpeed = 0
+    sim.animationState = sim.waveTimer > 0 ? 'wave' : 'sit'
+  } else {
+    sim.y = isPointOnBridge(sim.x, sim.z).y
+    sim.walkSpeed = 0
+    sim.animationState = sim.waveTimer > 0 ? 'wave' : 'idle'
+  }
+}

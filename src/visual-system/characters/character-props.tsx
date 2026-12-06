@@ -76,7 +76,7 @@ let sharedGeomCache: {
   hoodieHood: THREE.BufferGeometry
   hoodieBangs: THREE.BufferGeometry
   hoodieDetails: { pocket: THREE.BufferGeometry; stringL: THREE.BufferGeometry; stringR: THREE.BufferGeometry }
-  beard: THREE.BufferGeometry
+  beard: { chinBeard: THREE.BufferGeometry; mustache: THREE.BufferGeometry; sideburnL: THREE.BufferGeometry; sideburnR: THREE.BufferGeometry }
   jacketPanelL: THREE.BufferGeometry
   jacketPanelR: THREE.BufferGeometry
   jacketShirtPatch: THREE.BufferGeometry
@@ -508,7 +508,16 @@ export function Character({
                   <mesh geometry={geom.shortFuller} castShadow receiveShadow>
                     <Mat role="hair" />
                   </mesh>
-                  <mesh geometry={geom.beard} castShadow receiveShadow>
+                  <mesh geometry={geom.beard.chinBeard} castShadow receiveShadow>
+                    <Mat role="hair" />
+                  </mesh>
+                  <mesh geometry={geom.beard.mustache} castShadow receiveShadow>
+                    <Mat role="hair" />
+                  </mesh>
+                  <mesh geometry={geom.beard.sideburnL} castShadow receiveShadow>
+                    <Mat role="hair" />
+                  </mesh>
+                  <mesh geometry={geom.beard.sideburnR} castShadow receiveShadow>
                     <Mat role="hair" />
                   </mesh>
                 </group>

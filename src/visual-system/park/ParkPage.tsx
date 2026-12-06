@@ -1,48 +1,261 @@
-const pageStyle = {
-  minHeight: '100vh',
-  padding: '42px 24px',
-  background: 'linear-gradient(180deg, #edf8f0 0%, #dfeee3 100%)',
-  color: '#294127',
-  fontFamily: 'system-ui, sans-serif',
-} as const
+import { Canvas } from '@react-three/fiber'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { DPad, emptyMovement, type Movement } from '../../Hud'
+import '../ui/styles.css'
+import './park.css'
+import type { MatchaCartSlotProps } from './park-architecture'
+import type { ParkLook } from './park-look'
+import { IDLE_PARK_CONTEXT, type ParkContextInfo } from './park-sim'
+import { evaluateParkTime, formatClockHour, TIME_PRESETS } from './park-time'
+import { ParkScene, type ParkSceneControls } from './ParkScene'
 
-export function ParkPage() {
+const LOOKS: { id: ParkLook; label: string }[] = [
+  { id: 'colour', label: 'Colour' },
+  { id: 'clay', label: 'Clay' },
+]
+
+function getInitialParkParams() {
+  if (typeof window === 'undefined') {
+    return { look: 'colour' as ParkLook, hour: 15.8 }
+  }
+  const sp = new URLSearchParams(window.location.search)
+  const look: ParkLook = sp.get('look') === 'clay' ? 'clay' : 'colour'
+  const rawHour = Number(sp.get('hour') ?? '15.8')
+  const hour = Number.isFinite(rawHour) ? ((rawHour % 24) + 24) % 24 : 15.8
+  return { look, hour }
+}
+
+/**
+ * Living WebGL Park visual-system diorama with playable Matcha Owner,
+ * WASD + 8-way DPad + Sit/Wave controls, pulsing gold portals, flowing reflective river,
+ * full 24-hour night-to-day transitions, fixed Grocer, and interchangeable Matcha Cart slot.
+ */
+export function ParkPage({ CartComponent }: { CartComponent?: ComponentType<MatchaCartSlotProps> }) {
+  const initial = useMemo(() => getInitialParkParams(), [])
+  const [look, setLook] = useState<ParkLook>(initial.look)
+  const [hour, setHour] = useState<number>(initial.hour)
+  const [playing, setPlaying] = useState<boolean>(false)
+  const [context, setContext] = useState<ParkContextInfo>(IDLE_PARK_CONTEXT)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const movementRef = useRef<Movement>(emptyMovement())
+  const controlsRef = useRef<ParkSceneControls | null>(null)
+  const noticeTimerRef = useRef<number | null>(null)
+
+  const showNotice = useCallback((msg: string) => {
+    setNotice(msg)
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current)
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 2600)
+  }, [])
+
+  const handleInteract = useCallback(() => {
+    const ctx = controlsRef.current?.interact()
+    if (!ctx) return
+    if (ctx.action === 'portal') {
+      if (ctx.portalId === 'grocer') showNotice('🛒 Entered Cozy Grocer!')
+      else if (ctx.portalId === 'tea') showNotice('🍵 Entered Matcha Kiosk!')
+      else if (ctx.portalId === 'garden') showNotice('🌱 Inspecting Herb Garden!')
+    } else if (ctx.action === 'sit') {
+      showNotice('🪑 Taking a cozy rest on the bench')
+    } else if (ctx.action === 'stand') {
+      showNotice('🧍 Ready to explore!')
+    }
+  }, [showNotice])
+
+  const handleWave = useCallback(() => {
+    controlsRef.current?.wave()
+    showNotice('👋 Waving hello to the park!')
+  }, [showNotice])
+
+  const handleSitToggle = useCallback(() => {
+    controlsRef.current?.toggleSit()
+  }, [])
+
+  // Keyboard controls: WASD / Arrows (8-directional), F = Wave, E/Space = Interact/Sit
+  useEffect(() => {
+    const keyMap: Record<string, keyof Movement> = {
+      KeyW: 'up',
+      ArrowUp: 'up',
+      KeyS: 'down',
+      ArrowDown: 'down',
+      KeyA: 'left',
+      ArrowLeft: 'left',
+      KeyD: 'right',
+      ArrowRight: 'right',
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      const dir = keyMap[e.code]
+      if (dir) {
+        movementRef.current[dir] = true
+        return
+      }
+      if (e.code === 'KeyF') {
+        handleWave()
+      } else if (e.code === 'KeyE' || e.code === 'Space') {
+        if (context.action) {
+          e.preventDefault()
+          handleInteract()
+        }
+      }
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      const dir = keyMap[e.code]
+      if (dir) movementRef.current[dir] = false
+    }
+    const onBlur = () => {
+      movementRef.current = emptyMovement()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [context.action, handleInteract, handleWave])
+
+  useEffect(() => {
+    if (!playing) return
+    let rafId = 0
+    let last = performance.now()
+    const step = (now: number) => {
+      const dt = Math.min((now - last) / 1000, 0.1)
+      last = now
+      setHour(prev => (prev + dt * 0.85) % 24)
+      rafId = requestAnimationFrame(step)
+    }
+    rafId = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(rafId)
+  }, [playing])
+
+  const timeState = useMemo(() => evaluateParkTime(hour), [hour])
+
   return (
-    <div style={pageStyle}>
-      <div style={{ maxWidth: 1100, margin: '0 auto' }}>
-        <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ display: 'inline-block', padding: '7px 12px', borderRadius: 999, background: '#e7f0d5', border: '1px solid #bfd79d', color: '#3d5c2b', fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', fontWeight: 700 }}>
-              Park / Outdoor lifestyle
-            </div>
-            <h1 style={{ margin: '14px 0 8px', fontSize: 'clamp(2rem, 4vw, 3.5rem)', lineHeight: 1.08 }}>
-              The park is soft, open, and rooted in daily rituals.
-            </h1>
+    <div className={`vs-park vs-park--${look}`}>
+      <header className="vs-park-bar">
+        <div>
+          <h1 className="vs-park-title">Park</h1>
+          <p className="vs-park-sub">
+            WASD / 8-Way D-Pad / Click-to-Walk · Matcha Owner, gold portals &amp; swappable Matcha Kiosk
+          </p>
+        </div>
+
+        <div className="vs-park-header-right">
+          <div className="vs-park-clock-pill" aria-live="polite">
+            <span>{formatClockHour(hour)}</span>
+            <span>·</span>
+            <span>{timeState.phaseLabel}</span>
           </div>
-          <button style={{ border: 0, borderRadius: 16, background: 'linear-gradient(180deg, #dceea4 0%, #b6cf64 100%)', color: '#23421a', padding: '14px 18px', fontWeight: 800, boxShadow: '0 6px 0 rgba(104, 134, 55, 0.7)' }}>
-            Explore the path
+
+          <div className="vs-park-toggle" role="group" aria-label="Surface look">
+            {LOOKS.map(option => (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={look === option.id}
+                onClick={() => setLook(option.id)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </header>
+
+      <div className="vs-park-stage">
+        <Canvas
+          shadows="soft"
+          dpr={[1, 2]}
+          camera={{ fov: 31, near: 0.4, far: 180, position: [0.2, 11.2, 28.5] }}
+          gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
+          role="img"
+          aria-label="Cozy Matcha Park diorama with playable Matcha Owner, Grocer, high-fidelity Matcha Kiosk, arched bridge, and flowing reflective water"
+        >
+          <ParkScene
+            look={look}
+            timeState={timeState}
+            movementRef={movementRef}
+            controlsRef={controlsRef}
+            onContextChange={setContext}
+            CartComponent={CartComponent}
+          />
+        </Canvas>
+
+        {/* Interactive Notice Toast */}
+        {notice && (
+          <div className="vs-park-notice" role="status">
+            {notice}
+          </div>
+        )}
+
+        {/* On-Screen 8-Directional D-Pad (bottom-left of stage) */}
+        <div className="vs-park-dpad-wrap">
+          <DPad movement={movementRef} horizontalVerb="Move" diagonals />
+        </div>
+
+        {/* Action Buttons: Contextual Portal/Sit + Sit + Wave (bottom-right of stage) */}
+        <div className="vs-park-actions">
+          {context.action && (
+            <button type="button" className="vs-park-action-btn vs-park-action-btn--primary" onClick={handleInteract}>
+              {context.label}
+            </button>
+          )}
+          <button type="button" className="vs-park-action-btn" onClick={handleSitToggle}>
+            {context.action === 'stand' ? '🧍 Stand' : '🪑 Sit'}
+          </button>
+          <button type="button" className="vs-park-action-btn" onClick={handleWave}>
+            👋 Wave
           </button>
         </div>
+      </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 20 }}>
-          {[
-            ['Paths', 'Long, gentle walkways that invite slow movement and discovery.'],
-            ['Bench moments', 'Places to pause, breathe, and observe the town in motion.'],
-            ['Garden edge', 'A visual transition between nature and human-made spaces.'],
-            ['Light and weather', 'Warm daylight and cool evening tones that shift with time.'],
-          ].map(([title, text]) => (
-            <div key={title} style={{ borderRadius: 22, background: 'rgba(255,255,255,0.4)', border: '1px solid rgba(45, 88, 47, 0.15)', padding: 20 }}>
-              <h3 style={{ margin: '0 0 8px', fontSize: '1.15rem' }}>{title}</h3>
-              <p style={{ margin: 0, lineHeight: 1.7, color: '#3e563a' }}>{text}</p>
-            </div>
-          ))}
+      <footer className="vs-park-dock">
+        <div className="vs-park-scrubber-row">
+          <button
+            type="button"
+            className="vs-park-play-btn"
+            aria-pressed={playing}
+            onClick={() => setPlaying(p => !p)}
+          >
+            {playing ? '⏸ Pause Cycle' : '▶ Play 24h Cycle'}
+          </button>
+
+          <div className="vs-park-slider-wrap">
+            <input
+              type="range"
+              className="vs-park-slider"
+              min={0}
+              max={24}
+              step={0.05}
+              value={hour}
+              aria-label="Time of day (0 to 24 hours)"
+              onChange={e => {
+                setPlaying(false)
+                setHour(Number(e.target.value))
+              }}
+            />
+          </div>
         </div>
 
-        <p style={{ marginTop: 28, lineHeight: 1.8, color: '#395539' }}>
-          This page should feel like a calm outdoor extension of the town. It shouldn’t compete with the UI; instead, it should frame the world with air,
-          texture, and a sense of small, pleasant rituals.
-        </p>
-      </div>
+        <div className="vs-park-presets" role="group" aria-label="Time of day presets">
+          {TIME_PRESETS.map(preset => (
+            <button
+              key={preset.label}
+              type="button"
+              className="vs-park-preset-btn"
+              aria-pressed={Math.abs(hour - preset.hour) < 0.45}
+              onClick={() => {
+                setPlaying(false)
+                setHour(preset.hour)
+              }}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </footer>
     </div>
   )
 }

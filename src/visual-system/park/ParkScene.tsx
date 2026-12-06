@@ -1,0 +1,853 @@
+import { Environment, Lightformer, OrbitControls } from '@react-three/drei'
+import { useFrame, type ThreeEvent } from '@react-three/fiber'
+import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
+import { ToneMappingMode } from 'postprocessing'
+import { useMemo, useRef, type ComponentType, type RefObject } from 'react'
+import * as THREE from 'three'
+import type { Movement } from '../../Hud'
+import { CHARACTER_PROFILES } from '../characters/character-geometry'
+import { CharacterLookContext } from '../characters/character-look'
+import { Character } from '../characters/character-props'
+import { MatchaOwnerCharacter, type PlayableOwnerState } from './MatchaOwnerCharacter'
+import {
+  ArchedBridge,
+  DistantHorizonHills,
+  FlowerCluster,
+  GrassTuft,
+  GrocerBuilding,
+  MatchaCartSlot,
+  MossBush,
+  OrganicBoulder,
+  ParkBench,
+  ParkLampPost,
+  PortalRing,
+  RaisedGardenBed,
+  StarterMatchaCart,
+  StylizedTree,
+  type MatchaCartSlotProps,
+} from './park-architecture'
+import {
+  buildTerrainPathRibbon,
+  createRollingParkTerrainGeometry,
+  getBridgeLayout,
+  sampleParkTerrainY,
+} from './park-geometry'
+import { getGrassTexture, getPathTexture, ParkLookContext, ParkMat, useParkLook, type ParkLook } from './park-look'
+import {
+  computeParkContext,
+  createInitialPlayerSim,
+  isParkPointWalkable,
+  PARK_BENCHES,
+  PARK_PORTALS,
+  stepPlayerSim,
+  type ParkContextInfo,
+  type ParkPlayerSim,
+} from './park-sim'
+import type { ParkTimeState } from './park-time'
+import { ParkWater } from './park-water'
+
+// ── Dynamic 24-Hour Sky Dome Shader ──────────────────────────────────────────
+
+const SKY_VERT = /* glsl */ `
+  varying vec3 vWorldDir;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldDir = normalize(position);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`
+
+const SKY_FRAG = /* glsl */ `
+  uniform vec3 uTopColor;
+  uniform vec3 uHorizonColor;
+  uniform vec3 uBottomColor;
+  uniform vec3 uSunDir;
+  uniform vec3 uMoonDir;
+  uniform float uDaylight;
+  uniform float uNightFactor;
+  uniform float uClay;
+  varying vec3 vWorldDir;
+
+  float sq(float x) { return x * x; }
+
+  void main() {
+    vec3 dir = normalize(vWorldDir);
+    float h = dir.y;
+    vec3 col = h >= 0.0
+      ? mix(uHorizonColor, uTopColor, smoothstep(0.0, 0.62, h))
+      : mix(uHorizonColor, uBottomColor, smoothstep(0.0, -0.35, h));
+
+    // Warm sun halo & disc when above horizon
+    float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+    float sunGlow = sq(sq(sunDot)) * 0.45 * uDaylight;
+    float sunDisc = smoothstep(0.9965, 0.9992, sunDot) * 1.4 * uDaylight;
+    col += vec3(1.0, 0.88, 0.66) * (sunGlow + sunDisc);
+
+    // Cool silver moon halo & disc at night
+    float moonDot = max(dot(dir, normalize(uMoonDir)), 0.0);
+    float moonGlow = sq(sq(sq(moonDot))) * 0.35 * uNightFactor;
+    float moonDisc = smoothstep(0.9975, 0.9994, moonDot) * 1.2 * uNightFactor;
+    col += vec3(0.84, 0.90, 1.0) * (moonGlow + moonDisc);
+
+    if (uClay > 0.5) {
+      float lum = dot(col, vec3(0.299, 0.587, 0.114));
+      col = vec3(lum * 0.55 + 0.08);
+    }
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`
+
+function ParkSkyDome({ timeState }: { timeState: ParkTimeState }) {
+  const look = useParkLook()
+  const matRef = useRef<THREE.ShaderMaterial>(null)
+  const starsRef = useRef<THREE.Points>(null)
+  const cloudsRef = useRef<THREE.Group>(null)
+
+  const uniforms = useMemo(
+    () => ({
+      uTopColor: { value: new THREE.Color('#4a9be8') },
+      uHorizonColor: { value: new THREE.Color('#c9ecff') },
+      uBottomColor: { value: new THREE.Color('#eaf6eb') },
+      uSunDir: { value: new THREE.Vector3(0.4, 0.7, 0.4) },
+      uMoonDir: { value: new THREE.Vector3(-0.4, 0.6, -0.5) },
+      uDaylight: { value: 1 },
+      uNightFactor: { value: 0 },
+      uClay: { value: 0 },
+    }),
+    [],
+  )
+
+  const starGeom = useMemo(() => {
+    const count = 240
+    const positions = new Float32Array(count * 3)
+    let seed = 9182
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647
+      return (seed - 1) / 2147483646
+    }
+    for (let i = 0; i < count; i++) {
+      const theta = rand() * Math.PI * 2
+      const phi = rand() * Math.PI * 0.42
+      const r = 44
+      positions[i * 3] = Math.sin(phi) * Math.cos(theta) * r
+      positions[i * 3 + 1] = Math.cos(phi) * r
+      positions[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    return g
+  }, [])
+
+  useFrame(({ clock }) => {
+    if (matRef.current) {
+      matRef.current.uniforms.uTopColor.value.copy(timeState.skyTop)
+      matRef.current.uniforms.uHorizonColor.value.copy(timeState.skyHorizon)
+      matRef.current.uniforms.uBottomColor.value.copy(timeState.skyBottom)
+      matRef.current.uniforms.uSunDir.value.set(...timeState.sunPos).normalize()
+      matRef.current.uniforms.uMoonDir.value.set(...timeState.moonPos).normalize()
+      matRef.current.uniforms.uDaylight.value = timeState.daylight
+      matRef.current.uniforms.uNightFactor.value = timeState.nightFactor
+      matRef.current.uniforms.uClay.value = look === 'clay' ? 1 : 0
+    }
+    if (starsRef.current) {
+      starsRef.current.rotation.y = clock.elapsedTime * 0.008
+    }
+    if (cloudsRef.current) {
+      cloudsRef.current.children.forEach((cloud, i) => {
+        const base = -18 + ((i * 9 + clock.elapsedTime * (0.22 + i * 0.04)) % 36)
+        cloud.position.x = base
+      })
+    }
+  })
+
+  return (
+    <group>
+      <mesh>
+        <sphereGeometry args={[52, 32, 24]} />
+        <shaderMaterial ref={matRef} vertexShader={SKY_VERT} fragmentShader={SKY_FRAG} uniforms={uniforms} side={THREE.BackSide} depthWrite={false} />
+      </mesh>
+
+      {/* Twinkling starfield at dusk & night */}
+      {timeState.nightFactor > 0.08 && (
+        <points ref={starsRef} geometry={starGeom}>
+          <pointsMaterial color="#fff8e8" size={0.28} transparent opacity={timeState.nightFactor * 0.9} sizeAttenuation depthWrite={false} />
+        </points>
+      )}
+
+      {/* Soft drifting stylized clouds (visible in both Colour and Clay daytime!) */}
+      <group ref={cloudsRef} visible={timeState.daylight > 0.15}>
+        {[
+          [-14, 12.2, -26, 1.45],
+          [0, 13.8, -28, 1.75],
+          [13, 11.8, -25, 1.35],
+          [-6, 13.0, -32, 1.55],
+        ].map(([x, y, z, s], idx) => (
+          <group key={idx} position={[x, y, z]} scale={s}>
+            <mesh position={[0, 0, 0]}><sphereGeometry args={[1.05, 18, 14]} /><meshStandardMaterial color={look === 'clay' ? '#e6e6e6' : '#fffaf2'} roughness={0.95} transparent opacity={0.86 * timeState.daylight} /></mesh>
+            <mesh position={[-0.95, -0.15, 0.1]}><sphereGeometry args={[0.78, 16, 12]} /><meshStandardMaterial color={look === 'clay' ? '#e6e6e6' : '#fffaf2'} roughness={0.95} transparent opacity={0.86 * timeState.daylight} /></mesh>
+            <mesh position={[0.92, -0.18, -0.05]}><sphereGeometry args={[0.82, 16, 12]} /><meshStandardMaterial color={look === 'clay' ? '#e6e6e6' : '#fffaf2'} roughness={0.95} transparent opacity={0.86 * timeState.daylight} /></mesh>
+          </group>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+// ── Ambient Life: Fireflies (Night) & Fluttering Butterflies (Day) ───────────
+
+function ParkAmbientLife({ timeState }: { timeState: ParkTimeState }) {
+  const look = useParkLook()
+  const firefliesRef = useRef<THREE.Group>(null)
+  const butterfliesRef = useRef<THREE.Group>(null)
+
+  const fireflySeeds = useMemo(
+    () =>
+      Array.from({ length: 18 }).map((_, i) => ({
+        x: -6 + ((i * 3.7) % 13),
+        y: 0.55 + ((i * 0.43) % 1.4),
+        z: -3.5 + ((i * 2.9) % 8.5),
+        speed: 0.7 + (i % 5) * 0.22,
+        phase: i * 1.37,
+      })),
+    [],
+  )
+
+  const butterflySeeds = useMemo(
+    () =>
+      Array.from({ length: 6 }).map((_, i) => ({
+        cx: -4.5 + i * 2.1,
+        cz: -1.5 + (i % 3) * 2.2,
+        r: 0.9 + (i % 3) * 0.45,
+        y: 0.85 + (i % 2) * 0.45,
+        speed: 0.65 + (i % 3) * 0.2,
+        phase: i * 1.9,
+        color: i % 2 === 0 ? '#ffe484' : '#ffd1e3',
+      })),
+    [],
+  )
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    if (firefliesRef.current) {
+      firefliesRef.current.children.forEach((child, i) => {
+        const s = fireflySeeds[i]
+        child.position.set(
+          s.x + Math.sin(t * s.speed + s.phase) * 0.75,
+          s.y + Math.sin(t * s.speed * 1.6 + s.phase) * 0.28,
+          s.z + Math.cos(t * s.speed * 0.9 + s.phase) * 0.75,
+        )
+        const pulse = 0.55 + 0.45 * Math.sin(t * 3.8 + s.phase)
+        child.scale.setScalar(pulse * Math.max(0.01, timeState.nightFactor))
+      })
+    }
+    if (butterfliesRef.current) {
+      butterfliesRef.current.children.forEach((child, i) => {
+        const s = butterflySeeds[i]
+        const a = t * s.speed + s.phase
+        child.position.set(
+          s.cx + Math.cos(a) * s.r,
+          s.y + Math.sin(t * 3.4 + s.phase) * 0.18,
+          s.cz + Math.sin(a) * s.r,
+        )
+        child.rotation.y = -a
+        const wingFlap = Math.abs(Math.sin(t * 14 + s.phase)) * 0.7 + 0.3
+        child.scale.set(1, wingFlap, 1)
+      })
+    }
+  })
+
+  return (
+    <group>
+      {/* Glowing fireflies drifting over meadows & river at dusk/night */}
+      <group ref={firefliesRef} visible={timeState.nightFactor > 0.08}>
+        {fireflySeeds.map((_, i) => (
+          <mesh key={i}>
+            <sphereGeometry args={[0.055, 8, 6]} />
+            <meshStandardMaterial
+              color="#fff6b3"
+              emissive="#ffe066"
+              emissiveIntensity={3.2}
+              roughness={0.2}
+            />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Fluttering daytime butterflies */}
+      <group ref={butterfliesRef} visible={look === 'colour' && timeState.daylight > 0.25}>
+        {butterflySeeds.map((s, i) => (
+          <group key={i}>
+            <mesh position={[0.05, 0, 0]} rotation={[0, 0, 0.3]}>
+              <circleGeometry args={[0.065, 8]} />
+              <meshStandardMaterial color={s.color} side={THREE.DoubleSide} roughness={0.6} />
+            </mesh>
+            <mesh position={[-0.05, 0, 0]} rotation={[0, 0, -0.3]}>
+              <circleGeometry args={[0.065, 8]} />
+              <meshStandardMaterial color={s.color} side={THREE.DoubleSide} roughness={0.6} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+// ── Strolling Animated Park Visitors ─────────────────────────────────────────
+
+function StrollingVisitor({
+  profileIndex,
+  waypoints,
+  speed = 0.032,
+  phaseOffset = 0,
+  bridgeArc = false,
+}: {
+  profileIndex: number
+  waypoints: THREE.Vector3[]
+  speed?: number
+  phaseOffset?: number
+  bridgeArc?: boolean
+}) {
+  const groupRef = useRef<THREE.Group>(null)
+  const curve = useMemo(() => new THREE.CatmullRomCurve3(waypoints, true), [waypoints])
+  const bridge = useMemo(() => getBridgeLayout(), [])
+  const pt = useMemo(() => new THREE.Vector3(), [])
+  const tan = useMemo(() => new THREE.Vector3(), [])
+
+  useFrame(({ clock }) => {
+    if (!groupRef.current) return
+    const u = (clock.elapsedTime * speed + phaseOffset) % 1
+    curve.getPointAt(u, pt)
+    curve.getTangentAt(u, tan).normalize()
+
+    let y = sampleParkTerrainY(pt.x, pt.z) + 0.055
+    if (bridgeArc) {
+      const dx = pt.x - bridge.center.x
+      const dz = pt.z - bridge.center.z
+      const along = dx * bridge.crossDir.x + dz * bridge.crossDir.z
+      const perp = Math.abs(-dx * bridge.crossDir.z + dz * bridge.crossDir.x)
+      const halfSpan = bridge.span * 0.5
+      if (Math.abs(along) < halfSpan && perp < 1.35) {
+        const tBridge = (along + halfSpan) / bridge.span
+        const deckBaseY = sampleParkTerrainY(bridge.westEnd.x, bridge.westEnd.z)
+        y = deckBaseY + Math.sin(tBridge * Math.PI) * 0.72 + 0.11
+      }
+    }
+
+    groupRef.current.position.set(pt.x, y, pt.z)
+    groupRef.current.rotation.y = Math.atan2(tan.x, tan.z)
+  })
+
+  return (
+    <group ref={groupRef}>
+      <Character profile={CHARACTER_PROFILES[profileIndex]} animationState="walk" scale={0.92} />
+    </group>
+  )
+}
+
+// ── Playable Character Controller & Click-to-Walk Ripple ────────────────────
+
+export interface ParkSceneControls {
+  wave: () => void
+  interact: () => ParkContextInfo
+  toggleSit: () => void
+}
+
+function ClickRipple({ clickRef }: { clickRef: RefObject<{ x: number; y: number; z: number; time: number } | null> }) {
+  const ringRef = useRef<THREE.Mesh>(null)
+  useFrame(({ clock }) => {
+    const mesh = ringRef.current
+    const click = clickRef.current
+    if (!mesh) return
+    if (!click) {
+      mesh.visible = false
+      return
+    }
+    const age = clock.elapsedTime - click.time
+    if (age > 0.75) {
+      mesh.visible = false
+      return
+    }
+    mesh.visible = true
+    mesh.position.set(click.x, click.y + 0.08, click.z)
+    const p = age / 0.75
+    mesh.scale.setScalar(0.35 + p * 1.15)
+    ;(mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.85
+  })
+  return (
+    <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+      <ringGeometry args={[0.32, 0.44, 28]} />
+      <meshBasicMaterial color="#ffe488" transparent opacity={0.8} depthWrite={false} toneMapped={false} />
+    </mesh>
+  )
+}
+
+function PlayerSimController({
+  movementRef,
+  simRef,
+  actorStateRef,
+  onContextChange,
+}: {
+  movementRef: RefObject<Movement>
+  simRef: RefObject<ParkPlayerSim>
+  actorStateRef: RefObject<PlayableOwnerState>
+  onContextChange: (ctx: ParkContextInfo) => void
+}) {
+  const lastCtxKey = useRef('')
+
+  useFrame((_, dt) => {
+    const sim = simRef.current
+    const move = movementRef.current
+    const actor = actorStateRef.current
+    if (!sim || !move || !actor) return
+
+    stepPlayerSim(sim, move, dt)
+    actor.x = sim.x
+    actor.y = sim.y
+    actor.z = sim.z
+    actor.yaw = sim.yaw
+    actor.animationState = sim.animationState
+    actor.walkSpeed = sim.walkSpeed
+
+    const ctx = computeParkContext(sim)
+    const key = `${ctx.action ?? ''}:${ctx.portalId ?? ''}:${ctx.benchIndex ?? ''}`
+    if (key !== lastCtxKey.current) {
+      lastCtxKey.current = key
+      onContextChange(ctx)
+    }
+  })
+
+  return null
+}
+
+// ── Complete 2x Wider Handcrafted Clay Park Scene ────────────────────────────
+
+export function ParkScene({
+  look,
+  timeState,
+  movementRef,
+  controlsRef,
+  onContextChange,
+  CartComponent = StarterMatchaCart,
+}: {
+  look: ParkLook
+  timeState: ParkTimeState
+  movementRef: RefObject<Movement>
+  controlsRef: RefObject<ParkSceneControls | null>
+  onContextChange: (ctx: ParkContextInfo) => void
+  CartComponent?: ComponentType<MatchaCartSlotProps>
+}) {
+  const grassTex = useMemo(() => getGrassTexture(look), [look])
+  const pathTex = useMemo(() => getPathTexture(look), [look])
+  const terrainGeom = useMemo(() => createRollingParkTerrainGeometry(112, 92, 128, 108), [])
+  const bridge = useMemo(() => getBridgeLayout(), [])
+
+  const simRef = useRef<ParkPlayerSim>(createInitialPlayerSim())
+  const actorStateRef = useRef<PlayableOwnerState>({
+    x: simRef.current.x,
+    y: simRef.current.y,
+    z: simRef.current.z,
+    yaw: simRef.current.yaw,
+    animationState: 'idle',
+    walkSpeed: 0,
+  })
+  const clickMarkerRef = useRef<{ x: number; y: number; z: number; time: number } | null>(null)
+  const clockNowRef = useRef(0)
+
+  useFrame(({ clock }) => {
+    clockNowRef.current = clock.elapsedTime
+  })
+
+  // Wire up imperative Sit / Wave / Interact controls for HUD & keyboard shortcuts
+  controlsRef.current = {
+    wave: () => {
+      simRef.current.waveTimer = 2.0
+    },
+    toggleSit: () => {
+      const sim = simRef.current
+      if (sim.sittingBench !== null) {
+        sim.sittingBench = null
+        return
+      }
+      // Find nearest bench; if reasonably close, sit directly, else walk to nearest bench
+      let nearest = 0
+      let bestD = Infinity
+      PARK_BENCHES.forEach((b, idx) => {
+        const d = Math.hypot(sim.x - b.x, sim.z - b.z)
+        if (d < bestD) {
+          bestD = d
+          nearest = idx
+        }
+      })
+      sim.clickTarget = null
+      sim.sittingBench = nearest
+    },
+    interact: () => {
+      const sim = simRef.current
+      const ctx = computeParkContext(sim)
+      if (ctx.action === 'stand') {
+        sim.sittingBench = null
+      } else if (ctx.action === 'sit' && ctx.benchIndex !== undefined) {
+        sim.clickTarget = null
+        sim.sittingBench = ctx.benchIndex
+      }
+      return ctx
+    },
+  }
+
+  const handleGroundClick = (e: ThreeEvent<MouseEvent>) => {
+    // Only respond to crisp clicks (not orbit drags)
+    if (e.delta > 6) return
+    e.stopPropagation()
+    const pt = e.point
+    if (!isParkPointWalkable(pt.x, pt.z)) return
+    simRef.current.sittingBench = null
+    simRef.current.clickTarget = { x: pt.x, z: pt.z }
+    clickMarkerRef.current = { x: pt.x, y: pt.y, z: pt.z, time: clockNowRef.current }
+  }
+
+  // Spacious 2x wider winding stone pathways connecting Grocer, Central Meadow, Matcha Cart & BOTH bridge ends flush!
+  const { centralLoop, grocerSpur, leftEntrance, kioskSpur, westBridgeSpur, eastBridgePath } = useMemo(() => {
+    const loop = buildTerrainPathRibbon(
+      [
+        new THREE.Vector3(-0.6, 0, -4.45),
+        new THREE.Vector3(4.35, 0, -3.10),
+        new THREE.Vector3(4.55, 0, 0.35),
+        new THREE.Vector3(-0.25, 0, 2.55),
+        new THREE.Vector3(-5.65, 0, 0.95),
+        new THREE.Vector3(-5.85, 0, -2.85),
+      ],
+      1.75,
+      true,
+      96,
+    )
+
+    const grocer = buildTerrainPathRibbon(
+      [
+        new THREE.Vector3(-10.4, 0, -4.8),
+        new THREE.Vector3(-8.2, 0, -3.4),
+        new THREE.Vector3(-5.7, 0, -2.35),
+      ],
+      2.05,
+      false,
+      32,
+    )
+
+    const entrance = buildTerrainPathRibbon(
+      [
+        new THREE.Vector3(-26.0, 0, 8.8),
+        new THREE.Vector3(-18.5, 0, 7.6),
+        new THREE.Vector3(-12.2, 0, 6.2),
+        new THREE.Vector3(-7.6, 0, 3.4),
+        new THREE.Vector3(-5.4, 0, 0.85),
+      ],
+      1.75,
+      false,
+      56,
+    )
+
+    const kiosk = buildTerrainPathRibbon(
+      [
+        new THREE.Vector3(4.25, 0, -2.25),
+        new THREE.Vector3(7.45, 0, -3.15),
+        new THREE.Vector3(10.65, 0, -4.35),
+      ],
+      1.70,
+      false,
+      36,
+    )
+
+    // West bridge approach: connects central loop straight into bridge.westEnd (+0.35m tuck under ramp)
+    const westTuck = bridge.westEnd.clone().addScaledVector(bridge.crossDir, 0.35)
+    const westMid = bridge.westEnd.clone().addScaledVector(bridge.crossDir, -1.2)
+    const westSpur = buildTerrainPathRibbon(
+      [
+        new THREE.Vector3(2.25, 0, 1.35),
+        westMid,
+        westTuck,
+      ],
+      1.85,
+      false,
+      24,
+    )
+
+    // East bridge exit: starts flush under bridge.eastEnd (-0.35m tuck) and sweeps around south-east meadow
+    const eastTuck = bridge.eastEnd.clone().addScaledVector(bridge.crossDir, -0.35)
+    const eastLead = bridge.eastEnd.clone().addScaledVector(bridge.crossDir, 1.3)
+    const eastPath = buildTerrainPathRibbon(
+      [
+        eastTuck,
+        eastLead,
+        new THREE.Vector3(8.6, 0, 6.4),
+        new THREE.Vector3(13.8, 0, 6.5),
+        new THREE.Vector3(19.5, 0, 5.2),
+      ],
+      1.85,
+      false,
+      48,
+    )
+
+    return {
+      centralLoop: loop,
+      grocerSpur: grocer,
+      leftEntrance: entrance,
+      kioskSpur: kiosk,
+      westBridgeSpur: westSpur,
+      eastBridgePath: eastPath,
+    }
+  }, [bridge])
+
+  // Walking routes for our animated visitors
+  const loopWaypoints = useMemo(
+    () => [
+      new THREE.Vector3(-0.6, 0, -4.45),
+      new THREE.Vector3(4.35, 0, -3.10),
+      new THREE.Vector3(4.55, 0, 0.35),
+      new THREE.Vector3(-0.25, 0, 2.55),
+      new THREE.Vector3(-5.65, 0, 0.95),
+      new THREE.Vector3(-5.85, 0, -2.85),
+    ],
+    [],
+  )
+
+  const bridgeWaypoints = useMemo(
+    () => [
+      new THREE.Vector3(1.8, 0, 1.5),
+      bridge.westEnd.clone(),
+      bridge.center.clone(),
+      bridge.eastEnd.clone(),
+      new THREE.Vector3(8.6, 0, 6.4),
+      new THREE.Vector3(11.8, 0, 6.5),
+      new THREE.Vector3(8.6, 0, 6.4),
+      bridge.eastEnd.clone(),
+      bridge.center.clone(),
+      bridge.westEnd.clone(),
+      new THREE.Vector3(-0.25, 0, 2.55),
+      new THREE.Vector3(-4.5, 0, 1.3),
+    ],
+    [bridge],
+  )
+
+  const bgColor = look === 'clay' ? '#1c1d20' : `#${timeState.fogColor.getHexString()}`
+  const bridgeBaseY = useMemo(
+    () => Math.max(sampleParkTerrainY(bridge.westEnd.x, bridge.westEnd.z), sampleParkTerrainY(bridge.eastEnd.x, bridge.eastEnd.z)),
+    [bridge],
+  )
+
+  const atGround = (x: number, z: number, offset = 0): [number, number, number] => [x, sampleParkTerrainY(x, z) + offset, z]
+
+  return (
+    <ParkLookContext.Provider value={look}>
+      <CharacterLookContext.Provider value={look}>
+        <color attach="background" args={[bgColor]} />
+        <fog attach="fog" args={[bgColor, 38, 92]} />
+
+        <ParkSkyDome timeState={timeState} />
+
+        <Environment resolution={256} frames={1} environmentIntensity={look === 'clay' ? 0.82 : 0.14 + timeState.daylight * 0.78}>
+          <color attach="background" args={[look === 'clay' ? '#707070' : '#89a8b8']} />
+          <Lightformer form="rect" intensity={1.2} color="#ffffff" position={[0, 18, 6]} target={[0, 0, 0]} scale={[32, 18, 1]} />
+          <Lightformer form="rect" intensity={0.65} color="#ffe7c8" position={[-18, 8, 10]} target={[0, 0, 0]} scale={[16, 10, 1]} />
+        </Environment>
+
+        <hemisphereLight
+          args={[
+            look === 'clay' ? '#d8d8d8' : timeState.hemiSky,
+            look === 'clay' ? '#4a4a4a' : timeState.hemiGround,
+            look === 'clay' ? 0.92 : timeState.hemiIntensity * (0.35 + 0.65 * timeState.daylight),
+          ]}
+        />
+
+        <directionalLight
+          castShadow
+          position={timeState.sunPos}
+          intensity={look === 'clay' ? 1.85 : timeState.sunIntensity}
+          color={look === 'clay' ? '#ffffff' : timeState.sunColor}
+          shadow-mapSize={[2048, 2048]}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.035}
+        >
+          <orthographicCamera attach="shadow-camera" args={[-24, 24, 20, -18, 1, 64]} />
+        </directionalLight>
+
+        <OrbitControls
+          makeDefault
+          target={[0.0, 0.85, -1.6]}
+          minDistance={10}
+          maxDistance={46}
+          minPolarAngle={0.30}
+          maxPolarAngle={Math.PI / 2 - 0.08}
+          enableDamping
+        />
+
+        {/* Continuous Gently Rolling Park Terrain with Carved River Valley (Click-to-Walk enabled) */}
+        <mesh geometry={terrainGeom} receiveShadow onClick={handleGroundClick}>
+          <ParkMat role="grass" map={grassTex} />
+        </mesh>
+
+        {/* Soft Layered Distant Horizon Hills matching Park_v2.webp */}
+        <DistantHorizonHills />
+
+        {/* Terrain-Conforming Softly Beveled Stone Pathways & Forecourts */}
+        <group onClick={handleGroundClick}>
+          <mesh geometry={centralLoop} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
+          <mesh geometry={grocerSpur} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
+          <mesh geometry={leftEntrance} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
+          <mesh geometry={kioskSpur} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
+          <mesh geometry={westBridgeSpur} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
+          <mesh geometry={eastBridgePath} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
+
+          {/* Grocer rounded stone forecourt */}
+          <mesh position={atGround(-10.4, -5.8, 0.04)} rotation={[-Math.PI / 2, 0, 0.24]} receiveShadow>
+            <circleGeometry args={[3.4, 36]} />
+            <ParkMat role="path" map={pathTex} />
+          </mesh>
+          {/* Matcha Cart rounded stone forecourt */}
+          <mesh position={atGround(11.0, -5.2, 0.04)} rotation={[-Math.PI / 2, 0, -0.36]} receiveShadow>
+            <circleGeometry args={[2.8, 32]} />
+            <ParkMat role="path" map={pathTex} />
+          </mesh>
+        </group>
+
+        {/* Pulsing Gold Portal Rings at Grocer, Matcha Café, and Garden */}
+        {PARK_PORTALS.map(portal => (
+          <PortalRing key={portal.id} position={atGround(portal.x, portal.z, 0.08)} />
+        ))}
+
+        {/* Click-to-Walk Golden Ripple Marker */}
+        <ClickRipple clickRef={clickMarkerRef} />
+
+        {/* Playable Matcha Owner with Floating Gold Star + WASD / DPad / Click-to-Walk Simulation */}
+        <PlayerSimController
+          movementRef={movementRef}
+          simRef={simRef}
+          actorStateRef={actorStateRef}
+          onContextChange={onContextChange}
+        />
+        <MatchaOwnerCharacter actorRef={actorStateRef} scale={0.96} />
+
+        {/* Flowing Reflective River, Rounded Organic Pebble Banks & Stepping Stones */}
+        <ParkWater timeState={timeState} />
+
+        {/* Fixed Landmark: Cozy Barrel-Vault Grocer Building (wide, low-slung horizontal pavilion matching Park_v2.webp) */}
+        <group position={atGround(-11.2, -7.8)} scale={[1.48, 1.12, 1.25]}>
+          <GrocerBuilding position={[0, 0, 0]} rotationY={0.24} lanternGlow={timeState.lanternGlow} />
+        </group>
+
+        {/* Interchangeable Matcha Cart Slot (upper-right, swappable component!) */}
+        <group position={atGround(11.4, -6.2)} scale={[1.32, 1.10, 1.18]}>
+          <MatchaCartSlot
+            CartComponent={CartComponent}
+            position={[0, 0, 0]}
+            rotationY={-0.36}
+            lanternGlow={timeState.lanternGlow}
+          />
+        </group>
+
+        {/* Arched Wooden Footbridge Analytically Aligned Flush to Both Riverbanks & Paths */}
+        <ArchedBridge
+          position={[bridge.center.x, bridgeBaseY, bridge.center.z]}
+          rotationY={bridge.rotationY}
+          span={bridge.span}
+          lanternGlow={timeState.lanternGlow}
+        />
+
+        {/* Raised Garden Bed (lower-left meadow) */}
+        <RaisedGardenBed position={atGround(-11.8, 2.8)} />
+
+        {/* Park Benches (central meadow & south-east meadow) */}
+        <ParkBench position={atGround(1.4, -2.9)} rotationY={-0.25} />
+        <ParkBench position={atGround(11.5, 3.8)} rotationY={-0.42} />
+
+        {/* Glowing Park Lamp Posts along the spacious paths (cleanly on dry path edges) */}
+        <ParkLampPost position={atGround(-4.6, -4.4)} lanternGlow={timeState.lanternGlow} />
+        <ParkLampPost position={atGround(5.4, -3.8)} lanternGlow={timeState.lanternGlow} />
+        <ParkLampPost position={atGround(0.25, 1.95)} lanternGlow={timeState.lanternGlow} />
+        <ParkLampPost position={atGround(-7.6, 0.9)} lanternGlow={timeState.lanternGlow} />
+        <ParkLampPost position={atGround(-6.8, 5.1)} lanternGlow={timeState.lanternGlow} />
+
+        {/* Multi-Puff Handcrafted Clay Trees — Matcha Cart area kept completely clear & unobstructed! */}
+        <StylizedTree position={atGround(-3.6, -9.8)} scale={1.12} variant="main" phase={0.0} />
+        <StylizedTree position={atGround(4.2, -9.2)} scale={1.22} variant="blossom" phase={1.4} />
+        <StylizedTree position={atGround(-16.2, -0.8)} scale={1.22} variant="light" phase={2.7} />
+        <StylizedTree position={atGround(15.6, 5.2)} scale={1.26} variant="blossom" phase={3.9} />
+        <StylizedTree position={atGround(11.4, 9.6)} scale={1.14} variant="main" phase={5.1} />
+        <StylizedTree position={atGround(-16.2, -10.4)} scale={1.34} variant="light" phase={0.9} />
+        <StylizedTree position={atGround(1.2, -13.6)} scale={0.94} variant="light" phase={4.4} />
+
+        {/* Smooth Multi-Puff Moss Bushes & Rounded Asymmetric Boulders */}
+        <MossBush position={atGround(-2.1, -1.4)} scale={1.15} />
+        <MossBush position={atGround(9.4, 3.2)} scale={1.12} />
+        <MossBush position={atGround(-11.0, 7.6)} scale={1.22} />
+        <MossBush position={atGround(6.4, 8.2)} scale={0.96} />
+
+        <OrganicBoulder position={atGround(-0.9, -0.4)} scale={0.95} rotationY={0.4} />
+        <OrganicBoulder position={atGround(8.2, 2.6)} scale={0.82} rotationY={1.7} />
+        <OrganicBoulder position={atGround(-14.2, 5.2)} scale={0.88} rotationY={2.5} />
+
+        {/* Scattered Flower Clusters & Soft Grass Tufts */}
+        {[
+          [-3.4, -0.2],
+          [-3.8, 4.2],
+          [7.4, -4.4],
+          [7.2, 4.8],
+          [-14.0, 4.2],
+          [-12.6, 8.2],
+          [3.2, 8.8],
+          [0.2, -2.6],
+        ].map(([x, z], i) => (
+          <FlowerCluster key={i} position={atGround(x, z)} phase={i * 0.9} />
+        ))}
+
+        {[
+          [-0.2, -2.5],
+          [2.8, -2.0],
+          [-2.2, 4.6],
+          [-4.8, 5.4],
+          [12.8, 5.6],
+          [-7.2, 8.6],
+        ].map(([x, z], i) => (
+          <GrassTuft key={i} position={atGround(x, z)} scale={1.0 + (i % 3) * 0.14} />
+        ))}
+
+        {/* Living Animated Park Visitors */}
+        <StrollingVisitor profileIndex={0} waypoints={loopWaypoints} speed={0.028} phaseOffset={0.0} />
+        <StrollingVisitor profileIndex={1} waypoints={bridgeWaypoints} speed={0.024} phaseOffset={0.22} bridgeArc />
+        <StrollingVisitor profileIndex={2} waypoints={loopWaypoints} speed={0.026} phaseOffset={0.55} />
+
+        {/* Character 4 (Man with sculpted full beard & sunglasses) relaxing by the south-east bench */}
+        <Character
+          profile={CHARACTER_PROFILES[3]}
+          position={atGround(11.5, 3.62, 0.24)}
+          rotationY={-0.42}
+          animationState="sit"
+          scale={0.92}
+        />
+
+        {/* Character 5 waving warmly beside the Grocer plaza */}
+        <Character
+          profile={CHARACTER_PROFILES[4]}
+          position={atGround(-7.2, -3.6, 0.05)}
+          rotationY={0.45}
+          animationState="wave"
+          scale={0.92}
+        />
+
+        {/* Butterflies by day, glowing fireflies by night */}
+        <ParkAmbientLife timeState={timeState} />
+
+        <EffectComposer multisampling={0} enableNormalPass={false}>
+          <N8AO halfRes quality="medium" aoRadius={0.85} distanceFalloff={0.7} intensity={1.75} />
+          <Bloom
+            mipmapBlur
+            luminanceThreshold={0.86}
+            luminanceSmoothing={0.25}
+            intensity={look === 'clay' ? 0.06 : timeState.bloomIntensity}
+          />
+          <ToneMapping mode={ToneMappingMode.NEUTRAL} />
+          <SMAA />
+        </EffectComposer>
+      </CharacterLookContext.Provider>
+    </ParkLookContext.Provider>
+  )
+}
