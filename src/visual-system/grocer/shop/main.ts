@@ -1,18 +1,18 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { playSfx } from '../../../sfx'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 import { Merger, canvas, contactShadow, drawIcon, floorTexture, glowSprite, mats, mulberry, PLAQUE, rbox, tex, xf } from './kit'
 import { createProduce, type ProduceId } from './produce'
 import {
-  buildAwning, buildBackShelf, buildClerk, buildCounter, buildLeafLogoSign, buildPlant, buildRack, buildWallLantern, buildWindow,
+  buildAwning, buildBackShelf, buildCounter, buildLeafLogoSign, buildPlant, buildRack, buildWallLantern, buildWindow,
   fm, getPaneMaterial, outlineMaterial,
 } from './furniture'
 import { buildCart, CART_FLOOR_OFFSET } from './cart'
 import { grocerCatalog } from '../../../grocerCatalog'
 import { SHELF_CAPACITY, useGrocerStore } from '../../../store'
 import { useGameStore } from '../../../game/gameStore'
+import { avatarSrc } from '../../../game/gameData'
 import { isNight, markSceneReady, saveNight } from '../../../sceneLifecycle'
 import { frameReporter, ResolutionBudget } from '../../../renderPerformance'
 import { useSceneLighting } from '../../../sceneLighting'
@@ -423,46 +423,16 @@ function buildStore() {
   root.add(counter.userData.mats)
   obstacle(0, COUNTER_Z, 3.9, 1.05)
 
-  const clerk = buildClerk()
-  clerk.position.set(0, CLERK_BASE_Y, COUNTER_Z - 0.9)
-  clerk.scale.setScalar(1.3)
+  const clerk = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: new THREE.TextureLoader().load(avatarSrc(useGameStore.getState().avatarId)),
+    transparent: true,
+  }))
+  clerk.name = 'Cafe NPC'
+  clerk.position.set(0, 2.95, COUNTER_Z - 1.05)
+  clerk.scale.set(2.35, 2.35, 1)
+  clerk.userData.baseY = 2.95
   root.add(clerk)
   animated.clerk = clerk
-
-  // Swap in the FAL NPC-4 (dapper burgundy-vest shopkeeper) from his animated rig so arms rest naturally down
-  new GLTFLoader().load('/assets/park-v2/npcs/npc-4-walk.glb', (gltf) => {
-    const npc = gltf.scene
-    npc.traverse((n) => {
-      if ((n as THREE.Mesh).isMesh) {
-        const mesh = n as THREE.Mesh
-        mesh.castShadow = true
-        mesh.receiveShadow = true
-        mesh.frustumCulled = false
-      }
-    })
-    const holder = new THREE.Group()
-    holder.name = 'Shopkeeper (NPC-4)'
-    npc.scale.setScalar(3.55 / 1.7)
-    // Sample a natural arms-down frame from the walk animation so he never T-poses
-    if (gltf.animations[0]) {
-      const mixer = new THREE.AnimationMixer(npc)
-      const action = mixer.clipAction(gltf.animations[0])
-      action.play()
-      mixer.setTime(0.18)
-      mixer.update(0)
-    }
-    const rightArm = npc.getObjectByName('RightArm')
-    if (rightArm) {
-      holder.userData.rightArmBone = rightArm
-      holder.userData.rightArmRest = rightArm.rotation.clone()
-    }
-    holder.add(npc)
-    holder.position.set(0, CLERK_BASE_Y, COUNTER_Z - 0.9)
-    root.remove(clerk)
-    root.add(holder)
-    animated.clerk = holder
-    renderer.shadowMap.needsUpdate = true
-  })
 
   for (const sx of [-1, 1]) {
     const shelf = buildBackShelf(sx > 0 ? 4 : 9)
@@ -681,14 +651,22 @@ function restockAll() {
 
 /* ---------- checkout: walk to the counter, confirm, pay ---------- */
 let coinAnim = 0
+let paying = false
 function pay() {
+  if (paying) return
+  if (!inCart.length) { say('Add something to your cart first'); return }
+  paying = true
   playSfx('checkout')
   if (inCart.length > 0) {
     useGameStore.getState().recordEvent('purchase_items', inCart.length)
   }
+  const sceneCart = inCart
+    .map(entry => grocerCatalog.find(item => item.id === entry.id))
+    .filter((item): item is (typeof grocerCatalog)[number] => !!item)
+  useGrocerStore.getState().replaceCart(sceneCart)
   const total = cartSum()
   const result = useGrocerStore.getState().checkout()
-  if (!result.ok) { say(result.message); return }
+  if (!result.ok) { paying = false; say(result.message); return }
   const start = coins
   const end = useGrocerStore.getState().coins
   const items = [...inCart]
@@ -713,6 +691,7 @@ function pay() {
     if (performance.now() - lastTick > 70) { blip(1250 - 300 * p, 0.05, 'square', 0.035); lastTick = performance.now() }
     if (p >= 1) { window.clearInterval(coinAnim); blip(1568, 0.25, 'sine', 0.08) }
   }, 33)
+  paying = false
   say(`Paid ${total} coins — thank you!`)
   refreshHud()
 }
@@ -996,7 +975,8 @@ function frame() {
         THREE.MathUtils.lerp(rightArmRest.z, rightArmRest.z - 0.6, raise) + wag,
       )
     }
-    clerk.position.y = CLERK_BASE_Y + Math.sin(t * 1.7) * 0.012
+    const baseY = typeof clerk.userData.baseY === 'number' ? clerk.userData.baseY : CLERK_BASE_Y
+    clerk.position.y = baseY + Math.sin(t * 1.7) * 0.012
     clerk.rotation.z = Math.sin(t * 0.9) * 0.012
     clerk.rotation.y = Math.sin(t * 0.6) * 0.04 + (raise ? Math.sin(wave.t * 3) * 0.04 : 0)
   }

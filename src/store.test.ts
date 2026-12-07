@@ -36,6 +36,19 @@ describe('grocer cart', () => {
     expect(store.checkout().ok).toBe(false)
   })
 
+  it('synchronizes the visible scene cart before checkout', () => {
+    const store = useGrocerStore.getState()
+    store.replaceCart([grocerCatalog[0], grocerCatalog[2]])
+    expect(store.checkout().ok).toBe(true)
+    const state = useGrocerStore.getState()
+    expect(state).toMatchObject({
+      coins: 500 - grocerCatalog[0].price - grocerCatalog[2].price,
+      cart: [],
+    })
+    expect(state.pantry[grocerCatalog[0].id]).toBe(1)
+    expect(state.pantry[grocerCatalog[2].id]).toBe(1)
+  })
+
   it('does not charge or alter inventory if funds are insufficient at checkout', () => {
     const store = useGrocerStore.getState()
     store.addToCart(grocerCatalog[0])

@@ -31,6 +31,7 @@ type GrocerStore = {
   stock: Record<string, number>
   addToCart: (item: CartItem) => Result
   removeFromCart: (index: number) => void
+  replaceCart: (items: CartItem[]) => void
   checkout: () => Result
   restockShelves: () => void
   addCoins: (amount: number) => void
@@ -61,6 +62,7 @@ export const useGrocerStore = create<GrocerStore>()(persist((set, get) => ({
       stock: { ...state.stock, [item.id]: Math.min(SHELF_CAPACITY, (state.stock[item.id] ?? 0) + 1) },
     }
   }),
+  replaceCart: (items) => set({ cart: items.slice(0, 13) }),
   checkout: () => {
     const { cart, coins, pantry } = get()
     if (!cart.length) return { ok: false, message: 'Your cart is empty.' }
