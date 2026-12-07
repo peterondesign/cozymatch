@@ -197,7 +197,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
             shadows={isMobileViewport() ? true : 'soft'}
             dpr={getSceneDpr(playable)}
             camera={{ fov: 32, near: 0.2, far: 60, position: playable ? [0, 3.9, 8.6] : [0, 3.1, 6.2] }}
-            gl={{ antialias: false, preserveDrawingBuffer: !playable, powerPreference: 'high-performance' }}
+            gl={{ antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
             onCreated={({ gl }) => {
               gl.domElement.addEventListener('webglcontextlost', event => {
                 event.preventDefault()

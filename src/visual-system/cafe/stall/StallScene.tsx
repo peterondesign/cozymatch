@@ -13,6 +13,7 @@ import { ParkScene, type ParkSceneControls } from '../../park/ParkScene'
 import { evaluateParkTime } from '../../park/park-time'
 import { emptyMovement, type Movement } from '../../../Hud'
 import { useGameStore } from '../../../game/gameStore'
+import { isMobileViewport } from '../../../mobilePerf'
 import { WhiskStation } from './whisking'
 import { PrepStation } from './prep'
 import { CafeCustomer, type CustomerReaction } from './customer'
@@ -188,6 +189,9 @@ function Effects({ look, mode, playable }: { look: Look; mode: Mode; playable: b
     depthOfField.current.bokehScale = blend.current * 3.4
     depthOfField.current.cocMaterial.worldFocusRange = THREE.MathUtils.lerp(14, 4, blend.current)
   })
+
+  // Skip postprocessing composer on mobile to avoid iOS WebGL context exhaustion
+  if (isMobileViewport()) return null
 
   // Ambient occlusion, depth of field and SMAA are the expensive passes; the playable build skips them
   if (playable) {

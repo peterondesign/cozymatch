@@ -1,3 +1,6 @@
+import { installWebGLGuards } from './webglGuard'
+installWebGLGuards()
+
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MatchaLoader } from './MatchaLoader'

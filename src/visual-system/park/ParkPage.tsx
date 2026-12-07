@@ -216,7 +216,7 @@ export function ParkPage({
           shadows={isMobileViewport() ? true : 'soft'}
           dpr={getSceneDpr(playable)}
           camera={{ fov: 31, near: 0.4, far: 180, position: [0.2, 11.2, 28.5] }}
-          gl={{ antialias: false, preserveDrawingBuffer: !playable, powerPreference: 'high-performance' }}
+          gl={{ antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           onCreated={({ gl }) => {
             gl.domElement.addEventListener('webglcontextlost', event => {
               event.preventDefault()

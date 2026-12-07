@@ -1081,6 +1081,7 @@ return () => {
   window.removeEventListener('cozy-theme-change', onThemeChange)
   unsubLighting()
   renderer.setAnimationLoop(null)
+  renderer.forceContextLoss()
   renderer.dispose()
   renderer.domElement.remove()
   fpsEl?.remove()

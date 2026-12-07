@@ -17,6 +17,7 @@ import { getLevelCompletion, useGameStore } from '../../game/gameStore'
 import { useGrocerStore } from '../../store'
 import { cafeAudio } from '../../cafe/audio'
 import { isLoaderDone, markSceneReady } from '../../sceneLifecycle'
+import { isMobileViewport } from '../../mobilePerf'
 import { UiButton } from '../ui/Button'
 import { GUEST_PROFILES } from '../characters/character-profiles'
 import { formatMultiplier, goldMultiplierAt, tipChanceAt } from '../../game/goldBoost'
@@ -412,13 +413,17 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
       <div className={`vs-cafe-stage is-${mode}`}>
         <Canvas
           frameloop={playable && menuOpen ? 'never' : 'always'}
-          shadows="soft"
-          dpr={dpr}
+          shadows={isMobileViewport() ? true : 'soft'}
+          dpr={isMobileViewport() ? Math.min(dpr, 1.5) : dpr}
           camera={{ fov: 15, near: 0.5, far: 700, position: [0, 6.0, 21.5] }}
-          gl={{ antialias: false, powerPreference: 'high-performance' }}
+          gl={{ antialias: false, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           role="img"
           aria-label={`Matcha café stall. ${mode === 'prep' ? `Preparing ${recipe.name}` : 'Counter view'}`}
-          onCreated={() => {
+          onCreated={({ gl }) => {
+            gl.domElement.addEventListener('webglcontextlost', event => {
+              event.preventDefault()
+              console.warn('[CafePage] WebGL context lost')
+            })
             if (playable) requestAnimationFrame(() => requestAnimationFrame(markSceneReady))
           }}
         >
