@@ -723,7 +723,7 @@ function openConfirm() {
   confirmText!.innerHTML = `Pay <b>${total}</b> coins for <b>${inCart.length}</b> item${inCart.length === 1 ? '' : 's'}?<br><small>You will have ${coins - total} coins left.</small>`
   confirmEl!.hidden = false
   confirming = true
-  confirmOk!.focus()
+  if (window.innerWidth > 760) confirmOk!.focus({ preventScroll: true })
 }
 function closeConfirm() { confirmEl!.hidden = true; confirming = false }
 confirmCancel.addEventListener('click', closeConfirm)
