@@ -14,7 +14,6 @@ import {
   type SceneId,
 } from './gameData'
 import {
-  getEarnedInWindow,
   getLevelCompletion,
   useGameStore,
   type MenuScreen,
@@ -32,6 +31,7 @@ import { UiImage } from '../visual-system/ui/Image'
 import { InventorySlot, type InventoryBarTone } from '../visual-system/ui/components/InventorySlot'
 import { CoreIcon, PlayIcon, ArrowLeftIcon, CloseIcon, type CoreIconId } from '../visual-system/ui/icons'
 import { SatchelIcon } from '../visual-system/ui/components/UiChromeIcons'
+import { PremiumMenuCard, PremiumShowcase } from '../visual-system/ads/PremiumOffer'
 import { navigateToScene, type CozyScenePath } from '../navigation'
 import teaJarImg from '../visual-system/ui/assets/inventory/tea-jar.png'
 import pinkFlowerImg from '../visual-system/ui/assets/personalise/pink-flower.png'
@@ -42,9 +42,6 @@ import fruitImg from '../visual-system/ui/assets/inventory/fruit.png'
 import milkImg from '../visual-system/ui/assets/inventory/milk.png'
 import waterImg from '../visual-system/ui/assets/inventory/water.png'
 import iceCubesImg from '../visual-system/ui/assets/inventory/ice-cubes.png'
-
-const DAY_MS = 24 * 60 * 60 * 1000
-const WEEK_MS = 7 * DAY_MS
 
 const INVENTORY_IMAGES: Record<string, string> = {
   matcha: matchaPowderImg,
@@ -116,7 +113,6 @@ export function PauseMenu() {
   const audio = useGameStore(s => s.audio)
   const ownedUpgrades = useGameStore(s => s.ownedUpgrades)
   const equippedUpgrades = useGameStore(s => s.equippedUpgrades)
-  const earningsHistory = useGameStore(s => s.earningsHistory)
 
   const buyUpgrade = useGameStore(s => s.buyUpgrade)
   const equipUpgrade = useGameStore(s => s.equipUpgrade)
@@ -182,7 +178,6 @@ export function PauseMenu() {
       isYou: r.display_name === playerName && r.avatar_id === avatarId,
     }))
     .sort((a, b) => b.goldEarned - a.goldEarned), [cloudRows, playerName, avatarId])
-  const myRecentGold = getEarnedInWindow(earningsHistory, leaderPeriod === '24h' ? DAY_MS : WEEK_MS)
 
   if (!menuOpen) return null
 
@@ -393,6 +388,14 @@ export function PauseMenu() {
             </div>
 
             <nav className="cozy-main-nav" aria-label="Main menu navigation">
+              <div className="cozy-main-premium-slot">
+                <PremiumMenuCard
+                  onClick={() => {
+                    playSfx('menuSelect')
+                    setScreen('premium')
+                  }}
+                />
+              </div>
               {MAIN_NAV.map(item => (
                 <UiButton
                   key={item.id}
@@ -641,10 +644,13 @@ export function PauseMenu() {
               ))}
             </div>
             )}
+          </div>
+        )}
 
-            {leaderStatus !== 'offline' && (
-              <p className="cozy-muted-note">You've earned ✦ {myRecentGold.toLocaleString()} gold at the counter in this period.</p>
-            )}
+        {/* PREMIUM */}
+        {screen === 'premium' && (
+          <div className="cozy-menu-body">
+            <PremiumShowcase />
           </div>
         )}
 

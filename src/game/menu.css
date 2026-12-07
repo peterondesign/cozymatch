@@ -3056,13 +3056,17 @@
   }
 
   .cozy-seg-tabs {
+    flex-shrink: 0;
+    width: 100%;
     max-width: 100%;
+    justify-content: space-between;
     overflow-x: auto;
   }
 
   .cozy-seg-tabs .cozy-ui-btn,
   .cozy-menu-shell.is-sub .cozy-seg-tabs .cozy-ui-btn {
-    min-height: 38px;
+    flex: 1 0 auto;
+    min-height: 36px;
     padding: 0 10px;
     font-size: 12px;
     white-space: nowrap;
@@ -3286,24 +3290,77 @@
   }
 }
 
-/* Shared mobile HUD: essential gold/actions only on very narrow screens */
+/* ---------- Full-info compact mobile HUD + Premium slot + clean mobile cards ---------- */
+.cozy-level-short {
+  display: none;
+}
+
+.cozy-main-premium-slot {
+  grid-column: 1 / -1;
+}
+
+.cozy-menu-shell.is-main .cozy-main-nav {
+  grid-template-rows: auto repeat(4, 54px);
+}
+
 @media (max-width: 760px) {
   .cozy-hud-cluster {
     max-width: calc(100vw - 16px);
+    gap: 4px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  /* Keep every important HUD indicator visible on mobile — compact rather than hidden */
+  .cozy-hud-cluster .cozy-ui-chip {
+    min-height: 28px;
+    padding: 0 8px 0 6px;
+    font-size: 11px;
+    gap: 4px;
+    border-width: 1.5px;
+    box-shadow: 0 3px 8px rgba(74, 44, 20, 0.16), 0 -2px 0 rgba(56, 33, 16, 0.25) inset;
   }
 
   .cozy-hud-cluster .cozy-ui-chip--cream,
   .cozy-hud-cluster .cozy-level-wrap {
-    display: none;
+    display: inline-flex;
   }
 
   .cozy-hud-cluster .cozy-ui-chip--cocoa {
-    min-height: 30px;
+    min-height: 28px;
+    padding: 0 9px 0 6px;
+  }
+
+  .cozy-hud-cluster .cozy-ui-chip--cocoa .cozy-ui-chip-icon {
+    display: inline-flex;
+  }
+
+  .cozy-hud-cluster .cozy-ui-chip-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .cozy-hud-cluster .cozy-ui-btn,
+  .cozy-hud-cluster .cozy-hud-pill {
+    min-width: 0;
+    min-height: 28px;
+    height: 28px;
+    padding: 0 8px;
+    font-size: 11px;
+    gap: 4px;
+    border-radius: 999px;
+    box-shadow: 0 3px 8px rgba(62, 37, 15, 0.18), 0 -2px 0 rgba(120, 88, 42, 0.3) inset;
+  }
+
+  .cozy-hud-cluster .cozy-ui-btn-icon svg,
+  .cozy-hud-cluster .cozy-ui-btn-icon img {
+    width: 15px;
+    height: 15px;
   }
 
   .cozy-hud-cluster .cozy-hud-menu-btn {
-    min-width: 42px;
-    min-height: 30px;
+    min-width: 34px;
+    padding: 0 8px;
   }
 
   .cozy-hud-cluster .cozy-hud-menu-btn .cozy-ui-btn-icon {
@@ -3311,11 +3368,36 @@
   }
 
   .cozy-hud-exit-park {
-    min-height: 30px;
+    min-height: 28px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .cozy-level-full {
+    display: none;
+  }
+
+  .cozy-level-short {
+    display: inline;
+  }
+
+  .cozy-level-progress-badge {
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+
+  .cozy-objectives-popover {
+    right: 0;
+    width: min(300px, calc(100vw - 20px));
   }
 
   .cozy-general-toasts {
-    top: max(54px, calc(env(safe-area-inset-top) + 46px));
+    top: max(76px, calc(env(safe-area-inset-top) + 68px));
+  }
+
+  /* Hide decorative inventory jar on narrow screens so it never covers item counts */
+  .cozy-ui-inventory-corner-prop {
+    display: none;
   }
 }
 
@@ -3324,17 +3406,40 @@
     gap: 3px;
   }
 
+  .cozy-hud-cluster .cozy-ui-chip {
+    min-height: 26px;
+    padding: 0 7px 0 5px;
+    font-size: 10.5px;
+    gap: 3px;
+  }
+
   .cozy-hud-cluster .cozy-ui-chip--cocoa {
-    min-height: 28px;
+    min-height: 26px;
+    padding: 0 8px 0 5px;
   }
 
   .cozy-hud-cluster .cozy-ui-chip--cocoa .cozy-ui-chip-icon {
-    display: none;
+    display: inline-flex;
+  }
+
+  .cozy-hud-cluster .cozy-ui-chip-icon svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .cozy-hud-cluster .cozy-ui-btn,
+  .cozy-hud-cluster .cozy-hud-pill {
+    min-height: 26px;
+    height: 26px;
+    padding: 0 7px;
+    font-size: 10.5px;
+    gap: 3px;
   }
 
   .cozy-hud-cluster .cozy-hud-menu-btn {
-    width: 38px;
-    min-width: 38px;
+    width: 32px;
+    min-width: 32px;
+    padding: 0;
   }
 
   .cozy-hud-cluster .cozy-hud-menu-btn > span:last-child {
@@ -3342,27 +3447,34 @@
   }
 
   .cozy-hud-exit-park {
-    max-width: 68px;
+    min-height: 26px;
+    padding: 0 7px;
+    font-size: 10.5px;
+    max-width: 66px;
     overflow: hidden;
   }
 }
 
 @media (max-width: 760px) {
   .cozy-menu-shell.is-sub .cozy-upg-card {
-    grid-template-columns: 82px minmax(0, 1fr);
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 8px 10px;
   }
 
   .cozy-menu-shell.is-sub .cozy-upg-art {
-    width: 82px;
+    grid-row: 1 / 3;
+    aspect-ratio: auto;
+    width: 100%;
     height: 92px;
+    overflow: hidden;
   }
 
   .cozy-menu-shell.is-sub .cozy-upg-meta strong {
-    font-size: 12.5px;
+    font-size: 13px;
   }
 
   .cozy-menu-shell.is-sub .cozy-upg-meta small {
-    font-size: 10.5px;
+    font-size: 11px;
   }
 }
 
@@ -3460,7 +3572,9 @@
     inset: 64px 0 0;
     height: auto;
     max-height: none;
-    padding: 8px 10px max(10px, env(safe-area-inset-bottom));
+    padding: 8px 10px max(14px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .cozy-menu-shell.is-main .cozy-main-nav {
@@ -3470,12 +3584,13 @@
     top: auto;
     bottom: auto;
     width: calc(100% - 20px);
-    max-width: 360px;
+    max-width: 380px;
     height: auto;
     margin: 0;
     transform: translateX(-50%);
     grid-template-columns: 1fr;
-    grid-template-rows: repeat(8, 44px);
+    grid-template-rows: auto repeat(8, 44px);
+    gap: 6px;
   }
 
   .cozy-menu-shell.is-main .cozy-nav-card,
@@ -3553,11 +3668,15 @@
   }
 
   .cozy-upg-card {
-    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 8px 10px;
   }
 
   .cozy-upg-art {
-    height: 96px;
+    aspect-ratio: auto;
+    width: 100%;
+    height: 92px;
+    overflow: hidden;
   }
 
   .cozy-upg-meta {
@@ -3589,7 +3708,7 @@
 
 @media (max-width: 430px) {
   .cozy-menu-shell.is-main .cozy-main-nav {
-    grid-template-rows: repeat(8, 42px);
+    grid-template-rows: auto repeat(8, 42px);
   }
 
   .cozy-inventory-grid {
@@ -3607,5 +3726,39 @@
 
   .cozy-avatar-grid {
     grid-template-columns: repeat(4, minmax(48px, 1fr));
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .cozy-menu-shell.is-main .cozy-menu-header {
+    inset: 8px 16px auto;
+    width: auto;
+    height: 54px;
+    transform: none;
+  }
+
+  .cozy-menu-shell.is-main .cozy-menu-main-label {
+    width: 180px;
+    height: 54px;
+    transform: none;
+  }
+
+  .cozy-menu-shell.is-main .cozy-menu-body {
+    position: absolute;
+    inset: 62px 0 0;
+    padding: 6px 16px 12px;
+    overflow-y: auto;
+  }
+
+  .cozy-menu-shell.is-main .cozy-main-nav {
+    position: relative;
+    inset: auto;
+    left: auto;
+    transform: none;
+    width: min(640px, 100%);
+    margin: 0 auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto repeat(4, 42px);
+    gap: 6px;
   }
 }

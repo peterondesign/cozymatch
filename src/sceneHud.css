@@ -85,12 +85,12 @@
   }
 
   .scene-hud .shop-hud .cozy-hud-exit-park {
-    min-height: 30px;
+    min-height: 26px;
   }
 
   .scene-hud .shop-hud .cozy-ui-chip--cream,
   .scene-hud .shop-hud .cozy-level-wrap {
-    display: none;
+    display: inline-flex;
   }
 
   .scene-hud .shop-footer {

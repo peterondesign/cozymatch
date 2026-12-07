@@ -18,6 +18,7 @@ import './styles.css'
 const CafePage = lazy(() => import('./visual-system/cafe/CafePage').then(m => ({ default: m.CafePage })))
 const DecorPreviewPage = lazy(() => import('./visual-system/cafe/decor/DecorPreviewPage').then(m => ({ default: m.DecorPreviewPage })))
 const ConversationPreviewPage = lazy(() => import('./visual-system/conversation/ConversationPreviewPage').then(m => ({ default: m.ConversationPreviewPage })))
+const AdsPreviewPage = lazy(() => import('./visual-system/ads/AdsPreviewPage').then(m => ({ default: m.AdsPreviewPage })))
 
 // Preload the three other playable bundles while the player is in the park. A route switch
 // becomes an in-place React transition instead of a full document reload.
@@ -65,7 +66,8 @@ function App() {
               : visualSystemScene === 'garden' ? <GardenPage />
                 : visualSystemScene === 'decor' ? <DecorPreviewPage />
                   : visualSystemScene === 'conversation' ? <ConversationPreviewPage />
-                    : <CharactersPage />
+                    : visualSystemScene === 'ads' ? <AdsPreviewPage />
+                      : <CharactersPage />
 
   const playableScene = path === '/park'
     ? <ParkPage

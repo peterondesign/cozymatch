@@ -41,6 +41,7 @@ import {
 import { ForecourtDecor } from '../cafe/decor/decor'
 import { LookContext as StallLookContext } from '../cafe/stall/look'
 import { CAFE_GROUND_Y, CAFE_IN_PARK, PARK_SCALE, PARK_YAW, STALL_GROUND } from '../cafe/stall/world'
+import { ParkAdBoard3D } from '../ads/ParkAdBoard3D'
 import { getGrassTexture, getPathTexture, ParkLanternLightsContext, ParkLookContext, ParkMat, useParkLook, type ParkLook } from './park-look'
 import {
   computeParkContext,
@@ -482,6 +483,8 @@ const CAMERA_BLOCKERS: { x: number; z: number; r: number }[] = [
   { x: -4.6, z: -4.4, r: 0.7 }, { x: 5.4, z: -3.8, r: 0.7 }, { x: 0.25, z: 1.95, r: 0.7 }, { x: -7.6, z: 0.9, r: 0.7 }, { x: -6.8, z: 5.1, r: 0.7 },
   // Benches
   { x: 1.4, z: -2.9, r: 1.4 }, { x: 11.5, z: 3.8, r: 1.4 },
+  // Park ad noticeboard between the grocer and café
+  { x: 0.25, z: -7.65, r: 1.85 },
   // The bridge's four lantern posts
   ...(() => {
     const bridge = getBridgeLayout()
@@ -922,6 +925,8 @@ export function ParkScene({
         {/* Multi-Puff Handcrafted Clay Trees — Matcha Cart area kept completely clear & unobstructed! */}
         <StylizedTree position={atGround(-3.6, -9.8)} scale={1.12} variant="main" phase={0.0} />
         <StylizedTree position={atGround(4.2, -9.2)} scale={1.22} variant="blossom" phase={1.4} />
+        {/* 3D Clay Community Noticeboard nestled between the Grocer and Café near the trees */}
+        <ParkAdBoard3D position={atGround(0.25, -7.65)} rotationY={-0.06} lanternGlow={timeState.lanternGlow} scale={1.08} />
         <StylizedTree position={atGround(-16.2, -0.8)} scale={1.22} variant="light" phase={2.7} />
         <StylizedTree position={atGround(15.6, 5.2)} scale={1.26} variant="blossom" phase={3.9} />
         <StylizedTree position={atGround(11.4, 9.6)} scale={1.14} variant="main" phase={5.1} />

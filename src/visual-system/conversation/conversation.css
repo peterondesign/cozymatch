@@ -629,15 +629,20 @@
   }
 
   .vs-gold-boost {
-    min-height: 34px;
-    gap: 5px;
-    padding-right: 9px;
-    font-size: 12px;
+    min-height: 28px;
+    gap: 4px;
+    padding: 0 8px 0 4px;
+    font-size: 11px;
   }
 
   .vs-gold-boost-ring {
-    width: 28px;
-    height: 28px;
+    width: 22px;
+    height: 22px;
+  }
+
+  .vs-gold-boost-ring svg {
+    width: 22px;
+    height: 22px;
   }
 
   .vs-wave-btn {
@@ -654,9 +659,17 @@
     font-size: 12px;
   }
 
-  .vs-gold-boost time,
-  .vs-gold-boost-sep {
-    display: none;
+  /* Keep the full multiplier countdown visible on mobile; just make it compact */
+  .vs-gold-boost {
+    min-height: 26px;
+    gap: 3px;
+    padding: 0 7px 0 3px;
+    font-size: 10.5px;
+  }
+
+  .vs-gold-boost-ring {
+    width: 20px;
+    height: 20px;
   }
 
   .vs-speech {

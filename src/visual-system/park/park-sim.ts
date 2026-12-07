@@ -46,6 +46,7 @@ const SOLID_OBSTACLES: { x: number; z: number; rx: number; rz: number }[] = [
   { x: -11.8, z: 2.8, rx: 1.6, rz: 1.4 },  // Garden bed
   { x: -0.9, z: -0.4, rx: 0.9, rz: 0.8 },  // Meadow boulder
   { x: 8.2, z: 2.6, rx: 0.8, rz: 0.7 },    // East boulder
+  { x: 0.25, z: -7.65, rx: 1.5, rz: 0.85 }, // Park ad noticeboard between grocer & café
   // Lamp posts
   { x: -4.6, z: -4.4, rx: 0.32, rz: 0.32 },
   { x: 5.4, z: -3.8, rx: 0.32, rz: 0.32 },

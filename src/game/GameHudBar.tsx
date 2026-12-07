@@ -7,6 +7,7 @@ import { getLevelCompletion, useGameStore } from './gameStore'
 import { UiButton } from '../visual-system/ui/Button'
 import { HudChip } from '../visual-system/ui/HudChip'
 import { CoinIcon, MoonIcon, SunIcon, CoreIcon, MenuIcon } from '../visual-system/ui/icons'
+import { PremiumHudChip } from '../visual-system/ads/PremiumOffer'
 import { ActiveGoldBoost } from './ActiveGoldBoost'
 
 type Props = {
@@ -72,7 +73,7 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
 
       {/* Time pill */}
       <HudChip variant="cream" icon={isEvening ? <MoonIcon size={22} /> : <SunIcon size={22} />}>
-        {formattedTime}
+        <span className="cozy-hud-time-text">{formattedTime}</span>
       </HudChip>
 
       {/* Level pill + Objectives Popover */}
@@ -89,7 +90,8 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
             setPopoverOpen(v => !v)
           }}
         >
-          <span>Level {currentLevel}</span>
+          <span className="cozy-level-full">Level {currentLevel}</span>
+          <span className="cozy-level-short" aria-hidden="true">Lv.{currentLevel}</span>
           <em className="cozy-level-progress-badge">{levelInfo.completedCount}/{levelInfo.totalCount}</em>
         </UiButton>
 
@@ -136,6 +138,14 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
           </div>
         )}
       </div>
+
+      {/* Tiny Premium pill */}
+      <PremiumHudChip
+        onClick={() => {
+          playSfx('menuOpen')
+          openMenu('premium')
+        }}
+      />
 
       {/* Menu button */}
       <UiButton

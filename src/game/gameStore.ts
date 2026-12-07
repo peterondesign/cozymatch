@@ -23,6 +23,7 @@ export type MenuScreen =
   | 'leaderboard'
   | 'settings'
   | 'account'
+  | 'premium'
 
 export type AudioSettings = {
   music: number

@@ -8,8 +8,10 @@ import { GardenScene } from './GardenScene'
 import { GARDEN_PLANTS, type GardenPlantDef, type GardenPlantId } from '../../garden/gardenCatalog'
 import { useGardenStore } from '../../garden/gardenStore'
 import { useGrocerStore } from '../../store'
-import { getPlantStatus } from '../../garden/gardenLogic'
+import { GARDEN_RULES, getPlantStatus } from '../../garden/gardenLogic'
 import { playSfx } from '../../sfx'
+import { RewardedAdModal } from '../ads/RewardedAdModal'
+import { REWARDED_AD_SECONDS } from '../ads/adCatalog'
 import { GardenCropCard } from './GardenCropCard'
 import { GameHudBar } from '../../game/GameHudBar'
 import { useGameStore } from '../../game/gameStore'
@@ -35,8 +37,6 @@ function visualStage(growth: number, harvested: boolean): 0 | 1 | 2 {
   return growth >= 100 ? 2 : 1
 }
 
-const AD_SECONDS = 1.6
-
 /**
  * The garden. Playable: every crop with its growth, care countdown, rewarded ad, harvest and
  * activity, beside a planter showing the selected crop at its real stage. In the visual system it
@@ -47,7 +47,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
   const [index, setIndex] = useState(0)
   const [selected, setSelected] = useState<GardenPlantId>('matcha')
   const [notice, setNotice] = useState<string | null>(null)
-  const [adPlaying, setAdPlaying] = useState<GardenPlantId | null>(null)
+  const [adPlant, setAdPlant] = useState<GardenPlantDef | null>(null)
   const [now, setNow] = useState(() => useGardenStore.getState().now())
   const menuOpen = useGameStore(state => state.menuOpen)
   const activeLook = playable ? 'colour' : look
@@ -99,17 +99,20 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
   }, [say])
 
   const watchAd = useCallback((def: GardenPlantDef) => {
-    if (adPlaying) return
-    setAdPlaying(def.id)
-    say('A short sponsored message…')
-    window.setTimeout(() => {
-      setAdPlaying(null)
-      const result = useGardenStore.getState().watchAd(def.id)
-      if (!result.ok) return say(result.reason)
-      playSfx('addToCart')
-      say(`${def.name} got a growth boost.`)
-    }, AD_SECONDS * 1000)
-  }, [adPlaying, say])
+    if (adPlant) return
+    playSfx('menuSelect')
+    setAdPlant(def)
+  }, [adPlant])
+
+  const completeAd = useCallback(() => {
+    if (!adPlant) return
+    const target = adPlant
+    setAdPlant(null)
+    const result = useGardenStore.getState().watchAd(target.id)
+    if (!result.ok) return say(result.reason)
+    playSfx('addToCart')
+    say(`${target.name} got a +${GARDEN_RULES.adReward}% growth boost!`)
+  }, [adPlant, say])
 
   const harvest = useCallback((def: GardenPlantDef) => {
     const result = useGardenStore.getState().harvest(def.id)
@@ -136,7 +139,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
           status={getPlantStatus(plants[def.id], now)}
           now={now}
           selected={selected === def.id}
-          adBusy={adPlaying !== null}
+          adBusy={adPlant !== null}
           onSelect={() => setSelected(def.id)}
           onCare={actionId => { setSelected(def.id); care(def, actionId) }}
           onAd={() => { setSelected(def.id); watchAd(def) }}
@@ -234,6 +237,17 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
           ))}
         </div>
       </footer>}
+
+      <RewardedAdModal
+        open={adPlant !== null}
+        durationSeconds={REWARDED_AD_SECONDS}
+        rewardLabel={`Claim +${GARDEN_RULES.adReward}% growth`}
+        onComplete={completeAd}
+        onPremiumClick={playable ? () => {
+          setAdPlant(null)
+          useGameStore.getState().openMenu('premium')
+        } : undefined}
+      />
     </div>
   )
 }

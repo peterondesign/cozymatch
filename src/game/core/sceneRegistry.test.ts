@@ -22,6 +22,7 @@ describe('sceneRegistry', () => {
     expect(visualSystemSceneFromRoute('/visual-system/park')).toBe('park')
     expect(visualSystemSceneFromRoute('/visual-system/characters')).toBe('characters')
     expect(visualSystemSceneFromRoute('/visual-system/conversation')).toBe('conversation')
+    expect(visualSystemSceneFromRoute('/visual-system/ads')).toBe('ads')
     expect(visualSystemSceneFromRoute('/park')).toBeNull()
   })
 
