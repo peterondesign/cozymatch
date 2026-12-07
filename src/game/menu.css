@@ -3347,6 +3347,25 @@
   }
 }
 
+@media (max-width: 760px) {
+  .cozy-menu-shell.is-sub .cozy-upg-card {
+    grid-template-columns: 82px minmax(0, 1fr);
+  }
+
+  .cozy-menu-shell.is-sub .cozy-upg-art {
+    width: 82px;
+    height: 92px;
+  }
+
+  .cozy-menu-shell.is-sub .cozy-upg-meta strong {
+    font-size: 12.5px;
+  }
+
+  .cozy-menu-shell.is-sub .cozy-upg-meta small {
+    font-size: 10.5px;
+  }
+}
+
 /* Guaranteed mobile portrait geometry: one readable inventory rail and clipped-safe upgrade cards */
 @media (max-width: 760px) {
   .cozy-menu-shell.is-sub .cozy-inventory-grid {
