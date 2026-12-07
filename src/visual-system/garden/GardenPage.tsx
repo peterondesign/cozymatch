@@ -1,7 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import { useCallback, useEffect, useState } from 'react'
 import { markSceneReady } from '../../sceneLifecycle'
-import { getSceneDpr, isMobileViewport } from '../../mobilePerf'
+import { getSceneDpr, isMobileViewport, isPortraitViewport } from '../../mobilePerf'
 import '../ui/styles.css'
 import './garden.css'
 import type { ParkLook } from '../park/park-look'
@@ -196,7 +196,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
             frameloop={playable && menuOpen ? 'never' : 'always'}
             shadows={isMobileViewport() ? true : 'soft'}
             dpr={getSceneDpr(playable)}
-            camera={{ fov: 32, near: 0.2, far: 60, position: playable ? [0, 3.9, 8.6] : [0, 3.1, 6.2] }}
+            camera={{ fov: isPortraitViewport() ? 44 : 32, near: 0.2, far: 60, position: playable ? [0, 3.9, 8.6] : [0, 3.1, 6.2] }}
             gl={{ antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
             onCreated={({ gl }) => {
               gl.domElement.addEventListener('webglcontextlost', event => {

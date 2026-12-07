@@ -64,8 +64,22 @@ function ensureNodes() {
     ambientGain.gain.value = 0
     ambientGain.connect(ctx.destination)
   }
-  if (ctx.state === 'suspended') void ctx.resume()
+  if (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted') {
+    void ctx.resume().catch(() => {})
+  }
   return true
+}
+
+export function resumeCozyAudioIfActive() {
+  if (!ctx || !started) return
+  if (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted') {
+    void ctx.resume().catch(() => {})
+  }
+}
+
+export function suspendCozyAudio() {
+  if (!ctx || ctx.state !== 'running') return
+  void ctx.suspend().catch(() => {})
 }
 
 function playSoftChord() {

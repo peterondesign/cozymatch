@@ -39,6 +39,7 @@ const arrows = { up: '▲', down: '▼', left: '◀', right: '▶' }
 export function DPad({ movement, horizontalVerb = 'Turn', diagonals = false }: DPadProps) {
   const start = (...directions: (keyof Movement)[]) => (event: PointerEvent<HTMLButtonElement>) => {
     event.preventDefault()
+    event.stopPropagation()
     event.currentTarget.setPointerCapture(event.pointerId)
     directions.forEach(direction => { movement.current[direction] = true })
   }

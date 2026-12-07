@@ -38,7 +38,11 @@ const DEV = import.meta.env.DEV || params.has('dev')
 
 const isMobile = window.innerWidth <= 760 || window.matchMedia?.('(pointer: coarse)').matches === true
 const resolution = new ResolutionBudget(isMobile ? Math.min(1.5, devicePixelRatio || 1) : Math.min(2, devicePixelRatio || 1))
-const renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference: 'high-performance' })
+const renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference: isMobile ? 'default' : 'high-performance' })
+renderer.domElement.addEventListener('webglcontextlost', event => {
+  event.preventDefault()
+  console.warn('[Grocer] WebGL context lost')
+})
 renderer.setPixelRatio(resolution.ratio)
 renderer.setSize(innerWidth, innerHeight)
 renderer.shadowMap.enabled = true
@@ -63,7 +67,8 @@ const EYE = 3.0
 const player = new THREE.Group()
 player.name = 'Player body'
 scene.add(player)
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 90)
+const grocerFov = (aspect: number) => (aspect < 1 ? Math.min(84, Math.round(62 / Math.pow(Math.max(0.4, aspect), 0.32))) : 62)
+const camera = new THREE.PerspectiveCamera(grocerFov(innerWidth / innerHeight), innerWidth / innerHeight, 0.1, 90)
 camera.position.set(0, EYE, 0)
 player.add(camera)
 
@@ -1032,7 +1037,9 @@ renderer.setAnimationLoop(() => {
 })
 
 const onResize = () => {
-  camera.aspect = innerWidth / innerHeight
+  const aspect = innerWidth / Math.max(1, innerHeight)
+  camera.aspect = aspect
+  camera.fov = grocerFov(aspect)
   camera.updateProjectionMatrix()
   renderer.setPixelRatio(resolution.ratio)
   renderer.setSize(innerWidth, innerHeight)

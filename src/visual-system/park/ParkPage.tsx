@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 import { DPad, emptyMovement, type Movement } from '../../Hud'
 import { GameHudBar } from '../../game/GameHudBar'
 import { markSceneReady } from '../../sceneLifecycle'
-import { getSceneDpr, isMobileViewport } from '../../mobilePerf'
+import { getSceneDpr, isMobileViewport, isPortraitViewport } from '../../mobilePerf'
 import { useGameStore } from '../../game/gameStore'
 import { useConversationStore } from '../../game/conversation/conversationStore'
 import { useConversationFlow } from '../../game/conversation/useConversationFlow'
@@ -215,7 +215,7 @@ export function ParkPage({
           frameloop={playable && menuOpen ? 'never' : 'always'}
           shadows={isMobileViewport() ? true : 'soft'}
           dpr={getSceneDpr(playable)}
-          camera={{ fov: 31, near: 0.4, far: 180, position: [0.2, 11.2, 28.5] }}
+          camera={{ fov: isPortraitViewport() ? 44 : 31, near: 0.4, far: 180, position: [0.2, 11.2, 28.5] }}
           gl={{ antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           onCreated={({ gl }) => {
             gl.domElement.addEventListener('webglcontextlost', event => {

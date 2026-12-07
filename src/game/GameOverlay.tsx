@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { cafeAudio } from '../cafe/audio'
 import { isNight, saveNight } from '../sceneLifecycle'
-import { playSfx, setSfxVolume } from '../sfx'
-import { startCozyAudio, updateCozyAudioLevels } from './ambientAudio'
+import { playSfx, setSfxVolume, unlockSfxAudio } from '../sfx'
+import { resumeCozyAudioIfActive, startCozyAudio, suspendCozyAudio, updateCozyAudioLevels } from './ambientAudio'
 import { sceneFromPath } from './gameData'
 import { useGameStore } from './gameStore'
 import { OnboardingModal } from './OnboardingModal'
@@ -60,19 +60,31 @@ export function GameOverlay() {
     updateCozyAudioLevels(audio.music, audio.ambient)
   }, [audio.sfx, audio.music, audio.ambient])
 
-  // Unlock subtle procedural BGM + Ambient loop on first user gesture
+  // Unlock subtle procedural BGM + Ambient loop on first user gesture (iOS Safari + Android Chrome)
   useEffect(() => {
     const unlock = () => {
       const { music, ambient } = useGameStore.getState().audio
+      unlockSfxAudio()
       startCozyAudio(music, ambient)
-      window.removeEventListener('pointerdown', unlock)
-      window.removeEventListener('keydown', unlock)
+      resumeCozyAudioIfActive()
     }
+    const onVisibility = () => {
+      if (document.hidden) suspendCozyAudio()
+      else resumeCozyAudioIfActive()
+    }
+    window.addEventListener('touchstart', unlock, { passive: true })
+    window.addEventListener('touchend', unlock, { passive: true })
     window.addEventListener('pointerdown', unlock, { passive: true })
+    window.addEventListener('click', unlock, { passive: true })
     window.addEventListener('keydown', unlock)
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
+      window.removeEventListener('touchstart', unlock)
+      window.removeEventListener('touchend', unlock)
       window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('click', unlock)
       window.removeEventListener('keydown', unlock)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [])
 

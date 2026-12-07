@@ -17,7 +17,7 @@ import { getLevelCompletion, useGameStore } from '../../game/gameStore'
 import { useGrocerStore } from '../../store'
 import { cafeAudio } from '../../cafe/audio'
 import { isLoaderDone, markSceneReady } from '../../sceneLifecycle'
-import { isMobileViewport } from '../../mobilePerf'
+import { isMobileViewport, isPortraitViewport } from '../../mobilePerf'
 import { UiButton } from '../ui/Button'
 import { GUEST_PROFILES } from '../characters/character-profiles'
 import { formatMultiplier, goldMultiplierAt, tipChanceAt } from '../../game/goldBoost'
@@ -415,7 +415,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
           frameloop={playable && menuOpen ? 'never' : 'always'}
           shadows={isMobileViewport() ? true : 'soft'}
           dpr={isMobileViewport() ? Math.min(dpr, 1.5) : dpr}
-          camera={{ fov: 15, near: 0.5, far: 700, position: [0, 6.0, 21.5] }}
+          camera={{ fov: isPortraitViewport() ? 24 : 15, near: 0.5, far: 700, position: [0, 6.0, 21.5] }}
           gl={{ antialias: false, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           role="img"
           aria-label={`Matcha café stall. ${mode === 'prep' ? `Preparing ${recipe.name}` : 'Counter view'}`}

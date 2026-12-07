@@ -38,11 +38,25 @@ export function setSfxVolume(level01: number) {
 function getCtx(): AudioContext | null {
   if (sfxVolume <= 0.001) return null
   try {
-    if (!ctx) ctx = new AudioContext()
-    if (ctx.state === 'suspended') void ctx.resume()
+    if (!ctx) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+      if (!AudioCtx) return null
+      ctx = new AudioCtx()
+    }
+    if (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted') {
+      void ctx.resume().catch(() => {})
+    }
     return ctx
   } catch {
     return null
+  }
+}
+
+export function unlockSfxAudio() {
+  const c = getCtx()
+  if (!c) return
+  if (c.state === 'suspended' || (c.state as string) === 'interrupted') {
+    void c.resume().catch(() => {})
   }
 }
 
