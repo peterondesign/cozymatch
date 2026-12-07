@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { isNight, isSceneReady, markLoaderDone } from './sceneLifecycle'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { isNight, isSceneReady, markLoaderDone, resetSceneReady } from './sceneLifecycle'
 import { ProgressBar } from './visual-system/ui/HudChip'
 import './visual-system/ui/styles.css'
 import './matchaLoader.css'
 
 const LOADING_DURATION_MS = 2200
+const LOADER_DELAY_MS = 450
 
 const loadingVariants = [
   'Gathering ingredients',
@@ -16,11 +17,11 @@ const loadingVariants = [
 ] as const
 
 export function MatchaLoader({ children }: { children: ReactNode }) {
-  const pathname = location.pathname.toLowerCase()
-  const [visible, setVisible] = useState(() =>
-    !new URLSearchParams(location.search).has('noloader')
-    && !pathname.startsWith('/visual-system')
-    && !sessionStorage.getItem('cozy-spa-transition'))
+  const [pathname, setPathname] = useState(() => location.pathname.toLowerCase())
+  const previousPlayablePath = useRef(location.pathname.toLowerCase())
+  const loaderDelayTimer = useRef<number | null>(null)
+  const loaderWasShown = useRef(false)
+  const [visible, setVisible] = useState(false)
   const [fading, setFading] = useState(false)
   const [night, setNight] = useState(isNight)
   const [percentage, setPercentage] = useState(0)
@@ -31,6 +32,53 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
       : pathname.startsWith('/garden') ? 'garden'
         : pathname.startsWith('/visual-system') ? 'visual-system'
           : 'grocer'
+
+  const scheduleLoaderFallback = () => {
+    if (new URLSearchParams(location.search).has('noloader')) return
+    if (location.pathname.toLowerCase().startsWith('/visual-system')) return
+    if (loaderDelayTimer.current !== null) window.clearTimeout(loaderDelayTimer.current)
+    loaderDelayTimer.current = window.setTimeout(() => {
+      loaderDelayTimer.current = null
+      if (!isSceneReady()) {
+        loaderWasShown.current = true
+        setFading(false)
+        setPercentage(15)
+        setStep(0)
+        setVisible(true)
+      }
+    }, LOADER_DELAY_MS)
+  }
+
+  // Initial playable loads also use the 450ms fallback-only threshold.
+  useEffect(() => {
+    scheduleLoaderFallback()
+    return () => {
+      if (loaderDelayTimer.current !== null) {
+        window.clearTimeout(loaderDelayTimer.current)
+        loaderDelayTimer.current = null
+      }
+    }
+  }, [])
+
+  // Show the loading screen on SPA scene transitions so WebGL setup never flashes blank
+  useEffect(() => {
+    const onPop = () => {
+      const next = location.pathname.toLowerCase()
+      const previous = previousPlayablePath.current
+      previousPlayablePath.current = next
+      if (next === previous) return
+      setPathname(next)
+      if (!new URLSearchParams(location.search).has('noloader') && !next.startsWith('/visual-system')) {
+        resetSceneReady()
+        setVisible(false)
+        setFading(false)
+        setError(null)
+        scheduleLoaderFallback()
+      }
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 
   useEffect(() => {
     const theme = () => setNight(isNight())
@@ -52,7 +100,10 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (!visible) markLoaderDone()
+    if (!visible && loaderWasShown.current) {
+      markLoaderDone()
+      loaderWasShown.current = false
+    }
     if (sessionStorage.getItem('cozy-spa-transition')) {
       sessionStorage.removeItem('cozy-spa-transition')
     }

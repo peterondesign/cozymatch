@@ -20,6 +20,18 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/three/')) return 'vendor-three'
+            if (id.includes('node_modules/@react-three/') || id.includes('node_modules/postprocessing/')) return 'vendor-r3f'
+            if (id.includes('node_modules/@supabase/')) return 'vendor-supabase'
+            if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) return 'vendor-react'
+          },
+        },
+      },
+    },
     define: {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnonKey),

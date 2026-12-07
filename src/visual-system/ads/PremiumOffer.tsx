@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { UiButton } from '../ui/Button'
 import { UiImage } from '../ui/Image'
 import { PREMIUM_OFFER } from './adCatalog'
+import { isIosNative, purchasePremiumIos, restorePurchasesIos } from '../../native/iosBridge'
 import teaHouseImg from '../ui/assets/stands/tea-house.png'
 import lanternImg from '../ui/assets/personalise/lantern.png'
 import pinkFlowerImg from '../ui/assets/personalise/pink-flower.png'
@@ -43,6 +45,21 @@ export function PremiumMenuCard({ onClick }: { onClick: () => void }) {
  * Dedicated Premium showcase screen inside the menu (and previewed in `/visual-system/ads`).
  */
 export function PremiumShowcase() {
+  const [iapStatus, setIapStatus] = useState<string | null>(null)
+  const iosNative = isIosNative()
+
+  const handleIosPurchase = async () => {
+    setIapStatus('Contacting App Store…')
+    const res = await purchasePremiumIos()
+    setIapStatus(res.ok ? 'Premium unlocked!' : res.message)
+  }
+
+  const handleIosRestore = async () => {
+    setIapStatus('Restoring purchases…')
+    const res = await restorePurchasesIos()
+    setIapStatus(res.ok ? 'Purchases restored!' : res.message)
+  }
+
   return (
     <section className="vs-premium-screen" aria-label={PREMIUM_OFFER.title}>
       <div className="vs-premium-hero">
@@ -69,17 +86,31 @@ export function PremiumShowcase() {
       </ul>
 
       <div className="vs-premium-cta-wrap">
-        <a
-          className="vs-premium-checkout-link"
-          href={PREMIUM_OFFER.checkoutUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <UiButton variant="primary" className="vs-premium-checkout-btn" tabIndex={-1}>
-            ✦ {PREMIUM_OFFER.ctaLabel} ↗
-          </UiButton>
-        </a>
-        <p className="vs-premium-footnote">Secure checkout · Instant one-time unlock</p>
+        {iosNative ? (
+          <>
+            <UiButton variant="primary" className="vs-premium-checkout-btn" onClick={handleIosPurchase}>
+              ✦ {PREMIUM_OFFER.ctaLabel}
+            </UiButton>
+            <UiButton variant="tertiary" onClick={handleIosRestore}>
+              Restore Purchases
+            </UiButton>
+            {iapStatus && <p className="vs-premium-footnote">{iapStatus}</p>}
+          </>
+        ) : (
+          <>
+            <a
+              className="vs-premium-checkout-link"
+              href={PREMIUM_OFFER.checkoutUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <UiButton variant="primary" className="vs-premium-checkout-btn" tabIndex={-1}>
+                ✦ {PREMIUM_OFFER.ctaLabel} ↗
+              </UiButton>
+            </a>
+            <p className="vs-premium-footnote">Secure checkout · Instant one-time unlock</p>
+          </>
+        )}
       </div>
     </section>
   )

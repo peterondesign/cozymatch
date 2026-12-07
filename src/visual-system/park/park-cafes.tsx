@@ -369,9 +369,6 @@ export function SmallMatchaStand({
         />
       </mesh>
 
-      {/* Barista standing warmly behind the counter */}
-      <Character profile={CAFE_BARISTA} position={[0.25, 0.14, -0.05]} animationState="idle" scale={0.86} />
-
       {/* Cedar paneled front counter */}
       <mesh geometry={geom.counterBody} position={[0, 0.56, 0.42]} castShadow receiveShadow>
         <ParkMat role="woodLight" map={honeyTex} />
@@ -689,8 +686,6 @@ export function MediumMatchaCafe({
           <meshStandardMaterial color="#fff8e0" emissive="#ffd074" emissiveIntensity={1.2 + lanternGlow * 2.2} />
         </mesh>
       ))}
-      <Character profile={CAFE_BARISTA} position={[-0.35, 0.18, 0.94]} animationState="idle" scale={0.82} />
-
       {/* Storefront glass pane & dark cedar window/door mullions */}
       <mesh position={[0, 1.18, 0.94]}>
         <planeGeometry args={[2.86, 1.92]} />
@@ -1017,8 +1012,6 @@ export function LargeTeaHouse({
           <meshStandardMaterial color="#f5edd8" roughness={0.85} />
         </mesh>
       </group>
-      <Character profile={CAFE_BARISTA} position={[0, 0.24, 1.06]} animationState="idle" scale={0.82} />
-
       {/* Flanking circular glowing shoji lattice windows left & right */}
       {[-1.36, 1.36].map((wx, i) => (
         <group key={i} position={[wx, 1.12, 1.01]}>

@@ -149,11 +149,110 @@ function FloatingStageItem({
   )
 }
 
-export function GardenScene({ look, ingredientId, stage }: {
+/** Animated 3D watering can that swoops in, tilts over the planter, and pours water droplets. */
+function WateringCanAnimation({ trigger, look }: { trigger: number; look: ParkLook }) {
+  const groupRef = useRef<THREE.Group>(null)
+  const dropsRef = useRef<THREE.Group>(null)
+  const animRef = useRef({ active: false, t: 0, lastTrigger: 0 })
+  const isClay = look === 'clay'
+
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.05)
+    const st = animRef.current
+    if (trigger > st.lastTrigger) {
+      st.lastTrigger = trigger
+      st.active = true
+      st.t = 0
+    }
+    const g = groupRef.current
+    if (!g) return
+    if (!st.active) {
+      g.visible = false
+      return
+    }
+    st.t += dt
+    const dur = 1.9
+    if (st.t >= dur) {
+      st.active = false
+      g.visible = false
+      return
+    }
+    g.visible = true
+    const p = st.t / dur
+    // Smooth enter (0..0.2), pour & tilt (0.2..0.8), exit (0.8..1.0)
+    const enter = Math.min(1, p / 0.2)
+    const exit = p > 0.8 ? 1 - (p - 0.8) / 0.2 : 1
+    const vis = Math.min(enter, exit)
+    const ease = vis * vis * (3 - 2 * vis)
+    const pouring = p >= 0.18 && p <= 0.82
+    const tilt = pouring ? 0.58 + Math.sin(st.t * 10) * 0.05 : 0
+
+    g.position.set(THREE.MathUtils.lerp(2.4, 1.05, ease), THREE.MathUtils.lerp(3.2, 2.35, ease), 0.15)
+    g.rotation.set(0, -0.15, tilt)
+    g.scale.setScalar(0.85 * ease + 0.15)
+
+    if (dropsRef.current) {
+      dropsRef.current.visible = pouring
+      dropsRef.current.children.forEach((child, idx) => {
+        const phase = ((st.t * 2.4 + idx * 0.17) % 1)
+        child.position.set(
+          -0.68 - phase * 0.35 + (idx % 3 - 1) * 0.06,
+          -0.12 - phase * 1.15,
+          ((idx % 2) - 0.5) * 0.12,
+        )
+        const s = Math.sin(phase * Math.PI)
+        child.scale.set(0.8 * s, 1.45 * s, 0.8 * s)
+      })
+    }
+  })
+
+  return (
+    <group ref={groupRef} visible={false}>
+      {/* Can body */}
+      <mesh castShadow>
+        <cylinderGeometry args={[0.26, 0.30, 0.52, 20]} />
+        <meshStandardMaterial color={isClay ? '#a8a8a8' : '#6ca862'} roughness={0.42} metalness={0.12} />
+      </mesh>
+      {/* Top rim */}
+      <mesh position={[0, 0.26, 0]} castShadow>
+        <torusGeometry args={[0.26, 0.03, 10, 24]} />
+        <meshStandardMaterial color={isClay ? '#8f8f8f' : '#e8c468'} roughness={0.35} metalness={0.35} />
+      </mesh>
+      {/* Curved back handle */}
+      <mesh position={[0.28, 0.05, 0]} rotation={[0, 0, -0.15]} castShadow>
+        <torusGeometry args={[0.18, 0.032, 10, 20, Math.PI * 1.35]} />
+        <meshStandardMaterial color={isClay ? '#9a9a9a' : '#578c4f'} roughness={0.45} />
+      </mesh>
+      {/* Long angled spout */}
+      <mesh position={[-0.42, 0.04, 0]} rotation={[0, 0, 0.75]} castShadow>
+        <cylinderGeometry args={[0.045, 0.085, 0.58, 12]} />
+        <meshStandardMaterial color={isClay ? '#a8a8a8' : '#6ca862'} roughness={0.42} />
+      </mesh>
+      {/* Golden watering rose head */}
+      <mesh position={[-0.64, 0.24, 0]} rotation={[0, 0, 0.75]} castShadow>
+        <cylinderGeometry args={[0.11, 0.055, 0.09, 14]} />
+        <meshStandardMaterial color={isClay ? '#c0c0c0' : '#f2c85b'} roughness={0.3} metalness={0.45} />
+      </mesh>
+      {/* Animated pouring water droplets */}
+      <group ref={dropsRef}>
+        {Array.from({ length: 10 }).map((_, i) => (
+          <mesh key={i}>
+            <sphereGeometry args={[0.055, 10, 8]} />
+            <meshStandardMaterial color="#8fd8ff" emissive="#5ec6ff" emissiveIntensity={0.45} transparent opacity={0.88} roughness={0.15} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+export function GardenScene({ look, ingredientId, stage, wateringKey = 0 }: {
   look: ParkLook
   ingredientId: string
   /** Show just this growth stage, centred (the playable garden); otherwise all three side by side */
   stage?: 0 | 1 | 2
+  /** Increment to play the 3D watering can pouring animation */
+  wateringKey?: number
 }) {
   const isClay = look === 'clay'
 
@@ -194,9 +293,10 @@ export function GardenScene({ look, ingredientId, stage }: {
         <meshStandardMaterial color={isClay ? '#2c2d32' : '#e6d8c0'} roughness={0.95} />
       </mesh>
 
-      {/* Handcrafted Wooden Planter Box + Soil + Small Shovel */}
+      {/* Handcrafted Wooden Planter Box + Soil + Small Shovel + Watering Can */}
       <PlanterBox look={look} />
       <SmallGardenShovel look={look} />
+      <WateringCanAnimation trigger={wateringKey} look={look} />
 
       {stage === undefined ? (
         <>

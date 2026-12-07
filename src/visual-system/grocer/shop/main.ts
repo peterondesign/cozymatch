@@ -12,7 +12,7 @@ import { buildCart, CART_FLOOR_OFFSET } from './cart'
 import { grocerCatalog } from '../../../grocerCatalog'
 import { SHELF_CAPACITY, useGrocerStore } from '../../../store'
 import { useGameStore } from '../../../game/gameStore'
-import { avatarSrc } from '../../../game/gameData'
+import { buildGrocerShopkeeper, type GrocerShopkeeperRig } from './shopkeeper'
 import { isNight, markSceneReady, saveNight } from '../../../sceneLifecycle'
 import { frameReporter, ResolutionBudget } from '../../../renderPerformance'
 import { useSceneLighting } from '../../../sceneLighting'
@@ -206,7 +206,7 @@ function buildShell() {
   floor.name = 'Glossy tiled floor'
   root.add(floor)
 
-  if (!params.has('noreflect')) {
+  if (!params.has('noreflect') && !isMobile) {
     const shader = {
       name: 'SoftFloorReflector',
       uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, strength: { value: 0.3 } },
@@ -404,7 +404,7 @@ function aisleRack(spec: Parameters<typeof buildRack>[0], x: number) {
   return placeRack(spec, x, FRONT_Z - depth / 2)
 }
 
-const animated: { clerk?: THREE.Object3D } = {}
+const animated: { clerk?: THREE.Object3D; shopkeeper?: GrocerShopkeeperRig } = {}
 const CLERK_BASE_Y = 0.2
 
 function buildStore() {
@@ -423,16 +423,12 @@ function buildStore() {
   root.add(counter.userData.mats)
   obstacle(0, COUNTER_Z, 3.9, 1.05)
 
-  const clerk = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: new THREE.TextureLoader().load(avatarSrc(useGameStore.getState().avatarId)),
-    transparent: true,
-  }))
-  clerk.name = 'Cafe NPC'
-  clerk.position.set(0, 2.95, COUNTER_Z - 1.05)
-  clerk.scale.set(2.35, 2.35, 1)
-  clerk.userData.baseY = 2.95
-  root.add(clerk)
-  animated.clerk = clerk
+  const shopkeeper = buildGrocerShopkeeper()
+  shopkeeper.group.position.set(0, 0.0, COUNTER_Z - 1.15)
+  shopkeeper.group.scale.setScalar(2.45)
+  root.add(shopkeeper.group)
+  animated.clerk = shopkeeper.group
+  animated.shopkeeper = shopkeeper
 
   for (const sx of [-1, 1]) {
     const shelf = buildBackShelf(sx > 0 ? 4 : 9)
@@ -618,6 +614,7 @@ function addToCart(id: ProduceId, reserve = true) {
   mesh.position.copy(start)
   scene.add(mesh)
   blip(520, 0.07); window.setTimeout(() => blip(780, 0.09), 60)
+  animated.shopkeeper?.triggerReaction('nod', 1.1)
   fly({
     obj: mesh, from: start, to: () => basket.localToWorld(slotPosition(slot)), dur: 0.7, arc: 2.2, scaleFrom: 0.42,
     done: () => { basket.attach(mesh); mesh.position.copy(slotPosition(slot)); mesh.rotation.set(0, rand() * 6, 0) },
@@ -692,6 +689,7 @@ function pay() {
     if (p >= 1) { window.clearInterval(coinAnim); blip(1568, 0.25, 'sine', 0.08) }
   }, 33)
   paying = false
+  animated.shopkeeper?.triggerReaction('happy', 2.8)
   say(`Paid ${total} coins — thank you!`)
   refreshHud()
 }
@@ -947,38 +945,21 @@ function frame() {
 
   const clerk = animated.clerk
   if (clerk) {
-    // gaze detection: staring at the clerk for ~2.2s triggers a wave, then wait for the player to look away
+    // gaze detection: looking at the shopkeeper triggers a friendly wave
     camera.getWorldDirection(gazeDir)
     clerk.getWorldPosition(gazeTo); gazeTo.y += 2.6 * 1.3 * 0.9
     camera.getWorldPosition(gazeFrom)
     gazeTo.sub(gazeFrom)
     const dist = gazeTo.length()
     const looking = dist < 22 && gazeDir.dot(gazeTo.normalize()) > 0.985
-    if (looking) { if (wave.state === 'idle') { wave.stare += dt; if (wave.stare > 2.2) { wave.state = 'waving'; wave.t = 0; wave.stare = 0 } } }
-    else { wave.stare = Math.max(0, wave.stare - dt * 2); if (wave.state === 'done' && wave.stare === 0) wave.state = 'idle' }
-    const arm = clerk.userData.arm as THREE.Object3D | undefined
-    let raise = 0; let wag = 0
-    if (wave.state === 'waving') {
-      wave.t += dt
-      const k = Math.min(wave.t / 0.4, 1, (2.6 - wave.t) / 0.4)
-      raise = Math.max(0, k)
-      wag = Math.sin(wave.t * 11) * 0.35 * raise
-      if (wave.t > 2.6) wave.state = 'done'
+    if (animated.shopkeeper) {
+      animated.shopkeeper.update(dt, t, {
+        playerPos: player.position,
+        nearCounter,
+        confirming,
+        lookingAtClerk: looking,
+      })
     }
-    if (arm) arm.rotation.set(THREE.MathUtils.lerp(0.9, 0.05, raise), 0, THREE.MathUtils.lerp(-0.35, -2.55, raise) + wag)
-    const rightArmBone = clerk.userData.rightArmBone as THREE.Object3D | undefined
-    const rightArmRest = clerk.userData.rightArmRest as THREE.Euler | undefined
-    if (rightArmBone && rightArmRest) {
-      rightArmBone.rotation.set(
-        THREE.MathUtils.lerp(rightArmRest.x, rightArmRest.x - 1.8, raise),
-        rightArmRest.y,
-        THREE.MathUtils.lerp(rightArmRest.z, rightArmRest.z - 0.6, raise) + wag,
-      )
-    }
-    const baseY = typeof clerk.userData.baseY === 'number' ? clerk.userData.baseY : CLERK_BASE_Y
-    clerk.position.y = baseY + Math.sin(t * 1.7) * 0.012
-    clerk.rotation.z = Math.sin(t * 0.9) * 0.012
-    clerk.rotation.y = Math.sin(t * 0.6) * 0.04 + (raise ? Math.sin(wave.t * 3) * 0.04 : 0)
   }
   renderer.render(scene, camera)
 }

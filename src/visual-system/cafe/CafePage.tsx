@@ -414,7 +414,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
         <Canvas
           frameloop={playable && menuOpen ? 'never' : 'always'}
           shadows={isMobileViewport() ? true : 'soft'}
-          dpr={isMobileViewport() ? Math.min(dpr, 1.5) : dpr}
+          dpr={isMobileViewport() ? Math.min(dpr, 1.25) : dpr}
           camera={{ fov: isPortraitViewport() ? 24 : 15, near: 0.5, far: 700, position: [0, 6.0, 21.5] }}
           gl={{ antialias: false, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           role="img"

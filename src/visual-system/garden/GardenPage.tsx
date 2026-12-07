@@ -1,3 +1,4 @@
+import { PerformanceMonitor } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { useCallback, useEffect, useState } from 'react'
 import { markSceneReady } from '../../sceneLifecycle'
@@ -31,6 +32,13 @@ const CROP_INGREDIENT: Record<GardenPlantId, string> = {
   peach: 'peach-slices',
   tea: 'tea',
   honey: 'honey',
+  banana: 'banana',
+  mango: 'peach-slices',
+  watermelon: 'watermelon',
+  sugar: 'sugar-syrup',
+  milk: 'oat-milk',
+  water: 'water',
+  ice: 'ice-cubes',
 }
 
 /** Growth shown through the three sculpted stages: young, growing, ready */
@@ -46,10 +54,19 @@ function visualStage(growth: number, harvested: boolean): 0 | 1 | 2 {
  */
 export function GardenPage({ playable = false }: { playable?: boolean }) {
   const [look, setLook] = useState<ParkLook>('colour')
+  const [dpr, setDpr] = useState(() => getSceneDpr(playable)[1])
   const [index, setIndex] = useState(0)
   const [selected, setSelected] = useState<GardenPlantId>('matcha')
   const [notice, setNotice] = useState<string | null>(null)
   const [adPlant, setAdPlant] = useState<GardenPlantDef | null>(null)
+  const [wateringKey, setWateringKey] = useState(0)
+  const [harvestCelebration, setHarvestCelebration] = useState<{
+    id: number
+    icon: string
+    name: string
+    added: number
+    total: number
+  } | null>(null)
   const [now, setNow] = useState(() => useGardenStore.getState().now())
   const menuOpen = useGameStore(state => state.menuOpen)
   const activeLook = playable ? 'colour' : look
@@ -96,6 +113,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
     const result = useGardenStore.getState().maintain(def.id, actionId)
     if (!result.ok) return say(result.reason)
     playSfx('addToCart')
+    setWateringKey(k => k + 1)
     useGameStore.getState().recordEvent('maintain_garden', 1)
     say(`${def.maintenance.find(a => a.id === actionId)?.done ?? 'Tended'}: ${def.name} are growing happily.`)
   }, [say])
@@ -120,9 +138,20 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
     const result = useGardenStore.getState().harvest(def.id)
     if (!result.ok) return say(result.reason)
     addToPantry(def.pantryId, def.harvestYield)
-    playSfx('checkout')
+    const total = useGrocerStore.getState().pantry[def.pantryId] ?? def.harvestYield
+    playSfx('levelUp')
     useGameStore.getState().recordEvent('harvest_garden', 1)
-    say(`Harvested ${def.harvestYield} ${def.rewardName}. They're in your pantry for the café.`)
+    setHarvestCelebration({
+      id: Date.now(),
+      icon: def.icon,
+      name: def.name,
+      added: def.harvestYield,
+      total,
+    })
+    window.setTimeout(() => {
+      setHarvestCelebration(prev => (prev && Date.now() - prev.id >= 3400 ? null : prev))
+    }, 3600)
+    say(`Harvested +${def.harvestYield} ${def.rewardName} — ${total} now in pantry!`)
   }, [addToPantry, say])
 
   const growAgain = useCallback((def: GardenPlantDef) => {
@@ -195,7 +224,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
           <Canvas
             frameloop={playable && menuOpen ? 'never' : 'always'}
             shadows={isMobileViewport() ? true : 'soft'}
-            dpr={getSceneDpr(playable)}
+            dpr={isMobileViewport() ? Math.min(dpr, 1.25) : dpr}
             camera={{ fov: isPortraitViewport() ? 44 : 32, near: 0.2, far: 60, position: playable ? [0, 3.9, 8.6] : [0, 3.1, 6.2] }}
             gl={{ antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
             onCreated={({ gl }) => {
@@ -208,12 +237,36 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
             role="img"
             aria-label={playable ? `Garden planter with ${GARDEN_PLANTS.find(p => p.id === selected)?.name}` : `Garden planter box showing 3 stages of ${current.name}`}
           >
+            <PerformanceMonitor
+              onDecline={() => setDpr(value => Math.max(0.75, value - 0.25))}
+              onIncline={() => setDpr(value => Math.min(getSceneDpr(playable)[1], value + 0.25))}
+            />
             <GardenScene
               look={activeLook}
               ingredientId={playable ? CROP_INGREDIENT[selected] : current.id}
               stage={playable ? visualStage(selectedPlant.growth, selectedPlant.harvested) : undefined}
+              wateringKey={wateringKey}
             />
           </Canvas>
+
+          {harvestCelebration && (
+            <div key={harvestCelebration.id} className="vs-garden-harvest-banner" role="status" aria-live="polite">
+              <div className="vs-garden-harvest-burst" aria-hidden="true">✨ {harvestCelebration.icon} ✨</div>
+              <div className="vs-garden-harvest-body">
+                <strong>Harvested +{harvestCelebration.added} {harvestCelebration.name}!</strong>
+                <div className="vs-garden-pantry-mini">
+                  <span>Pantry inventory</span>
+                  <div className="vs-garden-pantry-track">
+                    <div
+                      className="vs-garden-pantry-fill"
+                      style={{ width: `${Math.min(100, Math.round((harvestCelebration.total / 20) * 100))}%` }}
+                    />
+                  </div>
+                  <b>{harvestCelebration.total}</b>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {cropList}

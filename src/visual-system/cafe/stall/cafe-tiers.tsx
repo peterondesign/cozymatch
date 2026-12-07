@@ -70,11 +70,11 @@ export function MediumCafeFrame() {
       <Slab size={[9.2, 0.1, 2.58]} radius={0.03} role="ceramic" position={[0, -0.52, 0.02]} />
       <Slab size={[9.0, 0.52, 2.08]} radius={0.06} role="woodDark" tex="wood" position={[0, -0.82, -0.06]} />
 
-      {/* Warm plaster pilasters wrapped with dark-oak framing */}
+      {/* Warm plaster pilasters wrapped with dark-oak framing (offset Z to avoid z-fighting) */}
       {[-1, 1].map(side => (
         <group key={side} position={[side * 3.85, 1.88, -0.72]}>
           <Slab size={[0.72, 3.86, 0.72]} radius={0.06} role="oak" tex="woodV" />
-          <Slab size={[0.52, 3.6, 0.76]} radius={0.04} role="ceramic" position={[side * 0.16, 0, -0.02]} />
+          <Slab size={[0.52, 3.6, 0.68]} radius={0.04} role="ceramic" position={[side * 0.16, 0, -0.04]} />
         </group>
       ))}
 

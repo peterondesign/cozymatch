@@ -9,17 +9,20 @@ import { GameOverlay } from './game/GameOverlay'
 import { MenuPage } from './visual-system/menu/MenuPage'
 import { UiPage } from './visual-system/ui/UiPage'
 import { ParkPage } from './visual-system/park/ParkPage'
-import { GrocerPage } from './visual-system/grocer/GrocerPage'
-import { GardenPage } from './visual-system/garden/GardenPage'
 import { CharactersPage } from './visual-system/characters/CharactersPage'
 import { normalizeRoutePath, visualSystemSceneFromRoute } from './game/core/sceneRegistry'
 import type { ParkPortalId } from './visual-system/park/park-sim'
 import { navigateToScene, type CozyScenePath } from './navigation'
 import { resetSceneReady } from './sceneLifecycle'
+import { initIosLifecycle } from './native/iosBridge'
 import './styles.css'
 
-// WebGL page: loaded on demand so three.js stays out of the entry bundle
+initIosLifecycle()
+
+// WebGL pages: loaded on demand so heavy scene chunks stay out of the entry bundle
 const CafePage = lazy(() => import('./visual-system/cafe/CafePage').then(m => ({ default: m.CafePage })))
+const GrocerPage = lazy(() => import('./visual-system/grocer/GrocerPage').then(m => ({ default: m.GrocerPage })))
+const GardenPage = lazy(() => import('./visual-system/garden/GardenPage').then(m => ({ default: m.GardenPage })))
 const DecorPreviewPage = lazy(() => import('./visual-system/cafe/decor/DecorPreviewPage').then(m => ({ default: m.DecorPreviewPage })))
 const ConversationPreviewPage = lazy(() => import('./visual-system/conversation/ConversationPreviewPage').then(m => ({ default: m.ConversationPreviewPage })))
 const AdsPreviewPage = lazy(() => import('./visual-system/ads/AdsPreviewPage').then(m => ({ default: m.AdsPreviewPage })))

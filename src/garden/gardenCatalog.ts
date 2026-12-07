@@ -1,4 +1,17 @@
-export type GardenPlantId = 'strawberry' | 'matcha' | 'honey' | 'blueberry' | 'peach' | 'tea'
+export type GardenPlantId =
+  | 'strawberry'
+  | 'matcha'
+  | 'honey'
+  | 'blueberry'
+  | 'peach'
+  | 'tea'
+  | 'banana'
+  | 'mango'
+  | 'watermelon'
+  | 'sugar'
+  | 'milk'
+  | 'water'
+  | 'ice'
 
 export type MaintenanceAction = {
   id: string
@@ -76,6 +89,65 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
       { id: 'water', verb: 'Water', done: 'Watered' },
       { id: 'prune', verb: 'Prune', done: 'Pruned' },
       { id: 'fertilise', verb: 'Fertilise', done: 'Fertilised' },
+    ],
+  },
+  {
+    id: 'banana', name: 'Bananas', icon: '🍌', pantryId: 'banana', rewardName: 'bananas', harvestYield: 5,
+    needs: 'Your banana palm needs watering', missed: 'watering',
+    maintenance: [
+      { id: 'water', verb: 'Water', done: 'Watered' },
+      { id: 'fertilise', verb: 'Fertilise', done: 'Fertilised' },
+      { id: 'prune', verb: 'Prune', done: 'Pruned' },
+    ],
+  },
+  {
+    id: 'mango', name: 'Mangoes', icon: '🥭', pantryId: 'mango', rewardName: 'mangoes', harvestYield: 5,
+    needs: 'Your mango sapling needs watering', missed: 'watering',
+    maintenance: [
+      { id: 'water', verb: 'Water', done: 'Watered' },
+      { id: 'fertilise', verb: 'Fertilise', done: 'Fertilised' },
+      { id: 'prune', verb: 'Prune', done: 'Pruned' },
+    ],
+  },
+  {
+    id: 'watermelon', name: 'Watermelons', icon: '🍉', pantryId: 'watermelon', rewardName: 'watermelons', harvestYield: 5,
+    needs: 'Your melon vine needs watering', missed: 'watering',
+    maintenance: [
+      { id: 'water', verb: 'Water', done: 'Watered' },
+      { id: 'weeds', verb: 'Remove weeds', done: 'Removed weeds' },
+      { id: 'fertilise', verb: 'Fertilise', done: 'Fertilised' },
+    ],
+  },
+  {
+    id: 'sugar', name: 'Sugar Cane', icon: '🍬', pantryId: 'sugar', rewardName: 'sugar cubes', harvestYield: 5,
+    needs: 'Your sugar cane needs watering', missed: 'watering',
+    maintenance: [
+      { id: 'water', verb: 'Water', done: 'Watered' },
+      { id: 'fertilise', verb: 'Fertilise', done: 'Fertilised' },
+    ],
+  },
+  {
+    id: 'milk', name: 'Oat Milk', icon: '🥛', pantryId: 'milk', rewardName: 'milk bottles', harvestYield: 5,
+    needs: 'Your oat patch needs watering', missed: 'watering',
+    maintenance: [
+      { id: 'water', verb: 'Water', done: 'Watered' },
+      { id: 'fertilise', verb: 'Fertilise', done: 'Fertilised' },
+    ],
+  },
+  {
+    id: 'water', name: 'Spring Water', icon: '💧', pantryId: 'water', rewardName: 'water bottles', harvestYield: 5,
+    needs: 'Your spring well needs tending', missed: 'tending',
+    maintenance: [
+      { id: 'water', verb: 'Draw water', done: 'Drew fresh water' },
+      { id: 'clean', verb: 'Clear stones', done: 'Cleared stones' },
+    ],
+  },
+  {
+    id: 'ice', name: 'Frost Ice', icon: '🧊', pantryId: 'ice', rewardName: 'ice bowls', harvestYield: 5,
+    needs: 'Your ice tray needs refilling', missed: 'refilling',
+    maintenance: [
+      { id: 'water', verb: 'Refill', done: 'Refilled tray' },
+      { id: 'chill', verb: 'Chill', done: 'Chilled tray' },
     ],
   },
 ]

@@ -75,14 +75,30 @@ export interface ParkPlayerSim {
   clickTarget: { x: number; z: number } | null
 }
 
-export function createInitialPlayerSim(): ParkPlayerSim {
-  const x = -2.4
-  const z = 0.4
+const PORTAL_EXIT_SPAWNS: Record<ParkPortalId, { x: number; z: number; yaw: number }> = {
+  // Right outside the Grocer door, facing outward into the park
+  grocer: { x: -9.8, z: -4.2, yaw: 0.3 },
+  // Right outside the Matcha Café kiosk, facing outward into the park
+  tea: { x: 10.2, z: -3.5, yaw: -0.45 },
+  // Right beside the Herb Garden entrance, facing outward toward the meadow
+  garden: { x: -9.4, z: 3.4, yaw: 1.4 },
+}
+
+export function createInitialPlayerSim(fromPortal?: ParkPortalId | null): ParkPlayerSim {
+  let entry = fromPortal ?? null
+  if (!entry && typeof window !== 'undefined') {
+    const stored = window.sessionStorage.getItem('cozy-park-entry-from')
+    if (stored === 'grocer' || stored === 'tea' || stored === 'garden') {
+      entry = stored
+      window.sessionStorage.removeItem('cozy-park-entry-from')
+    }
+  }
+  const spawn = entry ? PORTAL_EXIT_SPAWNS[entry] : { x: -2.4, z: 0.4, yaw: 0.2 }
   return {
-    x,
-    y: sampleParkTerrainY(x, z) + 0.04,
-    z,
-    yaw: 0.2,
+    x: spawn.x,
+    y: sampleParkTerrainY(spawn.x, spawn.z) + 0.04,
+    z: spawn.z,
+    yaw: spawn.yaw,
     animationState: 'idle',
     walkSpeed: 0,
     sittingBench: null,

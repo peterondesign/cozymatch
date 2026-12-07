@@ -1,3 +1,4 @@
+import { PerformanceMonitor } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { DPad, emptyMovement, type Movement } from '../../Hud'
@@ -54,6 +55,7 @@ export function ParkPage({
 }) {
   const initial = useMemo(() => getInitialParkParams(), [])
   const [look, setLook] = useState<ParkLook>(initial.look)
+  const [dpr, setDpr] = useState(() => getSceneDpr(playable)[1])
   const [hour, setHour] = useState<number>(initial.hour)
   const [playing, setPlaying] = useState<boolean>(false)
   const [context, setContext] = useState<ParkContextInfo>(IDLE_PARK_CONTEXT)
@@ -214,7 +216,7 @@ export function ParkPage({
         <Canvas
           frameloop={playable && menuOpen ? 'never' : 'always'}
           shadows={isMobileViewport() ? true : 'soft'}
-          dpr={getSceneDpr(playable)}
+          dpr={isMobileViewport() ? Math.min(dpr, 1.25) : dpr}
           camera={{ fov: isPortraitViewport() ? 44 : 31, near: 0.4, far: 180, position: [0.2, 11.2, 28.5] }}
           gl={{ antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           onCreated={({ gl }) => {
@@ -227,6 +229,10 @@ export function ParkPage({
           role="img"
           aria-label="Cozy Matcha Park diorama with playable Matcha Owner, Grocer, high-fidelity Matcha Kiosk, arched bridge, and flowing reflective water"
         >
+          <PerformanceMonitor
+            onDecline={() => setDpr(value => Math.max(0.75, value - 0.25))}
+            onIncline={() => setDpr(value => Math.min(getSceneDpr(playable)[1], value + 0.25))}
+          />
           <ParkScene
             look={activeLook}
             timeState={evaluateParkTime(activeHour)}

@@ -307,9 +307,6 @@ export function StarterMatchaCart({
         />
       </mesh>
 
-      {/* The barista behind the counter is one of the shared cast, like every other person in the world */}
-      <Character profile={CAFE_BARISTA} position={[0.24, 0.1, 0.06]} animationState="idle" scale={0.9} />
-
       {/* Honey-oak paneled front counter with 3 recessed wood panels & rounded top */}
       <mesh geometry={g.cartCounterBody} position={[0, 0.50, 0.48]} castShadow receiveShadow>
         <ParkMat role="woodLight" map={honeyTex} />
