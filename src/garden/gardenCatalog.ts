@@ -39,7 +39,7 @@ export type GardenPlantDef = {
 
 export const GARDEN_PLANTS: GardenPlantDef[] = [
   {
-    id: 'strawberry', name: 'Strawberries', icon: '🍓', pantryId: 'strawberry', rewardName: 'strawberries', harvestYield: 5,
+    id: 'strawberry', name: 'Strawberries', icon: '🍓', pantryId: 'strawberry', rewardName: 'strawberries', harvestYield: 15,
     needs: 'Your plant needs watering', missed: 'watering',
     maintenance: [
       { id: 'water', verb: 'Water', done: 'Watered' },
@@ -48,7 +48,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'matcha', name: 'Matcha', icon: '🍃', pantryId: 'tea', rewardName: 'matcha leaves', harvestYield: 5,
+    id: 'matcha', name: 'Matcha', icon: '🍃', pantryId: 'matcha', rewardName: 'matcha leaves', harvestYield: 15,
     needs: 'Your matcha needs watering', missed: 'watering',
     maintenance: [
       { id: 'water', verb: 'Water', done: 'Watered' },
@@ -57,7 +57,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'honey', name: 'Honey', icon: '🍯', pantryId: 'honey', rewardName: 'honey', harvestYield: 5,
+    id: 'honey', name: 'Honey', icon: '🍯', pantryId: 'honey', rewardName: 'honey', harvestYield: 15,
     needs: 'Your hive needs inspecting', missed: 'hive inspection',
     maintenance: [
       { id: 'inspect', verb: 'Inspect hive', done: 'Inspected hive' },
@@ -65,7 +65,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'blueberry', name: 'Blueberries', icon: '🫐', pantryId: 'blueberry', rewardName: 'blueberries', harvestYield: 5,
+    id: 'blueberry', name: 'Blueberries', icon: '🫐', pantryId: 'blueberry', rewardName: 'blueberries', harvestYield: 15,
     needs: 'Your blueberry bush needs watering', missed: 'watering',
     maintenance: [
       { id: 'water', verb: 'Water', done: 'Watered' },
@@ -74,7 +74,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'peach', name: 'Peaches', icon: '🍑', pantryId: 'peach', rewardName: 'peaches', harvestYield: 5,
+    id: 'peach', name: 'Peaches', icon: '🍑', pantryId: 'peach', rewardName: 'peaches', harvestYield: 15,
     needs: 'Your peach sapling needs watering', missed: 'watering',
     maintenance: [
       { id: 'water', verb: 'Water', done: 'Watered' },
@@ -83,7 +83,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'tea', name: 'Tea Leaves', icon: '🌿', pantryId: 'tea', rewardName: 'green tea leaves', harvestYield: 5,
+    id: 'tea', name: 'Tea Leaves', icon: '🌿', pantryId: 'tea', rewardName: 'green tea leaves', harvestYield: 15,
     needs: 'Your tea leaves need misting', missed: 'misting',
     maintenance: [
       { id: 'water', verb: 'Water', done: 'Watered' },
@@ -92,7 +92,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'banana', name: 'Bananas', icon: '🍌', pantryId: 'banana', rewardName: 'bananas', harvestYield: 5,
+    id: 'banana', name: 'Bananas', icon: '🍌', pantryId: 'banana', rewardName: 'bananas', harvestYield: 15,
     needs: 'Your banana palm needs watering', missed: 'watering',
     maintenance: [
       { id: 'water', verb: 'Water', done: 'Watered' },
@@ -101,7 +101,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'mango', name: 'Mangoes', icon: '🥭', pantryId: 'mango', rewardName: 'mangoes', harvestYield: 5,
+    id: 'mango', name: 'Mangoes', icon: '🥭', pantryId: 'mango', rewardName: 'mangoes', harvestYield: 15,
     needs: 'Your mango sapling needs watering', missed: 'watering',
     maintenance: [
       { id: 'water', verb: 'Water', done: 'Watered' },
@@ -110,7 +110,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'watermelon', name: 'Watermelons', icon: '🍉', pantryId: 'watermelon', rewardName: 'watermelons', harvestYield: 5,
+    id: 'watermelon', name: 'Watermelons', icon: '🍉', pantryId: 'watermelon', rewardName: 'watermelons', harvestYield: 15,
     needs: 'Your melon vine needs watering', missed: 'watering',
     maintenance: [
       { id: 'water', verb: 'Water', done: 'Watered' },
@@ -119,7 +119,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'sugar', name: 'Sugar Cane', icon: '🍬', pantryId: 'sugar', rewardName: 'sugar cubes', harvestYield: 5,
+    id: 'sugar', name: 'Sugar Cane', icon: '🍬', pantryId: 'sugar', rewardName: 'sugar cubes', harvestYield: 15,
     needs: 'Your sugar cane needs watering', missed: 'watering',
     maintenance: [
       { id: 'water', verb: 'Water', done: 'Watered' },
@@ -127,7 +127,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'milk', name: 'Oat Milk', icon: '🥛', pantryId: 'milk', rewardName: 'milk bottles', harvestYield: 5,
+    id: 'milk', name: 'Oat Milk', icon: '🥛', pantryId: 'milk', rewardName: 'milk bottles', harvestYield: 15,
     needs: 'Your oat patch needs watering', missed: 'watering',
     maintenance: [
       { id: 'water', verb: 'Water', done: 'Watered' },
@@ -135,7 +135,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'water', name: 'Spring Water', icon: '💧', pantryId: 'water', rewardName: 'water bottles', harvestYield: 5,
+    id: 'water', name: 'Spring Water', icon: '💧', pantryId: 'water', rewardName: 'water bottles', harvestYield: 15,
     needs: 'Your spring well needs tending', missed: 'tending',
     maintenance: [
       { id: 'water', verb: 'Draw water', done: 'Drew fresh water' },
@@ -143,7 +143,7 @@ export const GARDEN_PLANTS: GardenPlantDef[] = [
     ],
   },
   {
-    id: 'ice', name: 'Frost Ice', icon: '🧊', pantryId: 'ice', rewardName: 'ice bowls', harvestYield: 5,
+    id: 'ice', name: 'Frost Ice', icon: '🧊', pantryId: 'ice', rewardName: 'ice bowls', harvestYield: 15,
     needs: 'Your ice tray needs refilling', missed: 'refilling',
     maintenance: [
       { id: 'water', verb: 'Refill', done: 'Refilled tray' },

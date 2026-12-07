@@ -18,10 +18,10 @@ describe('gameData helpers', () => {
   it('classifies inventory stock thresholds and caps progress bar at 20 units', () => {
     expect(getStockInfo(0)).toEqual({ level: 'empty', label: 'Out of stock', percent: 0 })
     expect(getStockInfo(1).level).toBe('low')
-    expect(getStockInfo(3).level).toBe('low')
-    expect(getStockInfo(4).level).toBe('moderate')
-    expect(getStockInfo(19).level).toBe('moderate')
-    expect(getStockInfo(20)).toEqual({ level: 'well', label: 'Well stocked', percent: 100 })
+    expect(getStockInfo(5).level).toBe('low')
+    expect(getStockInfo(6).level).toBe('moderate')
+    expect(getStockInfo(29).level).toBe('moderate')
+    expect(getStockInfo(30)).toEqual({ level: 'well', label: 'Well stocked', percent: 100 })
     expect(getStockInfo(45)).toEqual({ level: 'well', label: 'Well stocked', percent: 100 })
   })
 

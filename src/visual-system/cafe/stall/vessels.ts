@@ -34,8 +34,31 @@ export function liquidRadius(vessel: VesselKind, fill: number) {
   return BOWL_INNER[BOWL_INNER.length - 1][1]
 }
 
-/** The finished drink slides across the counter towards the guest. */
+/** Inner radius of the vessel at height `y` above its base. */
+export function innerRadiusAt(vessel: VesselKind, y: number): number {
+  const spec = VESSELS[vessel]
+  const fill = Math.max(0, Math.min(1, (y - spec.floor) / Math.max(0.001, spec.depth)))
+  return liquidRadius(vessel, fill)
+}
+
+/** Clamp an (x, z) point inside the vessel's inner wall with clearance for the piece's radius. */
+export function clampInsideVessel(
+  vessel: VesselKind,
+  x: number,
+  z: number,
+  y: number,
+  itemRadius: number,
+  margin = 0.028,
+): [number, number] {
+  const maxR = Math.max(0.02, innerRadiusAt(vessel, y) - itemRadius - margin)
+  const r = Math.hypot(x, z)
+  if (r <= maxR || r < 1e-6) return [x, z]
+  const s = maxR / r
+  return [x * s, z * s]
+}
+
+/** The finished drink slides across the counter towards the guest without clipping the edge or character. */
 export function vesselOffset(drink: DrinkLook, out: THREE.Vector3) {
   const k = drink.served * drink.served * (3 - 2 * drink.served)
-  return out.set(0, Math.sin(Math.PI * k) * 0.25, -k * 1.15)
+  return out.set(0, Math.sin(Math.PI * k) * 0.2, -k * 0.92)
 }

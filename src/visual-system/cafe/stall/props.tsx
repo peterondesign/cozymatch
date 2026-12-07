@@ -331,28 +331,6 @@ function Tin({ radius, body, lid, ...props }: { radius: number; body: number; li
   )
 }
 
-function PowderTray(props: GroupProps) {
-  const mound = useMemo(() => lathe(p => {
-    p.moveTo(0.33, 0)
-    p.quadraticCurveTo(0.2, 0.05, 0.08, 0.27)
-    p.quadraticCurveTo(0.035, 0.345, 0, 0.35)
-  }, 40), [])
-  return (
-    <group {...props}>
-      <Slab size={[1.52, 0.06, 0.94]} radius={0.028} role="tray" tex="wood" position={[0, 0.03, 0]} />
-      {[-1, 1].map(side => (
-        <Slab key={`z${side}`} size={[1.52, 0.12, 0.075]} radius={0.03} role="tray" position={[0, 0.06, side * 0.4325]} />
-      ))}
-      {[-1, 1].map(side => (
-        <Slab key={`x${side}`} size={[0.075, 0.12, 0.94]} radius={0.03} role="tray" position={[side * 0.7225, 0.06, 0]} />
-      ))}
-      <mesh geometry={mound} position={[0.06, 0.06, -0.04]} scale={[1.1, 1, 0.95]} castShadow receiveShadow>
-        <Mat role="powder" />
-      </mesh>
-    </group>
-  )
-}
-
 function Cup(props: MeshProps) {
   const geometry = useMemo(() => lathe(p => {
     p.moveTo(0, 0)
@@ -406,7 +384,6 @@ export function StallProps({ size = 'size_small', decor = [] }: { size?: string;
       <Noren colour={awning} />
       <FloorLantern position={[-3.69, 0, 0.42]} />
       <Tin radius={0.39} body={0.44} lid={0.2} position={[-1.48, 0, -0.28]} />
-      <PowderTray position={[-1.97, 0, 0.68]} />
       {premiumMat
         ? <PremiumMat position={[0.28, 0, 0.32]} />
         : <Slab size={[2.62, 0.05, 1.16]} radius={0.02} role="mat" tex="woven" position={[0.28, 0.025, 0.32]} />}

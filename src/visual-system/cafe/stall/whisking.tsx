@@ -391,7 +391,9 @@ export function WhiskStation({ prep, active }: { prep: PrepState; active: boolea
     const impulse = Math.exp(-(now - prep.beat) * 3.2)
     s.energy += ((whisking ? 0.25 + impulse * 0.75 : 0) - s.energy) * approach(6, dt)
     s.phase += dt * (2.5 + s.energy * 16)
-    const reach = Math.min(0.42, liquidRadius(vessel, drink.fill) * 0.55)
+    // Scale whisk stroke & model size to vessel clearance so tines never clip cup walls
+    const whiskScale = isBowl ? 1 : 0.72
+    const reach = Math.max(0.04, Math.min(0.36, liquidRadius(vessel, drink.fill) - 0.275 * whiskScale))
     // The classic "W" stroke: fast side to side, gently forward and back
     const targetX = whisking ? Math.sin(s.phase) * reach : 0
     const targetZ = whisking ? Math.sin(s.phase * 2) * reach * 0.3 : 0.04
@@ -413,6 +415,7 @@ export function WhiskStation({ prep, active }: { prep: PrepState; active: boolea
       const base = scratch.use.set(BOWL.x + s.x, BOWL.y + surface - 0.04, BOWL.z + s.z).add(scratch.offset)
       whiskGroup.current.position.lerpVectors(WHISK_REST, base, k)
       whiskGroup.current.position.y += Math.sin(Math.PI * k) * 0.75
+      whiskGroup.current.scale.setScalar(THREE.MathUtils.lerp(1, whiskScale, k))
       const shake = Math.sin(t * 41) * 0.02 * s.energy
       scratch.lean.set(
         0.2 - THREE.MathUtils.clamp(s.vz * 0.05, -0.3, 0.3) + shake,

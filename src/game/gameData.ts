@@ -203,11 +203,13 @@ export type StockInfo = {
   percent: number
 }
 
+export const STOCK_CAPACITY = 30
+
 export function getStockInfo(quantity: number): StockInfo {
   const qty = Math.max(0, Math.floor(quantity))
-  const percent = qty === 0 ? 0 : Math.min(100, Math.round((qty / 20) * 100))
-  if (qty >= 20) return { level: 'well', label: 'Well stocked', percent: 100 }
-  if (qty >= 4) return { level: 'moderate', label: 'Moderate stock', percent }
+  const percent = qty === 0 ? 0 : Math.min(100, Math.round((qty / STOCK_CAPACITY) * 100))
+  if (qty >= STOCK_CAPACITY) return { level: 'well', label: 'Well stocked', percent: 100 }
+  if (qty >= 6) return { level: 'moderate', label: 'Moderate stock', percent }
   if (qty >= 1) return { level: 'low', label: 'Low stock', percent: Math.max(8, percent) }
   return { level: 'empty', label: 'Out of stock', percent: 0 }
 }

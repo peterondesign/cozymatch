@@ -259,7 +259,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
                   <div className="vs-garden-pantry-track">
                     <div
                       className="vs-garden-pantry-fill"
-                      style={{ width: `${Math.min(100, Math.round((harvestCelebration.total / 20) * 100))}%` }}
+                      style={{ width: `${Math.min(100, Math.round((harvestCelebration.total / 30) * 100))}%` }}
                     />
                   </div>
                   <b>{harvestCelebration.total}</b>

@@ -969,8 +969,8 @@ export function ParkScene({
           <GrassTuft key={i} position={atGround(x, z)} scale={1.0 + (i % 3) * 0.14} />
         ))}
 
-        {/* Park visitors on purposeful walks; wave to one to start a conversation */}
-        <ParkVisitors playerRef={actorStateRef} apiRef={visitorsRef} focusRef={focusRef} onWaveTargetChange={windowView ? undefined : onWaveTargetChange} />
+        {/* Park visitors on purposeful walks; omit in café windowView so no duplicate NPC walks away behind the counter */}
+        {!windowView && <ParkVisitors playerRef={actorStateRef} apiRef={visitorsRef} focusRef={focusRef} onWaveTargetChange={onWaveTargetChange} />}
 
         {/* Butterflies by day, glowing fireflies by night */}
         <ParkAmbientLife timeState={timeState} />

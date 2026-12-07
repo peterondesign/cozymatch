@@ -29,7 +29,7 @@ const EDGES: [VisitorNode, VisitorNode][] = [
   ['L1', 'K1'], ['K1', 'CD'],
   // The bridge lands beside the kiosk spur on the north bank and in the east meadow on the south
   ['K1', 'BW'], ['L2', 'BW'], ['BW', 'BC'], ['BC', 'BE'], ['BE', 'EP1'], ['EP1', 'EP2'], ['EP2', 'EX'],
-  ['S0', 'L0'], ['S0', 'L1'], ['S1', 'EP1'], ['S1', 'EP2'],
+  ['S0', 'L1'], ['S0', 'L2'], ['S1', 'EP1'], ['S1', 'EP2'],
 ]
 
 /** Exits: the west gate, the east meadow edge, the grocer and the café */
@@ -39,7 +39,7 @@ let nodeCache: Record<VisitorNode, Point> | null = null
 
 function benchFront(index: number): Point {
   const bench = PARK_BENCHES[index]
-  return { x: bench.seatX + Math.sin(bench.yaw) * 0.6, z: bench.seatZ + Math.cos(bench.yaw) * 0.6 }
+  return { x: bench.seatX + Math.sin(bench.yaw) * 1.05, z: bench.seatZ + Math.cos(bench.yaw) * 1.05 }
 }
 
 export function visitorNodes(): Record<VisitorNode, Point> {

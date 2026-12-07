@@ -21,19 +21,29 @@ export function CafeCustomer({
   present,
   profileIndex,
   reaction,
+  drinkColor,
+  drinkVessel,
   onArrive,
+  onDeparted,
 }: {
   present: boolean
   profileIndex: number
   reaction: CustomerReaction
+  drinkColor?: string
+  drinkVessel?: 'bowl' | 'glass' | 'cup'
   onArrive?: () => void
+  onDeparted?: () => void
 }) {
   const root = useRef<THREE.Group>(null)
-  const sim = useRef({ distance: 0, yaw: Math.PI, arrived: false, wasPresent: false, reactedAt: -1 })
+  const sim = useRef({ distance: 0, yaw: Math.PI, arrived: false, wasPresent: false, reactedAt: -1, departing: false })
   const arriveRef = useRef(onArrive)
   arriveRef.current = onArrive
+  const departRef = useRef(onDeparted)
+  departRef.current = onDeparted
   const [animation, setAnimation] = useState<AnimationState>('walk')
   const [shown, setShown] = useState(false)
+  const [holdingDrink, setHoldingDrink] = useState(false)
+  const [lockedProfile, setLockedProfile] = useState(profileIndex)
 
   const legs = ARRIVAL_PATH.slice(1).map((point, i) => point.distanceTo(ARRIVAL_PATH[i]))
   const total = legs.reduce((a, b) => a + b, 0)
@@ -48,8 +58,14 @@ export function CafeCustomer({
     if (present && !s.wasPresent) {
       s.distance = 0
       s.arrived = false
+      s.departing = false
       s.reactedAt = -1
+      setLockedProfile(profileIndex)
+      setHoldingDrink(false)
       setShown(true)
+    }
+    if (!present && s.wasPresent) {
+      s.departing = true
     }
     s.wasPresent = present
 
@@ -86,19 +102,63 @@ export function CafeCustomer({
       s.arrived = true
       arriveRef.current?.()
     }
-    if (reaction !== 'none' && s.reactedAt < 0) s.reactedAt = t
-    if (reaction === 'none') s.reactedAt = -1
+    if (reaction !== 'none' && s.reactedAt < 0) {
+      s.reactedAt = t
+      if (reaction === 'happy') setHoldingDrink(true)
+    }
+    if (reaction === 'none' && !s.departing) s.reactedAt = -1
 
     const next: AnimationState = moving ? 'walk' : reaction === 'happy' && t - s.reactedAt < 2.4 ? 'wave' : 'idle'
     if (next !== animation) setAnimation(next)
-    if (!present && !moving && shown) setShown(false)
+    if (!present && !moving && shown) {
+      setShown(false)
+      setHoldingDrink(false)
+      if (s.departing) {
+        s.departing = false
+        departRef.current?.()
+      }
+    }
   })
 
   return (
     <group ref={root} visible={shown} scale={CUSTOMER_SCALE} position={ARRIVAL_PATH[0]}>
       <CharacterLookContext.Provider value="colour">
-        <Character profile={GUEST_PROFILES[profileIndex % GUEST_PROFILES.length]} animationState={animation} />
+        <Character profile={GUEST_PROFILES[lockedProfile % GUEST_PROFILES.length]} animationState={animation} />
       </CharacterLookContext.Provider>
+      {/* Customer physically takes and holds the finished drink in their hand as they react and walk away */}
+      {holdingDrink && (
+        <group position={[-0.22, 0.94, 0.24]} rotation={[0.08, 0, -0.06]}>
+          {drinkVessel === 'bowl' ? (
+            <>
+              <mesh castShadow>
+                <cylinderGeometry args={[0.11, 0.065, 0.11, 20]} />
+                <meshStandardMaterial color="#f0e6d2" roughness={0.65} />
+              </mesh>
+              <mesh position={[0, 0.045, 0]}>
+                <cylinderGeometry args={[0.095, 0.095, 0.02, 18]} />
+                <meshStandardMaterial color={drinkColor ?? '#7fa83a'} roughness={0.3} />
+              </mesh>
+            </>
+          ) : (
+            <>
+              <mesh castShadow>
+                <cylinderGeometry args={[0.082, 0.068, drinkVessel === 'cup' ? 0.14 : 0.22, 20]} />
+                <meshPhysicalMaterial
+                  color={drinkVessel === 'cup' ? '#f6efe2' : '#f4fbff'}
+                  transparent={drinkVessel !== 'cup'}
+                  opacity={drinkVessel === 'cup' ? 1 : 0.42}
+                  roughness={drinkVessel === 'cup' ? 0.45 : 0.06}
+                  clearcoat={1}
+                />
+              </mesh>
+              <mesh position={[0, -0.01, 0]}>
+                <cylinderGeometry args={[0.072, 0.06, drinkVessel === 'cup' ? 0.11 : 0.18, 18]} />
+                <meshStandardMaterial color={drinkColor ?? '#7fa83a'} roughness={0.22} />
+              </mesh>
+            </>
+          )}
+        </group>
+      )}
     </group>
   )
 }

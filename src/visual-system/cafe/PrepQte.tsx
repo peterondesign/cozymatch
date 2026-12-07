@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ACTION_QTE, type PrepActionKind, type RecipeStep } from '../../cafe/recipes'
 import { cafeAudio } from '../../cafe/audio'
-import { BEAT_WINDOW, gradeLabel, scoreBeat, scoreDrop, scoreLevel, scoreTiming } from '../../cafe/qte'
+import { BEAT_WINDOW, gradeLabel, scoreBeat, scoreChop, scoreDrop, scoreLevel, scoreTiming } from '../../cafe/qte'
+import { hapticImpact } from '../../native/iosBridge'
 import { nowSeconds, type PrepState } from './stall/prepState'
 
 type Props = {
@@ -40,7 +41,7 @@ const ACTION_VERB: Record<PrepActionKind, string> = {
   steep: 'Hold',
   honey: 'Hold',
   ice: 'Tap',
-  fruit: 'Tap',
+  fruit: 'Chop!',
   muddle: 'Tap ×4',
   whisk: 'Tap ×4',
   foam: 'Tap ×4',
@@ -61,7 +62,8 @@ function playFor(action: PrepActionKind) {
   if (action === 'sift') cafeAudio.play('sift')
   else if (action === 'pour' || action === 'honey' || action === 'steep') cafeAudio.play('pour')
   else if (action === 'whisk' || action === 'foam' || action === 'muddle') cafeAudio.play('whisk')
-  else if (action === 'ice' || action === 'fruit') cafeAudio.play('ice')
+  else if (action === 'fruit') cafeAudio.play('chop')
+  else if (action === 'ice') cafeAudio.play('ice')
   else cafeAudio.play('tap')
 }
 
@@ -78,13 +80,16 @@ export function PrepQte({ step, prep, onComplete }: Props) {
   const ring = useRef<SVGCircleElement>(null)
   const fill = useRef<SVGRectElement>(null)
   const marker = useRef<SVGGElement>(null)
+  const knife = useRef<SVGGElement>(null)
+  const splash = useRef<SVGGElement>(null)
   const dots = useRef<(SVGCircleElement | null)[]>([])
   const press = useRef<() => void>(() => {})
   const release = useRef<() => void>(() => {})
   const [flash, setFlash] = useState<{ text: string; key: number } | null>(null)
+  const [chopMisses, setChopMisses] = useState(0)
 
   const target = useMemo(() => -Math.PI / 2 + (Math.random() - 0.5) * 2.4, [step])
-  const count = kind === 'drop' ? step.count ?? 3 : BEATS
+  const count = kind === 'drop' || kind === 'chop' ? step.count ?? 3 : BEATS
   const tolerance = HOLD_TOLERANCE[step.action] ?? 0.045
 
   useEffect(() => {
@@ -99,9 +104,10 @@ export function PrepQte({ step, prep, onComplete }: Props) {
     prep.progress = 0
     prep.flow = 0
     prep.aim = 0
+    setChopMisses(0)
 
-    const show = (score: number) => {
-      setFlash({ text: gradeLabel(score), key: nowSeconds() })
+    const show = (score: number, customLabel?: string) => {
+      setFlash({ text: customLabel ?? gradeLabel(score), key: nowSeconds() })
       cafeAudio.play(score >= 95 ? 'excellent' : score >= 50 ? 'good' : 'messy')
     }
     const finish = (delay: number) => {
@@ -120,6 +126,8 @@ export function PrepQte({ step, prep, onComplete }: Props) {
     let holding = false
     let touched = false
     let dropped = 0
+    let misses = 0
+    let lastChopAt = -10
     let resolved = 0
     const gap = BEAT_GAP[step.action] ?? 0.5
     const rate = HOLD_RATE[step.action] ?? 0.6
@@ -163,6 +171,32 @@ export function PrepQte({ step, prep, onComplete }: Props) {
         prep.progress = dropped / count
         playFor(step.action)
         if (dropped >= count) finish(0.6)
+      } else if (kind === 'chop' && dropped < count) {
+        const score = scoreChop(prep.aim)
+        lastChopAt = now
+        prep.beat = now
+        if (score < 50) {
+          misses += 1
+          setChopMisses(misses)
+          scores.push(25)
+          prep.miss = now
+          cafeAudio.play('chopMiss')
+          void hapticImpact('heavy')
+          show(25, misses >= 2 ? 'Slip! Failed' : 'Off-cut!')
+          // Simple loss condition: 2 off-target/finger-guard slips fail the chop step
+          if (misses >= 2) {
+            prep.progress = Math.max(0.25, dropped / count)
+            finish(0.55)
+          }
+        } else {
+          scores.push(score)
+          dropped += 1
+          prep.progress = dropped / count
+          cafeAudio.play('chop')
+          void hapticImpact(score >= 95 ? 'medium' : 'light')
+          show(score, score >= 95 ? 'Crisp Slice!' : 'Clean Cut')
+          if (dropped >= count) finish(0.55)
+        }
       } else if (kind === 'rhythm' && resolved < BEATS) {
         const error = t - (BEAT_LEAD + resolved * gap)
         // Taps far ahead of the next beat are ignored rather than punished
@@ -232,6 +266,26 @@ export function PrepQte({ step, prep, onComplete }: Props) {
         if (!finished && t > 1.4 + count * 1.1) {
           while (dropped < count) {
             scores.push(35)
+            dropped += 1
+          }
+          prep.progress = 1
+          finish(0.4)
+        }
+      } else if (kind === 'chop') {
+        prep.aim = Math.sin(t * 3.6)
+        const chopAnim = Math.max(0, 1 - (now - lastChopAt) / 0.18)
+        const chopDropY = Math.sin(chopAnim * Math.PI) * 28
+        const knifeX = CX + prep.aim * 64
+        knife.current?.setAttribute('transform', `translate(${knifeX} ${chopDropY}) rotate(${-8 + chopAnim * 16})`)
+        if (splash.current) {
+          const splashAlpha = chopAnim > 0.15 ? chopAnim : 0
+          splash.current.setAttribute('opacity', String(splashAlpha))
+          splash.current.setAttribute('transform', `translate(${knifeX} 74) scale(${0.6 + (1 - chopAnim) * 0.8})`)
+        }
+        dots.current.forEach((dot, i) => dot?.setAttribute('fill', i < dropped ? COLORS.good : COLORS.track))
+        if (!finished && t > 2.2 + count * 1.45) {
+          while (dropped < count) {
+            scores.push(30)
             dropped += 1
           }
           prep.progress = 1
@@ -341,6 +395,28 @@ export function PrepQte({ step, prep, onComplete }: Props) {
               {Array.from({ length: count }, (_, i) => (
                 <circle key={i} ref={el => { dots.current[i] = el }} cx={CX - (count - 1) * 9 + i * 18} cy={110} r={5} fill={COLORS.track} />
               ))}
+            </>
+          )}
+          {kind === 'chop' && (
+            <>
+              {/* Clean minimal timing bar (hands, knife & chopping board animate in the 3D scene) */}
+              <line x1={CX - 90} y1={58} x2={CX + 90} y2={58} stroke={COLORS.track} strokeWidth={12} strokeLinecap="round" />
+              <rect x={CX - 0.34 * 64} y={52} width={0.68 * 64} height={12} rx={6} fill={COLORS.good} opacity={0.6} />
+              <rect x={CX - 0.16 * 64} y={50} width={0.32 * 64} height={16} rx={6} fill={COLORS.perfect} />
+              <g ref={knife} transform={`translate(${CX} 0)`}>
+                <circle cx={0} cy={58} r={9} fill={COLORS.cream} stroke={COLORS.ink} strokeWidth={3} />
+                <line x1={0} y1={42} x2={0} y2={74} stroke={COLORS.ink} strokeWidth={2.5} strokeLinecap="round" />
+              </g>
+              <g ref={splash} opacity={0}>
+                <circle cx={-10} cy={-10} r={3} fill={step.color ?? '#e04a5c'} />
+                <circle cx={10} cy={-12} r={2.5} fill={step.color ?? '#e04a5c'} />
+              </g>
+              {Array.from({ length: count }, (_, i) => (
+                <circle key={i} ref={el => { dots.current[i] = el }} cx={CX - (count - 1) * 9 + i * 18} cy={96} r={5} fill={COLORS.track} />
+              ))}
+              <text x={18} y={99} className="vs-prep-qte-label" style={{ fontSize: 11, fill: chopMisses > 0 ? '#c43e33' : '#6b4d35' }}>
+                {chopMisses === 0 ? '♥ ♥' : chopMisses === 1 ? '♥ ✕' : '✕ ✕'}
+              </text>
             </>
           )}
           {(kind === 'rhythm' || kind === 'present') && (

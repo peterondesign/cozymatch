@@ -4,6 +4,8 @@ type SoundKind =
   | 'pour'
   | 'whisk'
   | 'ice'
+  | 'chop'
+  | 'chopMiss'
   | 'good'
   | 'excellent'
   | 'messy'
@@ -90,6 +92,18 @@ class CafeAudio {
       case 'ice':
         this.tone(1680, 0, 0.08, 'sine', 0.055, 1180)
         this.tone(2240, 0.03, 0.07, 'triangle', 0.035, 1740)
+        break
+      case 'chop':
+        // Crisp ASMR knife slice: wet fruit swish + resonant wooden cutting-board knock + subtle steel sheen
+        this.noise(0, 0.045, 2900, 0.055)
+        this.tone(185, 0.022, 0.065, 'triangle', 0.095, 92)
+        this.noise(0.022, 0.035, 950, 0.06)
+        this.tone(1420, 0.01, 0.03, 'sine', 0.018, 980)
+        break
+      case 'chopMiss':
+        // Dull off-mark clank on the board
+        this.tone(140, 0, 0.11, 'sawtooth', 0.05, 88)
+        this.noise(0, 0.05, 620, 0.04)
         break
       case 'good':
         this.tone(587.33, 0, 0.14, 'triangle', 0.07)

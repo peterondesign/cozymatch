@@ -35,8 +35,25 @@ describe('drink composition', () => {
   it('gives every recipe a different finished look', () => {
     const looks = RECIPES.map(recipe => {
       const d = finishedDrink(recipe)
-      return `${recipe.vessel}:${d.top}:${d.bottom}:${Math.round(d.ice)}:${d.fruit.map(f => f.kind).join(',')}`
+      return `${recipe.vessel}:${d.top}:${d.mid}:${d.bottom}:${Math.round(d.ice)}:${d.fruit.map(f => f.kind).join(',')}`
     })
     expect(new Set(looks).size).toBe(RECIPES.length)
+  })
+
+  it('preserves 3-band contrast on layered iced matcha drinks and steeps leaves on hot green tea', () => {
+    const honeyIced = finishedDrink(byId('honey-iced-matcha'))
+    expect(honeyIced.bottom).not.toBe(honeyIced.mid)
+    expect(honeyIced.mid).not.toBe(honeyIced.top)
+    expect(honeyIced.split).toBeLessThan(honeyIced.splitMid)
+    expect(honeyIced.honey).toBeGreaterThan(0.5)
+
+    const berryBanana = finishedDrink(byId('berry-banana-matcha'))
+    expect(berryBanana.pulp).toBeGreaterThan(0.5)
+    expect(berryBanana.bottom).not.toBe(berryBanana.mid)
+    expect(berryBanana.mid).not.toBe(berryBanana.top)
+
+    const greenTea = finishedDrink(byId('hot-green-tea'))
+    expect(greenTea.steepLeaves).toBeGreaterThan(0.5)
+    expect(greenTea.steam).toBe(1)
   })
 })

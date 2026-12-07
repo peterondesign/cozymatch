@@ -209,6 +209,21 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
     cafeAudio.play('bell')
   }, [])
 
+  const pendingAdvanceRef = useRef(false)
+
+  const advanceToNextOrder = useCallback(() => {
+    pendingAdvanceRef.current = false
+    const current = sessionRef.current
+    setReaction('none')
+    const nextRecipe = RECIPES[(current.orderIndex + 1) % RECIPES.length]
+    resetPrep(prep, nextRecipe)
+    dispatchSession({ type: 'next-order', recipe: nextRecipe })
+  }, [prep])
+
+  const onCustomerDepart = useCallback(() => {
+    if (pendingAdvanceRef.current) advanceToNextOrder()
+  }, [advanceToNextOrder])
+
   const turnAwayGuest = useCallback((missing: { id: string; name: string; count: number }[]) => {
     const current = sessionRef.current
     const first = missing[0]
@@ -220,15 +235,9 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
     })
     cafeAudio.play('loss')
     setReaction('sad')
+    pendingAdvanceRef.current = true
     setCustomerVisible(false)
-    // Advance to the next guest after a brief pause so the player is never stuck on an unfulfillable order
-    window.setTimeout(() => {
-      setReaction('none')
-      const nextRecipe = RECIPES[(current.orderIndex + 1) % RECIPES.length]
-      resetPrep(prep, nextRecipe)
-      dispatchSession({ type: 'next-order', recipe: nextRecipe })
-    }, 1100)
-  }, [prep])
+  }, [])
 
   const startOrder = useCallback(() => {
     if (sessionRef.current.phase !== 'ready') return
@@ -277,14 +286,12 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
 
   const nextGuest = useCallback(() => {
     if (performance.now() - outcomeAt.current < RESULT_MIN_SECONDS * 1000) return
-    const current = sessionRef.current
+    if (pendingAdvanceRef.current) return
     setOutcome(null)
     setReaction('none')
+    pendingAdvanceRef.current = true
     setCustomerVisible(false)
-    const nextRecipe = RECIPES[(current.orderIndex + 1) % RECIPES.length]
-    resetPrep(prep, nextRecipe)
-    dispatchSession({ type: 'next-order', recipe: nextRecipe })
-  }, [prep])
+  }, [])
 
   const completeStep = useCallback((score: number) => {
     const current = sessionRef.current
@@ -441,6 +448,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
             customerIndex={guestIndex}
             customerReaction={reaction}
             onCustomerArrive={onCustomerArrive}
+            onCustomerDepart={onCustomerDepart}
             playable={playable}
             cameraReset={cameraReset}
           />

@@ -19,7 +19,7 @@ import { PrepStation } from './prep'
 import { CafeCustomer, type CustomerReaction } from './customer'
 import { STATION } from './vessels'
 import { PARK_ORIGIN, PARK_SCALE, PARK_YAW, STALL_GROUND } from './world'
-import type { Mode, PrepState } from './prepState'
+import { currentStep, type Mode, type PrepState } from './prepState'
 
 // Stall view: a long lens from slightly above, close to the flat framing of the reference render
 const STALL_LOOK = new THREE.Vector3(0, 1.45, 0)
@@ -43,6 +43,12 @@ const PREP_VIEWS = {
     look: new THREE.Vector3(STATION.x, STATION.y + 0.85, STATION.z - 0.1),
     offset: new THREE.Vector3(0.15, 2.5, 7.6),
     halfHeight: 1.85,
+  },
+  // Dedicated intimate culinary angle centered on the chopping board, hands, knife & adjacent vessel
+  chop: {
+    look: new THREE.Vector3(STATION.x - 0.56, STATION.y + 0.16, STATION.z + 0.12),
+    offset: new THREE.Vector3(0.35, 3.65, 3.9),
+    halfHeight: 1.32,
   },
 }
 const FOCUS: [number, number, number] = [STATION.x, STATION.y + 0.66, STATION.z]
@@ -143,7 +149,9 @@ function CameraRig({ mode, prep, resetSignal }: { mode: Mode; prep: PrepState; r
   useFrame((state, dt) => {
     const aspect = state.size.width / state.size.height
     const stallFov = fovFor(Math.max(2.75, 4.9 / aspect), STALL_DISTANCE)
-    const view = PREP_VIEWS[prep.recipe.vessel === 'glass' ? 'glass' : 'open']
+    const activeStep = mode === 'prep' ? currentStep(prep) : null
+    const viewKey = activeStep?.action === 'fruit' ? 'chop' : prep.recipe.vessel === 'glass' ? 'glass' : 'open'
+    const view = PREP_VIEWS[viewKey]
     const prepFov = fovFor(Math.max(view.halfHeight, (view.halfHeight * 1.2) / aspect), view.offset.length())
     const toPrep = anim.target === 'prep'
     anim.goalPosition.copy(toPrep ? view.look : STALL_POSITION)
@@ -167,10 +175,15 @@ function CameraRig({ mode, prep, resetSignal }: { mode: Mode; prep: PrepState; r
       return
     }
     if (toPrep) {
-      camera.position.copy(anim.goalPosition)
-      camera.lookAt(anim.goalLook)
-    }
-    if (Math.abs(camera.fov - goalFov) > 0.01) {
+      const follow = 1 - Math.exp(-5.5 * Math.min(dt, 0.05))
+      camera.position.lerp(anim.goalPosition, follow)
+      anim.look.lerp(anim.goalLook, follow)
+      camera.lookAt(anim.look)
+      if (Math.abs(camera.fov - goalFov) > 0.02) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, goalFov, follow)
+        camera.updateProjectionMatrix()
+      }
+    } else if (Math.abs(camera.fov - goalFov) > 0.01) {
       camera.fov = goalFov
       camera.updateProjectionMatrix()
     }
@@ -224,6 +237,7 @@ export type StallSceneProps = {
   customerIndex?: number
   customerReaction?: CustomerReaction
   onCustomerArrive?: () => void
+  onCustomerDepart?: () => void
   playable?: boolean
   cameraReset?: number
 }
@@ -239,6 +253,7 @@ export const StallScene = memo(function StallScene({
   customerIndex = 0,
   customerReaction = 'none',
   onCustomerArrive,
+  onCustomerDepart,
   playable = false,
   cameraReset = 0,
 }: StallSceneProps) {
@@ -277,7 +292,10 @@ export const StallScene = memo(function StallScene({
           present={customerVisible}
           profileIndex={customerIndex}
           reaction={customerReaction}
+          drinkColor={prep.recipe.layerColor ?? prep.recipe.baseColor}
+          drinkVessel={prep.recipe.vessel}
           onArrive={onCustomerArrive}
+          onDeparted={onCustomerDepart}
         />
       )}
       <StallProps size={equipped?.size} decor={equipped?.decor} />

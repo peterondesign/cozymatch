@@ -25,7 +25,7 @@ export type PrepActionKind =
   | 'serve'
 
 /** Short interactions, each ≤ ~3 s, shared by the actions above. */
-export type QteKind = 'tap' | 'hold' | 'drop' | 'rhythm' | 'present'
+export type QteKind = 'tap' | 'hold' | 'drop' | 'chop' | 'rhythm' | 'present'
 
 export type LiquidKind = 'water' | 'milk' | 'tea' | 'matcha'
 export type FruitKind = 'strawberry' | 'peach' | 'mango' | 'watermelon' | 'blueberry' | 'banana'
@@ -145,7 +145,7 @@ export const ACTION_QTE: Record<PrepActionKind, QteKind> = {
   steep: 'hold',
   honey: 'hold',
   ice: 'drop',
-  fruit: 'drop',
+  fruit: 'chop',
   muddle: 'rhythm',
   whisk: 'rhythm',
   foam: 'rhythm',
@@ -163,7 +163,7 @@ export const RECIPES: Recipe[] = [
     hot: true,
     baseColor: C.matcha,
     accentColor: '#cfe39a',
-    basePay: 26,
+    basePay: 58,
     patienceSec: 70,
     steps: [
       step({ id: 'sift', action: 'sift', label: 'Sift matcha', hint: 'Tap when the dot reaches the green', color: C.matcha, ingredientId: 'matcha' }),
@@ -180,7 +180,7 @@ export const RECIPES: Recipe[] = [
     baseColor: C.milk,
     layerColor: C.matchaShot,
     accentColor: C.honey,
-    basePay: 42,
+    basePay: 92,
     patienceSec: 85,
     steps: [
       step({ id: 'honey', action: 'honey', label: 'Drizzle honey', hint: 'Hold to drizzle — honey is slow', color: C.honey, level: 0.1, ingredientId: 'honey' }),
@@ -198,7 +198,7 @@ export const RECIPES: Recipe[] = [
     baseColor: C.strawberry,
     layerColor: C.matchaShot,
     accentColor: '#ffd1d8',
-    basePay: 48,
+    basePay: 108,
     patienceSec: 90,
     steps: [
       step({ id: 'fruit', action: 'fruit', label: 'Add strawberries', hint: 'Tap to drop each berry in the glass', fruit: 'strawberry', count: 4, color: C.strawberry, ingredientId: 'strawberry', icon: 'strawberry' }),
@@ -216,7 +216,7 @@ export const RECIPES: Recipe[] = [
     hot: true,
     baseColor: C.peach,
     accentColor: '#ffd5b0',
-    basePay: 30,
+    basePay: 66,
     patienceSec: 75,
     steps: [
       step({ id: 'fruit', action: 'fruit', label: 'Add peach slices', hint: 'Tap to drop each slice in the cup', fruit: 'peach', count: 3, color: C.peach, ingredientId: 'peach', icon: 'strawberry' }),
@@ -233,7 +233,7 @@ export const RECIPES: Recipe[] = [
     baseColor: C.blackTea,
     layerColor: C.peach,
     accentColor: '#ffd5b0',
-    basePay: 32,
+    basePay: 72,
     patienceSec: 80,
     steps: [
       step({ id: 'fruit', action: 'fruit', label: 'Add peach', hint: 'Tap to drop each slice in the glass', fruit: 'peach', count: 3, color: C.peach, ingredientId: 'peach', icon: 'strawberry' }),
@@ -251,7 +251,7 @@ export const RECIPES: Recipe[] = [
     baseColor: C.mango,
     layerColor: C.blackTea,
     accentColor: '#ffe39a',
-    basePay: 34,
+    basePay: 78,
     patienceSec: 80,
     steps: [
       step({ id: 'fruit', action: 'fruit', label: 'Add mango', hint: 'Tap to drop each cube in the glass', fruit: 'mango', count: 4, color: C.mango, ingredientId: 'mango', icon: 'strawberry' }),
@@ -268,7 +268,7 @@ export const RECIPES: Recipe[] = [
     hot: false,
     baseColor: C.watermelon,
     accentColor: '#9fd27a',
-    basePay: 38,
+    basePay: 86,
     patienceSec: 80,
     steps: [
       step({ id: 'fruit', action: 'fruit', label: 'Add watermelon', hint: 'Tap to drop each cube in the glass', fruit: 'watermelon', count: 4, color: C.watermelon, ingredientId: 'watermelon', icon: 'strawberry' }),
@@ -287,7 +287,7 @@ export const RECIPES: Recipe[] = [
     baseColor: C.blueberry,
     layerColor: C.matchaShot,
     accentColor: C.banana,
-    basePay: 46,
+    basePay: 104,
     patienceSec: 95,
     steps: [
       step({ id: 'berries', action: 'fruit', label: 'Add blueberries', hint: 'Tap to drop the berries in the glass', fruit: 'blueberry', count: 4, color: C.blueberry, ingredientId: 'blueberry', icon: 'blueberry' }),
@@ -305,7 +305,7 @@ export const RECIPES: Recipe[] = [
     hot: true,
     baseColor: '#a8c66a',
     accentColor: C.honey,
-    basePay: 40,
+    basePay: 90,
     patienceSec: 90,
     steps: [
       step({ id: 'sift', action: 'sift', label: 'Sift matcha', hint: 'Tap when the dot reaches the green', color: C.matcha, ingredientId: 'matcha' }),
@@ -323,7 +323,7 @@ export const RECIPES: Recipe[] = [
     hot: true,
     baseColor: C.greenTea,
     accentColor: '#e3e7a2',
-    basePay: 22,
+    basePay: 50,
     patienceSec: 65,
     steps: [
       step({ id: 'water', action: 'pour', label: 'Pour hot water', hint: 'Hold to pour, let go on the line', liquid: 'water', level: 0.72, color: C.hotWater, ingredientId: 'water' }),

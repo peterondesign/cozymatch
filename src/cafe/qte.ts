@@ -35,6 +35,15 @@ export function scoreBeat(error: number): number {
   return 30
 }
 
+/** Horizontal offset of the knife from the fruit's cut guide, -1..1 of the board. */
+export function scoreChop(offset: number): number {
+  const d = Math.abs(offset)
+  if (d <= 0.16) return 100
+  if (d <= 0.34) return 80
+  if (d <= 0.52) return 52
+  return 25
+}
+
 /** How late a beat can be hit before it counts as missed. */
 export const BEAT_WINDOW = 0.32
 

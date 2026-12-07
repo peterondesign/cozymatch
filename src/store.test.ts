@@ -21,7 +21,7 @@ describe('grocer cart', () => {
     const store = useGrocerStore.getState()
     for (const item of grocerCatalog) expect(store.addToCart(item).ok).toBe(true)
     expect(store.addToCart(grocerCatalog[0]).ok).toBe(false)
-    useGrocerStore.setState({ coins: grocerCatalog[0].price + 4, cart: [], stock: { matcha: SHELF_CAPACITY } })
+    useGrocerStore.setState({ coins: grocerCatalog[0].price * 2 - 1, cart: [], stock: { matcha: SHELF_CAPACITY } })
     expect(store.addToCart(grocerCatalog[0]).ok).toBe(true)
     expect(store.addToCart(grocerCatalog[0]).ok).toBe(false)
   })

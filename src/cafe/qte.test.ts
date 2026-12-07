@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gradeLabel, scoreBeat, scoreDrop, scoreLevel, scoreTiming } from './qte'
+import { gradeLabel, scoreBeat, scoreChop, scoreDrop, scoreLevel, scoreTiming } from './qte'
 
 describe('prep QTE scoring', () => {
   it('rewards precision and degrades smoothly', () => {
@@ -20,5 +20,12 @@ describe('prep QTE scoring', () => {
     expect(scoreDrop(0.9)).toBeLessThan(50)
     expect(scoreBeat(-0.02)).toBe(100)
     expect(gradeLabel(scoreBeat(0.5))).toBe('Miss')
+  })
+
+  it('scores fruit chops cleanly and fails off-mark cuts below 50', () => {
+    expect(scoreChop(0)).toBe(100)
+    expect(scoreChop(0.25)).toBe(80)
+    expect(scoreChop(0.75)).toBeLessThan(50)
+    expect(gradeLabel(scoreChop(0.8))).toBe('Miss')
   })
 })
