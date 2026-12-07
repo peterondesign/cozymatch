@@ -23,12 +23,12 @@ import './style.css'
 export function mountGrocerShop(): () => void {
 let disposed = false
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)
-const app = $('#app'); const loading = $('#loading'); const coinsEl = $('#coins'); const cartButton = $<HTMLButtonElement>('#cart-button')
+const app = $('#app'); const coinsEl = $('#coins'); const cartButton = $<HTMLButtonElement>('#cart-button')
 const cartLabel = $('#cart-label'); const cartTotal = $('#cart-total'); const cartList = $('#cart-list'); const checkoutButton = $<HTMLButtonElement>('#checkout-button')
 const toast = $('#toast'); const confirmEl = $('#confirm'); const confirmText = $('#confirm-text'); const confirmOk = $<HTMLButtonElement>('#confirm-ok')
 const confirmCancel = $<HTMLButtonElement>('#confirm-cancel'); const leaveButton = $<HTMLButtonElement>('#leave-button')
 const fade = $('#fade')
-if (!app || !loading || !coinsEl || !cartButton || !cartLabel || !cartTotal || !cartList || !checkoutButton || !toast || !confirmEl || !confirmText || !confirmOk || !confirmCancel || !leaveButton || !fade) throw new Error('Grocer shell is missing')
+if (!app || !coinsEl || !cartButton || !cartLabel || !cartTotal || !cartList || !checkoutButton || !toast || !confirmEl || !confirmText || !confirmOk || !confirmCancel || !leaveButton || !fade) throw new Error('Grocer shell is missing')
 
 // Fresh shelves on every visit to the grocery store (independent of the player's pantry)
 useGrocerStore.getState().restockShelves()
@@ -1009,12 +1009,22 @@ if (params.has('fps')) {
 const reportFrame = frameReporter('grocer', renderer)
 let previousFrame = performance.now()
 let fpsFrames = 0; let fpsT = performance.now()
+let startupReadyReported = false
+let startupReadyTimer = 0
+const reportGrocerReady = () => {
+  if (disposed || startupReadyReported) return
+  startupReadyReported = true
+  window.clearTimeout(startupReadyTimer)
+  renderer.shadowMap.needsUpdate = true
+  requestAnimationFrame(markSceneReady)
+}
 renderer.setAnimationLoop(() => {
   if (document.hidden || useGameStore.getState().menuOpen) return
   const now = performance.now()
   const milliseconds = now - previousFrame
   previousFrame = now
   frame()
+  reportGrocerReady()
   if (resolution.sample(milliseconds)) renderer.setPixelRatio(resolution.ratio)
   reportFrame(milliseconds)
   if (fpsEl && ++fpsFrames === 30) { const now = performance.now(); fpsEl.textContent = `${(30000 / (now - fpsT)).toFixed(0)} fps · ${renderer.info.render.calls} calls · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris`; fpsT = now; fpsFrames = 0 }
@@ -1055,25 +1065,13 @@ scene.traverse(object => {
   }
 })
 for (const texture of startupTextures) renderer.initTexture(texture)
-void renderer.compileAsync(scene, camera).then(() => {
-  if (disposed) return
-  requestAnimationFrame(() => {
-    if (disposed) return
-    renderer.shadowMap.needsUpdate = true
-    loading.classList.add('ready')
-    loading.addEventListener('transitionend', () => loading.remove(), { once: true })
-    requestAnimationFrame(markSceneReady)
-  })
-}).catch(error => {
-  if (disposed) return
-  console.error('Unable to prepare grocer graphics:', error)
-  window.dispatchEvent(new Event('cozy-scene-error'))
-})
+startupReadyTimer = window.setTimeout(reportGrocerReady, 2400)
 
 return () => {
   disposed = true
   window.clearInterval(coinAnim)
   window.clearTimeout(toastTimer)
+  window.clearTimeout(startupReadyTimer)
   demoTimers.forEach(id => window.clearTimeout(id))
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('keyup', onKeyUp)

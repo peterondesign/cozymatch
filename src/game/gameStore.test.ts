@@ -7,6 +7,12 @@ import {
   hashRecoveryCode,
 } from './gameData'
 import { getEarnedInWindow, getLevelCompletion, normalizeEquipped, useGameStore } from './gameStore'
+import {
+  fetchCloudLeaderboard,
+  getLiveOnlineCount,
+  mergeSaveSnapshots,
+  validateDisplayName,
+} from './supabaseSync'
 
 describe('gameData helpers', () => {
   it('classifies inventory stock thresholds and caps progress bar at 20 units', () => {
@@ -96,6 +102,35 @@ describe('useGameStore', () => {
     expect(restored.equippedUpgrades.greenery).toBe('greenery_fern')
     expect(useGrocerStore.getState().pantry.matcha).toBe(startMatcha + 12)
   })
+
+  it('never lets a lagging device roll a shared recovery code back in level or objectives', () => {
+    useGameStore.getState().resetAllGameData()
+    const lagging = useGameStore.getState().exportSnapshot()
+    lagging.currentLevel = 1
+    lagging.completedLevels = []
+    lagging.objectiveProgress = { L1_test: 1 }
+    lagging.grocer.coins = 120
+    lagging.ownedUpgrades = ['size_small']
+
+    const advanced = useGameStore.getState().exportSnapshot()
+    advanced.currentLevel = 4
+    advanced.completedLevels = [1, 2, 3]
+    advanced.objectiveProgress = { L1_test: 3, L4_test: 2 }
+    advanced.grocer.coins = 900
+    advanced.ownedUpgrades = ['size_small', 'greenery_fern']
+
+    const merged = mergeSaveSnapshots(lagging, advanced)
+
+    expect(merged.currentLevel).toBe(4)
+    expect(merged.completedLevels).toEqual([1, 2, 3])
+    expect(merged.objectiveProgress).toEqual({ L1_test: 3, L4_test: 2 })
+    expect(merged.ownedUpgrades).toEqual(['size_small', 'greenery_fern'])
+    expect(merged.grocer.coins).toBe(900)
+
+    const rollback = mergeSaveSnapshots(advanced, lagging)
+    expect(rollback.currentLevel).toBe(4)
+    expect(rollback.completedLevels).toEqual([1, 2, 3])
+  })
 })
 
 describe('café decorations', () => {
@@ -125,6 +160,27 @@ describe('café decorations', () => {
     expect(migrated.decor).toEqual(['exterior_fairy', 'interior_flower'])
     // Anything not owned is dropped
     expect(normalizeEquipped({ decor: ['exterior_oak'] }, ['size_small']).decor).toEqual([])
+  })
+})
+
+describe('live online demo data', () => {
+  it('keeps the demo online count and leaderboard in the production social-proof range and ordered by gold', async () => {
+    const count = getLiveOnlineCount()
+    expect(count).toBeGreaterThanOrEqual(230)
+    expect(count).toBeLessThanOrEqual(270)
+
+    const demoRows = await fetchCloudLeaderboard(24)
+    expect(demoRows.ok).toBe(true)
+    expect(demoRows.data.length).toBeGreaterThanOrEqual(count)
+    expect(demoRows.data[0].gold_earned).toBeGreaterThanOrEqual(demoRows.data.at(-1)!.gold_earned)
+    expect(demoRows.data[0].display_name).toBeTruthy()
+  })
+
+  it('rejects explicit or malicious display names before they reach the leaderboard', () => {
+    expect(validateDisplayName('badwordsex')).toMatchObject({ valid: false })
+    expect(validateDisplayName('https://like.this/boom')).toMatchObject({ valid: false })
+    expect(validateDisplayName('matcha.bot.hack')).toMatchObject({ valid: false })
+    expect(validateDisplayName('MochiMint')).toMatchObject({ valid: true })
   })
 })
 

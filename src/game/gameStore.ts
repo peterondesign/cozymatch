@@ -13,7 +13,11 @@ import { initialPantry, useGrocerStore } from '../store'
 import { useGardenStore, type GardenProgress } from '../garden/gardenStore'
 import { INITIAL_GAME_MINUTES, setTotalGameMinutes } from './gameClock'
 import { createGoldBoost, type ConversationOutcomeKind, type GoldBoost } from './goldBoost'
-import { recordCloudGoldEarning, syncSaveToCloud } from './supabaseSync'
+import {
+  mergeSaveSnapshots,
+  recordCloudGoldEarning,
+  syncSaveToCloud,
+} from './supabaseSync'
 
 export type MenuScreen =
   | 'main'
@@ -60,6 +64,7 @@ export type CloudSaveSnapshot = {
   currentLevel: number
   completedLevels: number[]
   objectiveProgress: Record<string, number>
+  syncUpdatedAt?: number
   currentScene: SceneId
   inGameMinutes: number
   totalGameMinutes?: number
@@ -422,6 +427,7 @@ export const useGameStore = create<GameStore>()(
           currentLevel: g.currentLevel,
           completedLevels: g.completedLevels,
           objectiveProgress: g.objectiveProgress,
+          syncUpdatedAt: g.lastSyncedAt ?? 0,
           currentScene: g.currentScene,
           inGameMinutes: g.inGameMinutes,
           totalGameMinutes: g.totalGameMinutes,
@@ -443,41 +449,66 @@ export const useGameStore = create<GameStore>()(
       },
 
       applyRestoredSnapshot: (recoveryCode, snapshot, meta) => {
-        const nextCoins = snapshot.grocer?.coins ?? meta?.goldBalance
-        if (typeof nextCoins === 'number' || snapshot.grocer?.pantry) {
+        const local = get().exportSnapshot()
+        const remoteSnapshot: Partial<CloudSaveSnapshot> = {
+          ...snapshot,
+          playerName: meta?.displayName ?? snapshot.playerName ?? local.playerName,
+          avatarId: meta?.avatarId ?? snapshot.avatarId ?? local.avatarId,
+          currentLevel: meta?.currentLevel ?? snapshot.currentLevel ?? local.currentLevel,
+          currentScene: meta?.currentScene ?? snapshot.currentScene ?? local.currentScene,
+          grocer:
+            snapshot.grocer || meta?.goldBalance !== undefined
+              ? {
+                  ...(snapshot.grocer ?? local.grocer),
+                  coins: meta?.goldBalance !== undefined
+                    ? meta.goldBalance
+                    : snapshot.grocer?.coins ?? local.grocer.coins,
+                }
+              : undefined,
+        }
+        const merged = mergeSaveSnapshots(local, remoteSnapshot, {
+          displayName: meta?.displayName,
+          avatarId: meta?.avatarId,
+          currentLevel: meta?.currentLevel,
+          currentScene: meta?.currentScene,
+          goldBalance: meta?.goldBalance,
+          preferRemote: true,
+        })
+
+        if (typeof merged.grocer?.coins === 'number' || merged.grocer?.pantry) {
           useGrocerStore.setState(prev => ({
-            coins: typeof nextCoins === 'number' ? nextCoins : prev.coins,
-            pantry: snapshot.grocer?.pantry ?? prev.pantry,
+            coins: typeof merged.grocer.coins === 'number' ? merged.grocer.coins : prev.coins,
+            pantry: merged.grocer.pantry ?? prev.pantry,
             cart: [],
           }))
         }
-        if (snapshot.garden?.plants) {
+        if (merged.garden?.plants) {
           useGardenStore.setState(prev => ({
-            clockOffsetMs: snapshot.garden?.clockOffsetMs ?? prev.clockOffsetMs,
-            plants: { ...prev.plants, ...snapshot.garden!.plants },
+            clockOffsetMs: merged.garden?.clockOffsetMs ?? prev.clockOffsetMs,
+            plants: { ...prev.plants, ...merged.garden.plants },
           }))
         }
         set(state => ({
           onboarded: true,
           recoveryCode,
-          playerName: meta?.displayName || snapshot.playerName || state.playerName,
-          avatarId: meta?.avatarId || snapshot.avatarId || state.avatarId,
-          currentLevel: meta?.currentLevel ?? snapshot.currentLevel ?? state.currentLevel,
-          completedLevels: snapshot.completedLevels ?? state.completedLevels,
-          objectiveProgress: snapshot.objectiveProgress ?? state.objectiveProgress,
-          currentScene: meta?.currentScene ?? snapshot.currentScene ?? state.currentScene,
-          inGameMinutes: snapshot.inGameMinutes ?? state.inGameMinutes,
+          playerName: merged.playerName || state.playerName,
+          avatarId: merged.avatarId || state.avatarId,
+          currentLevel: merged.currentLevel,
+          completedLevels: merged.completedLevels,
+          objectiveProgress: merged.objectiveProgress,
+          currentScene: merged.currentScene,
+          inGameMinutes: merged.inGameMinutes,
           totalGameMinutes: (() => {
-            const restoredTotal = snapshot.totalGameMinutes ?? snapshot.inGameMinutes ?? state.totalGameMinutes
+            const restoredTotal = merged.totalGameMinutes ?? state.totalGameMinutes
             setTotalGameMinutes(restoredTotal)
             return restoredTotal
           })(),
-          audio: snapshot.audio ? { ...DEFAULT_AUDIO, ...snapshot.audio } : state.audio,
-          ownedUpgrades: snapshot.ownedUpgrades?.length ? snapshot.ownedUpgrades : ['size_small'],
-          equippedUpgrades: normalizeEquipped(snapshot.equippedUpgrades, snapshot.ownedUpgrades?.length ? snapshot.ownedUpgrades : ['size_small']),
-          earningsHistory: snapshot.earningsHistory ?? state.earningsHistory,
-          goldBoost: snapshot.goldBoost !== undefined ? snapshot.goldBoost : state.goldBoost,
-          invitedGuests: snapshot.invitedGuests ?? state.invitedGuests,
+          audio: merged.audio ? { ...DEFAULT_AUDIO, ...merged.audio } : state.audio,
+          ownedUpgrades: merged.ownedUpgrades?.length ? merged.ownedUpgrades : ['size_small'],
+          equippedUpgrades: normalizeEquipped(merged.equippedUpgrades, merged.ownedUpgrades?.length ? merged.ownedUpgrades : ['size_small']),
+          earningsHistory: merged.earningsHistory,
+          goldBoost: merged.goldBoost,
+          invitedGuests: merged.invitedGuests,
           lastSyncedAt: Date.now(),
           syncState: 'synced',
           syncError: null,

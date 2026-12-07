@@ -34,6 +34,7 @@ export function GameOverlay() {
   const clearLevelUpToast = useGameStore(s => s.clearLevelUpToast)
   const markSynced = useGameStore(s => s.markSynced)
   const setSyncStatus = useGameStore(s => s.setSyncStatus)
+  const applyRestoredSnapshot = useGameStore(s => s.applyRestoredSnapshot)
 
   const syncInFlightRef = useRef(false)
   const lastSyncSigRef = useRef('')
@@ -134,6 +135,9 @@ export function GameOverlay() {
       syncInFlightRef.current = false
       if (res.ok) {
         lastSyncSigRef.current = sig
+        if (res.snapshot) {
+          applyRestoredSnapshot(recoveryCode, res.snapshot)
+        }
         markSynced()
       } else if (!keepalive) {
         setSyncStatus('error', res.error)
@@ -145,7 +149,7 @@ export function GameOverlay() {
 
     // Autosave every 5 seconds while tab is active (only posts when state changed)
     const intervalId = window.setInterval(() => {
-      if (!document.hidden) void runSync(false, false)
+      if (!document.hidden) void runSync(false, true)
     }, AUTOSAVE_INTERVAL_MS)
 
     const onVisibility = () => {
@@ -162,7 +166,7 @@ export function GameOverlay() {
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', onPageHide)
     }
-  }, [onboarded, recoveryCode, markSynced, setSyncStatus])
+  }, [onboarded, recoveryCode, markSynced, setSyncStatus, applyRestoredSnapshot])
 
   return (
     <>

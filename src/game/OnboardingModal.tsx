@@ -44,7 +44,10 @@ export function OnboardingModal() {
     if (isSupabaseConfigured()) {
       const snap = useGameStore.getState().exportSnapshot()
       void syncSaveToCloud(recoveryCode, snap).then(res => {
-        if (res.ok) markSynced()
+        if (res.ok) {
+          if (res.snapshot) applyRestoredSnapshot(recoveryCode, res.snapshot)
+          markSynced()
+        }
       })
     }
   }

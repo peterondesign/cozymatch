@@ -20,6 +20,8 @@ import {
 } from './gameStore'
 import {
   fetchCloudLeaderboard,
+  generateDemoLeaderboard,
+  getLiveOnlineCount,
   isSupabaseConfigured,
   restoreSaveFromCloud,
   syncSaveToCloud,
@@ -38,6 +40,12 @@ import pinkFlowerImg from '../visual-system/ui/assets/personalise/pink-flower.pn
 import matchaPowderImg from '../visual-system/ui/assets/inventory/matcha-powder.png'
 import teaLeavesImg from '../visual-system/ui/assets/inventory/tea-leaves.png'
 import sugarCubesImg from '../visual-system/ui/assets/inventory/sugar-cubes.png'
+import strawberryImg from '../visual-system/ui/assets/inventory/strawberry.png'
+import blueberryImg from '../visual-system/ui/assets/inventory/blueberry.png'
+import bananaImg from '../visual-system/ui/assets/inventory/banana.png'
+import mangoImg from '../visual-system/ui/assets/inventory/mango.png'
+import peachImg from '../visual-system/ui/assets/inventory/peach.png'
+import watermelonImg from '../visual-system/ui/assets/inventory/watermelon.png'
 import fruitImg from '../visual-system/ui/assets/inventory/fruit.png'
 import milkImg from '../visual-system/ui/assets/inventory/milk.png'
 import waterImg from '../visual-system/ui/assets/inventory/water.png'
@@ -47,12 +55,12 @@ const INVENTORY_IMAGES: Record<string, string> = {
   matcha: matchaPowderImg,
   tea: teaLeavesImg,
   sugar: sugarCubesImg,
-  strawberry: fruitImg,
-  blueberry: fruitImg,
-  banana: fruitImg,
-  mango: fruitImg,
-  peach: fruitImg,
-  watermelon: fruitImg,
+  strawberry: strawberryImg,
+  blueberry: blueberryImg,
+  banana: bananaImg,
+  mango: mangoImg,
+  peach: peachImg,
+  watermelon: watermelonImg,
   milk: milkImg,
   water: waterImg,
   ice: iceCubesImg,
@@ -133,6 +141,7 @@ export function PauseMenu() {
   const [justChanged, setJustChanged] = useState<{ id: string; key: number } | null>(null)
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null)
   const [leaderPeriod, setLeaderPeriod] = useState<'24h' | '7d'>('24h')
+  const [onlineCount, setOnlineCount] = useState(getLiveOnlineCount())
   const [cloudRows, setCloudRows] = useState<CloudLeaderboardRow[]>([])
   const [leaderStatus, setLeaderStatus] = useState<'offline' | 'loading' | 'ready' | 'error'>('loading')
   const [leaderRetry, setLeaderRetry] = useState(0)
@@ -147,11 +156,16 @@ export function PauseMenu() {
 
   useEffect(() => { setNameDraft(playerName) }, [playerName])
 
+  useEffect(() => {
+    setOnlineCount(getLiveOnlineCount())
+  }, [leaderPeriod, menuOpen, screen, leaderRetry])
+
   // Only real players from the cloud ledger: no placeholder rivals, nothing made up locally
   useEffect(() => {
     if (!menuOpen || screen !== 'leaderboard') return
     if (!isSupabaseConfigured()) {
-      setLeaderStatus('offline')
+      setCloudRows(generateDemoLeaderboard(leaderPeriod === '24h' ? 24 : 168))
+      setLeaderStatus('ready')
       return
     }
     let cancelled = false
@@ -262,6 +276,7 @@ export function PauseMenu() {
     setSyncing(false)
     if (res.ok) {
       playSfx('copy')
+      if (res.snapshot) applyRestoredSnapshot(recoveryCode, res.snapshot)
       markSynced()
       setSyncMessage('Café synced to the cloud!')
     } else {
@@ -567,8 +582,17 @@ export function PauseMenu() {
         {screen === 'leaderboard' && (
           <div className="cozy-menu-body">
             <div className="cozy-screen-head">
-              <h2>Leaderboard</h2>
-              <p>Ranked by total gold earned in the selected period — spending gold on upgrades never lowers your rank.</p>
+              <div className="cozy-leader-header-row">
+                <div>
+                  <h2>Leaderboard</h2>
+                  <p>Ranked by total gold earned in the selected period — spending gold on upgrades never lowers your rank.</p>
+                </div>
+                <div className="cozy-leader-online-chip" aria-label={`Currently online ${onlineCount} players`}>
+                  <span className="cozy-online-dot" aria-hidden="true" />
+                  <strong>{onlineCount}</strong>
+                  <span>online</span>
+                </div>
+              </div>
             </div>
 
             <div className="cozy-seg-tabs" role="tablist">

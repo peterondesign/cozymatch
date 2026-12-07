@@ -9,6 +9,7 @@ import { HudChip } from '../visual-system/ui/HudChip'
 import { CoinIcon, MoonIcon, SunIcon, CoreIcon, MenuIcon } from '../visual-system/ui/icons'
 import { PremiumHudChip } from '../visual-system/ads/PremiumOffer'
 import { ActiveGoldBoost } from './ActiveGoldBoost'
+import { getLiveOnlineCount } from './supabaseSync'
 
 type Props = {
   /** When true (the grocery store), renders id="coins" so the imperative grocer script can drive the number directly. */
@@ -30,11 +31,13 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
   const menuOpen = useGameStore(s => s.menuOpen)
 
   const [popoverOpen, setPopoverOpen] = useState(false)
+  const [onlineVisible, setOnlineVisible] = useState(true)
   const popoverRef = useRef<HTMLDivElement>(null)
 
   const levelInfo = getLevelCompletion(currentLevel, objectiveProgress)
   const formattedTime = formatInGameTime(inGameMinutes)
   const isEvening = (inGameMinutes % 1440) >= 18 * 60 || (inGameMinutes % 1440) < 6 * 60
+  const onlineCount = getLiveOnlineCount()
 
   useEffect(() => {
     if (!popoverOpen) return
@@ -70,6 +73,26 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
 
       {/* Conversation gold multiplier, counting down beside the balance it boosts */}
       <ActiveGoldBoost />
+
+      {onlineVisible && (
+        <button
+          type="button"
+          className="cozy-hud-pill cozy-hud-online-pill"
+          aria-label={`Online players ${onlineCount}`}
+          onMouseEnter={() => playSfx('menuHover')}
+          onClick={() => {
+            playSfx('menuSelect')
+            openMenu('leaderboard')
+          }}
+        >
+          <span className="cozy-online-dot" aria-hidden="true" />
+          <span>{onlineCount} online</span>
+          <span className="cozy-online-close" aria-label="Close online status" onClick={e => {
+            e.stopPropagation()
+            setOnlineVisible(false)
+          }}>×</span>
+        </button>
+      )}
 
       {/* Time pill */}
       <HudChip variant="cream" icon={isEvening ? <MoonIcon size={22} /> : <SunIcon size={22} />}>

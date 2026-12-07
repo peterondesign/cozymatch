@@ -25,7 +25,6 @@ export function GrocerShop() {
   }, [])
 
   return <div id="app">
-    <section id="loading" role="status">Building the store from code…</section>
     <div id="toast" role="status" />
     <div id="fade" />
     <UiButton id="leave-button" variant="secondary" className="leave gold" hidden>

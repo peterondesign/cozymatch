@@ -1,7 +1,12 @@
 import matchaPowderImg from '../assets/inventory/matcha-powder.png'
 import teaLeavesImg from '../assets/inventory/tea-leaves.png'
 import sugarCubesImg from '../assets/inventory/sugar-cubes.png'
-import fruitImg from '../assets/inventory/fruit.png'
+import strawberryImg from '../assets/inventory/strawberry.png'
+import blueberryImg from '../assets/inventory/blueberry.png'
+import bananaImg from '../assets/inventory/banana.png'
+import mangoImg from '../assets/inventory/mango.png'
+import peachImg from '../assets/inventory/peach.png'
+import watermelonImg from '../assets/inventory/watermelon.png'
 import milkImg from '../assets/inventory/milk.png'
 import waterImg from '../assets/inventory/water.png'
 import iceCubesImg from '../assets/inventory/ice-cubes.png'
@@ -69,7 +74,7 @@ const INVENTORY_ITEMS_RIGHT: InventoryItemData[] = [
     name: 'Fruit',
     count: 6,
     total: 20,
-    img: fruitImg,
+    img: strawberryImg,
     barTone: 'orange',
     hasWarning: true,
   },
