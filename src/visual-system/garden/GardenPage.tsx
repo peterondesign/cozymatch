@@ -1,5 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import { useCallback, useEffect, useState } from 'react'
+import { markSceneReady } from '../../sceneLifecycle'
+import { getSceneDpr, isMobileViewport } from '../../mobilePerf'
 import '../ui/styles.css'
 import './garden.css'
 import type { ParkLook } from '../park/park-look'
@@ -192,10 +194,17 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
 
           <Canvas
             frameloop={playable && menuOpen ? 'never' : 'always'}
-            shadows="soft"
-            dpr={playable ? [1, 1.25] : [1, 2]}
+            shadows={isMobileViewport() ? true : 'soft'}
+            dpr={getSceneDpr(playable)}
             camera={{ fov: 32, near: 0.2, far: 60, position: playable ? [0, 3.9, 8.6] : [0, 3.1, 6.2] }}
-            gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
+            gl={{ antialias: false, preserveDrawingBuffer: !playable, powerPreference: 'high-performance' }}
+            onCreated={({ gl }) => {
+              gl.domElement.addEventListener('webglcontextlost', event => {
+                event.preventDefault()
+                console.warn('[GardenPage] WebGL context lost')
+              })
+              if (playable) requestAnimationFrame(() => requestAnimationFrame(markSceneReady))
+            }}
             role="img"
             aria-label={playable ? `Garden planter with ${GARDEN_PLANTS.find(p => p.id === selected)?.name}` : `Garden planter box showing 3 stages of ${current.name}`}
           >

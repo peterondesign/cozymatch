@@ -2,6 +2,7 @@ import { Environment, Html, Lightformer, OrbitControls, PerformanceMonitor } fro
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { Bloom, DepthOfField, EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
+import { isMobileViewport } from '../../mobilePerf'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type RefObject } from 'react'
 import * as THREE from 'three'
 import type { Movement } from '../../Hud'
@@ -974,7 +975,7 @@ export function ParkScene({
         {/* Butterflies by day, glowing fireflies by night */}
         <ParkAmbientLife timeState={timeState} />
 
-        {!windowView && <EffectComposer multisampling={0} enableNormalPass={false}>
+        {!windowView && !isMobileViewport() && <EffectComposer multisampling={0} enableNormalPass={false}>
           <N8AO halfRes quality="performance" aoRadius={0.65} distanceFalloff={0.7} intensity={1.35} />
           <Bloom
             mipmapBlur

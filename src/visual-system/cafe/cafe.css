@@ -1,5 +1,5 @@
 .vs-cafe {
-  height: 100vh;
+  height: 100dvh;
   min-height: 520px;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -15,8 +15,8 @@
 .vs-cafe--playable .vs-cafe-bar {
   position: absolute;
   inset: 0 0 auto;
-  z-index: 20;
-  padding: 12px;
+  z-index: 25;
+  padding: max(12px, calc(env(safe-area-inset-top) + 10px)) max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
   background: transparent;
   border: 0;
   pointer-events: none;
@@ -28,8 +28,8 @@
 }
 
 .vs-cafe--playable .vs-cafe-stage {
-  height: 100vh;
-  min-height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
 }
 
 .vs-cafe-bar {

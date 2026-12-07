@@ -2,6 +2,7 @@ import { Environment, Lightformer, OrbitControls } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
+import { isMobileViewport } from '../../mobilePerf'
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { createRoundedBox } from '../park/park-geometry'
@@ -208,11 +209,11 @@ export function GardenScene({ look, ingredientId, stage }: {
         <FloatingStageItem key={`${ingredientId}-${stage}`} ingredientId={ingredientId} stage={stage} x={0} clay={isClay} scale={1.75} />
       )}
 
-      <EffectComposer multisampling={0} enableNormalPass={false}>
+      {!isMobileViewport() && <EffectComposer multisampling={0} enableNormalPass={false}>
         <N8AO halfRes quality="medium" aoRadius={0.55} distanceFalloff={0.6} intensity={2.0} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
         <SMAA />
-      </EffectComposer>
+      </EffectComposer>}
     </>
   )
 }

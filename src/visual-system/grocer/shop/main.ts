@@ -36,9 +36,10 @@ useGrocerStore.getState().restockShelves()
 const params = new URLSearchParams(location.search)
 const DEV = import.meta.env.DEV || params.has('dev')
 
-const resolution = new ResolutionBudget(Math.min(3, devicePixelRatio * 2))
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
-renderer.setPixelRatio(Math.min(3, resolution.ratio * 2))
+const isMobile = window.innerWidth <= 760 || window.matchMedia?.('(pointer: coarse)').matches === true
+const resolution = new ResolutionBudget(isMobile ? Math.min(1.5, devicePixelRatio || 1) : Math.min(2, devicePixelRatio || 1))
+const renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference: 'high-performance' })
+renderer.setPixelRatio(resolution.ratio)
 renderer.setSize(innerWidth, innerHeight)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap

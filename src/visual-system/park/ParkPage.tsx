@@ -2,6 +2,8 @@ import { Canvas } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { DPad, emptyMovement, type Movement } from '../../Hud'
 import { GameHudBar } from '../../game/GameHudBar'
+import { markSceneReady } from '../../sceneLifecycle'
+import { getSceneDpr, isMobileViewport } from '../../mobilePerf'
 import { useGameStore } from '../../game/gameStore'
 import { useConversationStore } from '../../game/conversation/conversationStore'
 import { useConversationFlow } from '../../game/conversation/useConversationFlow'
@@ -211,10 +213,17 @@ export function ParkPage({
       <div className="vs-park-stage">
         <Canvas
           frameloop={playable && menuOpen ? 'never' : 'always'}
-          shadows="soft"
-          dpr={playable ? [1, 1.25] : [1, 2]}
+          shadows={isMobileViewport() ? true : 'soft'}
+          dpr={getSceneDpr(playable)}
           camera={{ fov: 31, near: 0.4, far: 180, position: [0.2, 11.2, 28.5] }}
-          gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
+          gl={{ antialias: false, preserveDrawingBuffer: !playable, powerPreference: 'high-performance' }}
+          onCreated={({ gl }) => {
+            gl.domElement.addEventListener('webglcontextlost', event => {
+              event.preventDefault()
+              console.warn('[ParkPage] WebGL context lost')
+            })
+            if (playable) requestAnimationFrame(() => requestAnimationFrame(markSceneReady))
+          }}
           role="img"
           aria-label="Cozy Matcha Park diorama with playable Matcha Owner, Grocer, high-fidelity Matcha Kiosk, arched bridge, and flowing reflective water"
         >

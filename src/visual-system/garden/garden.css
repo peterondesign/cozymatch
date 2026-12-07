@@ -1,7 +1,7 @@
 .vs-garden {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: #efe5d4;
   color: #2b3828;
@@ -33,10 +33,11 @@
 .vs-garden--playable .vs-garden-bar {
   position: absolute;
   inset: 0 0 auto;
-  padding: 12px;
+  padding: max(12px, calc(env(safe-area-inset-top) + 10px)) max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
   background: transparent;
   border: 0;
   pointer-events: none;
+  z-index: 25;
 }
 
 .vs-garden--playable .vs-garden-header-right,
@@ -45,7 +46,7 @@
 }
 
 .vs-garden--playable .vs-garden-main {
-  height: 100vh;
+  height: 100dvh;
 }
 
 .vs-garden--playable .vs-garden-crops {

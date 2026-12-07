@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MatchaLoader } from './MatchaLoader'
+import { SceneErrorBoundary } from './SceneErrorBoundary'
 import { GameOverlay } from './game/GameOverlay'
 import { MenuPage } from './visual-system/menu/MenuPage'
 import { UiPage } from './visual-system/ui/UiPage'
@@ -84,10 +85,14 @@ function App() {
   const isVisualSystem = visualScene !== null
   const scene = visualScene ?? playableScene
   return isVisualSystem ? (
-    <Suspense fallback={null}>{scene}</Suspense>
+    <SceneErrorBoundary key={path} sceneName={path}>
+      <Suspense fallback={null}>{scene}</Suspense>
+    </SceneErrorBoundary>
   ) : (
     <MatchaLoader>
-      <Suspense fallback={null}>{scene}</Suspense>
+      <SceneErrorBoundary key={path} sceneName={path}>
+        <Suspense fallback={null}>{scene}</Suspense>
+      </SceneErrorBoundary>
       <GameOverlay />
     </MatchaLoader>
   )

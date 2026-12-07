@@ -34,7 +34,15 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const theme = () => setNight(isNight())
-    const fail = () => setError('We could not open this scene. Please reload to try again.')
+    const fail = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string }>).detail
+      const showDetail = import.meta.env.DEV || window.location.hostname.includes('preview') || new URLSearchParams(location.search).has('debug')
+      setError(
+        showDetail && detail?.message
+          ? `We could not open this scene: ${detail.message}`
+          : 'We could not open this scene. Please reload to try again.',
+      )
+    }
     window.addEventListener('cozy-theme-change', theme)
     window.addEventListener('cozy-scene-error', fail)
     return () => {
