@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useAnimatedNumber } from '../Hud'
 import { playSfx } from '../sfx'
 import { useGrocerStore } from '../store'
-import { formatInGameTime } from './gameData'
+import { DISCORD_URL, formatInGameTime, openTallyContact } from './gameData'
 import { getLevelCompletion, useGameStore } from './gameStore'
-import { CONTACT_US_URL } from './gameData'
 import { UiButton } from '../visual-system/ui/Button'
 import { HudChip } from '../visual-system/ui/HudChip'
 import { CoinIcon, MoonIcon, SunIcon, CoreIcon, MenuIcon } from '../visual-system/ui/icons'
@@ -46,10 +45,21 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
       setOnlineCount(getLiveOnlineCount())
       return
     }
-    void fetchCloudOnlineCount().then(res => {
-      if (!cancelled) setOnlineCount(res.ok ? res.count : getLiveOnlineCount())
-    })
-    return () => { cancelled = true }
+    const refreshPresence = () => {
+      void fetchCloudOnlineCount().then(res => {
+        if (!cancelled) {
+          setOnlineCount(res.ok
+            ? res.count + getLiveOnlineCount()
+            : getLiveOnlineCount())
+        }
+      })
+    }
+    refreshPresence()
+    const intervalId = window.setInterval(refreshPresence, 30000)
+    return () => {
+      cancelled = true
+      window.clearInterval(intervalId)
+    }
   }, [])
 
   useEffect(() => {
@@ -108,20 +118,41 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
       )}
 
       <a
-        className="cozy-hud-pill cozy-hud-contact-pill"
-        href={CONTACT_US_URL}
+        className="cozy-hud-pill cozy-hud-discord-pill"
+        href={DISCORD_URL}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Contact us"
+        aria-label="Join the Cozy Matcha Café Discord server"
         onMouseEnter={() => playSfx('menuHover')}
         onClick={() => playSfx('menuSelect')}
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M7.1 17.7c1.1.7 2.3 1.1 3.6 1.3l.8-1.1c-.3-.1-.6-.2-.9-.4l.3-.3c3.4.7 6.7.7 10.1 0l.3.3c-.3.2-.6.3-.9.4l.8 1.1c1.3-.2 2.5-.6 3.6-1.3l-2.2-9.2c-1.1-.5-2.2-.9-3.3-1.1l-.4.8c-1.2-.2-2.4-.2-3.6 0l-.4-.8c-1.1.2-2.2.6-3.3 1.1l-2.2 9.2Z" fill="currentColor" transform="translate(-3 1) scale(.98)" />
+          <circle cx="9" cy="12" r="1.4" fill="#5865F2" />
+          <circle cx="15" cy="12" r="1.4" fill="#5865F2" />
+        </svg>
+        <span>Join Discord</span>
+      </a>
+
+      <button
+        type="button"
+        className="cozy-hud-pill cozy-hud-contact-pill"
+        aria-label="Contact us"
+        data-tally-open="810XRA"
+        data-tally-emoji-text="👋"
+        data-tally-emoji-animation="wave"
+        onMouseEnter={() => playSfx('menuHover')}
+        onClick={() => {
+          playSfx('menuSelect')
+          openTallyContact()
+        }}
       >
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <rect x="3" y="5" width="18" height="14" rx="3" fill="#fffaf0" stroke="#5b3925" strokeWidth="1.8" />
           <path d="M5.5 7.5L12 12.5L18.5 7.5" stroke="#5b3925" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <span>Contact</span>
-      </a>
+      </button>
 
       {/* Time pill */}
       <HudChip variant="cream" icon={isEvening ? <MoonIcon size={22} /> : <SunIcon size={22} />}>

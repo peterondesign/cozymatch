@@ -15,9 +15,11 @@ import type { ParkPortalId } from './visual-system/park/park-sim'
 import { navigateToScene, type CozyScenePath } from './navigation'
 import { resetSceneReady } from './sceneLifecycle'
 import { initIosLifecycle } from './native/iosBridge'
+import { initCrazyGames } from './crazyGames'
 import './styles.css'
 
 initIosLifecycle()
+void initCrazyGames()
 
 // WebGL pages: loaded on demand so heavy scene chunks stay out of the entry bundle
 const CafePage = lazy(() => import('./visual-system/cafe/CafePage').then(m => ({ default: m.CafePage })))

@@ -10,6 +10,7 @@ import { PauseMenu } from './PauseMenu'
 import { isSupabaseConfigured, syncSaveToCloud } from './supabaseSync'
 import './menu.css'
 import { GeneralToastViewport } from './GeneralToast'
+import { initCrazyGames, notifyCrazyGamesHappyTime, setCrazyGamesGameplay } from '../crazyGames'
 
 const AUTOSAVE_INTERVAL_MS = 5000
 
@@ -38,6 +39,24 @@ export function GameOverlay() {
 
   const syncInFlightRef = useRef(false)
   const lastSyncSigRef = useRef('')
+
+  // CrazyGames lifecycle is isolated from iOS native builds and is a no-op elsewhere.
+  useEffect(() => {
+    let cancelled = false
+    void initCrazyGames().then(() => {
+      if (cancelled) return
+      setCrazyGamesGameplay(onboarded && !menuOpen && !document.hidden)
+    })
+
+    const onVisibility = () => {
+      setCrazyGamesGameplay(onboarded && !menuOpen && !document.hidden)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [onboarded, menuOpen])
 
   // Track current scene & fire visit objective events (including SPA route transitions)
   useEffect(() => {
@@ -128,6 +147,7 @@ export function GameOverlay() {
   useEffect(() => {
     if (!levelUpToast) return
     playSfx('levelUp')
+    notifyCrazyGamesHappyTime()
     const id = window.setTimeout(clearLevelUpToast, 4200)
     return () => window.clearTimeout(id)
   }, [levelUpToast, clearLevelUpToast])

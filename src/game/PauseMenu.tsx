@@ -5,11 +5,12 @@ import { useGrocerStore } from '../store'
 import {
   AVATARS,
   CAFE_UPGRADES,
-  CONTACT_US_URL,
+  DISCORD_URL,
   INVENTORY_CATALOG,
   LEVELS,
   avatarSrc,
   getStockInfo,
+  openTallyContact,
   scenePath,
   type SceneId,
 } from './gameData'
@@ -77,7 +78,7 @@ function inventoryBarTone(level: string): InventoryBarTone {
 }
 
 type MenuNavItem = {
-  id: MenuScreen | 'contact' | 'resume'
+  id: MenuScreen | 'contact' | 'discord' | 'resume'
   title: string
   subtitle: string
   group: 'primary' | 'utility'
@@ -85,6 +86,7 @@ type MenuNavItem = {
 
 const MAIN_NAV: MenuNavItem[] = [
   { id: 'resume', title: 'Resume', subtitle: 'Continue your café journey', group: 'primary' },
+  { id: 'discord', title: 'Join Discord', subtitle: 'Meet the community', group: 'primary' },
   { id: 'upgrades', title: 'Café upgrades', subtitle: 'Make your café your own', group: 'primary' },
   { id: 'levels', title: 'Level journey', subtitle: 'Choose your next chapter', group: 'primary' },
   { id: 'settings', title: 'Settings', subtitle: 'Personalise your experience', group: 'primary' },
@@ -95,6 +97,16 @@ const MAIN_NAV: MenuNavItem[] = [
 ]
 
 function CoreMenuIcon({ itemId }: { itemId: MenuNavItem['id'] }) {
+  if (itemId === 'discord') {
+    return (
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M5.4 17.2c1.2.9 2.5 1.5 4 1.8l.9-1.3c-.5-.2-1-.4-1.4-.7l.4-.4c3.7.8 7.4.8 11.1 0l.4.4c-.4.3-.9.5-1.4.7l.9 1.3c1.5-.3 2.8-.9 4-1.8l-2.4-10c-1.1-.5-2.3-.9-3.5-1.1l-.5 1c-1.3-.2-2.6-.2-3.9 0l-.5-1c-1.2.2-2.4.6-3.5 1.1l-2.4 10Z" fill="#5865F2" transform="translate(-1 1) scale(.95)" />
+        <circle cx="9" cy="11.5" r="1.3" fill="#FFFFFF" />
+        <circle cx="15" cy="11.5" r="1.3" fill="#FFFFFF" />
+      </svg>
+    )
+  }
+
   const id: CoreIconId =
     itemId === 'upgrades' ? 'matcha-bowl'
       : itemId === 'levels' ? 'book'
@@ -168,19 +180,30 @@ export function PauseMenu() {
       setOnlinePlayerIds(new Set())
       return
     }
-    void fetchCloudOnlineCount().then(res => {
-      if (!cancelled) setOnlineCount(res.ok ? res.count : getLiveOnlineCount())
-    })
-    void fetchCloudOnlinePlayerIds().then(res => {
-      if (cancelled) return
-      const combined = res.ok ? new Set(res.playerIds) : new Set<string>()
-      const syntheticOnlineCount = getLiveOnlineCount()
-      for (let i = 1; i <= syntheticOnlineCount; i += 1) {
-        combined.add(`demo-${i}`)
-      }
-      setOnlinePlayerIds(combined)
-    })
-    return () => { cancelled = true }
+    const refreshPresence = () => {
+      void fetchCloudOnlineCount().then(res => {
+        if (!cancelled) {
+          setOnlineCount(res.ok
+            ? res.count + getLiveOnlineCount()
+            : getLiveOnlineCount())
+        }
+      })
+      void fetchCloudOnlinePlayerIds().then(res => {
+        if (cancelled) return
+        const combined = res.ok ? new Set(res.playerIds) : new Set<string>()
+        const syntheticOnlineCount = getLiveOnlineCount()
+        for (let i = 1; i <= syntheticOnlineCount; i += 1) {
+          combined.add(`demo-${i}`)
+        }
+        setOnlinePlayerIds(combined)
+      })
+    }
+    refreshPresence()
+    const intervalId = window.setInterval(refreshPresence, 30000)
+    return () => {
+      cancelled = true
+      window.clearInterval(intervalId)
+    }
   }, [leaderPeriod, menuOpen, screen, leaderRetry])
 
   // Only real players from the cloud ledger: no placeholder rivals, nothing made up locally
@@ -254,12 +277,16 @@ export function PauseMenu() {
       return
     }
     if (item.id === 'contact') {
+      openTallyContact()
+      return
+    }
+    if (item.id === 'discord') {
       const popup = window.open('', '_blank')
       if (popup) {
         popup.opener = null
-        popup.location.href = CONTACT_US_URL
+        popup.location.href = DISCORD_URL
       } else {
-        window.location.assign(CONTACT_US_URL)
+        window.location.assign(DISCORD_URL)
       }
       return
     }
@@ -461,7 +488,12 @@ export function PauseMenu() {
                   key={item.id}
                   variant={item.id === 'resume' ? 'primary' : item.group === 'primary' ? 'secondary' : 'tertiary'}
                   aria-label={item.title}
-                  className="cozy-nav-card"
+                  className={`cozy-nav-card${item.id === 'discord' ? ' cozy-nav-discord' : ''}`}
+                  {...(item.id === 'contact' ? {
+                    'data-tally-open': '810XRA',
+                    'data-tally-emoji-text': '👋',
+                    'data-tally-emoji-animation': 'wave',
+                  } : {})}
                   icon={item.id === 'resume' ? <PlayIcon size={16} /> : <CoreMenuIcon itemId={item.id} />}
                   onMouseEnter={() => playSfx('menuHover')}
                   onClick={() => handleNavClick(item)}

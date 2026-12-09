@@ -2,6 +2,27 @@ import { grocerCatalog } from '../grocerCatalog'
 import { playableScenePath, sceneFromRoute } from './core/sceneRegistry'
 
 export const CONTACT_US_URL = 'https://tally.so/r/810XRA'
+export const DISCORD_URL = 'https://discord.gg/rPSTtF8Z5'
+
+declare global {
+  interface Window {
+    Tally?: {
+      openPopup: (formId: string, options?: Record<string, unknown>) => void
+      loadEmbeds?: () => void
+    }
+  }
+}
+
+export function openTallyContact() {
+  if (window.Tally?.openPopup) {
+    window.Tally.openPopup('810XRA', {
+      emoji: { text: '👋', animation: 'wave' },
+      layout: 'modal',
+    })
+    return
+  }
+  window.open(CONTACT_US_URL, '_blank', 'noopener,noreferrer')
+}
 
 export type SceneId = 'park' | 'grocer' | 'cafe' | 'garden'
 

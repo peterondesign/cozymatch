@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { UiButton } from '../ui/Button'
 import { GIRL_MAPS_AD, PREMIUM_OFFER, REWARDED_AD_SECONDS, type SponsoredAd } from './adCatalog'
+import { isCrazyGamesAvailable, requestCrazyGamesRewardedAd } from '../../crazyGames'
 import './ads.css'
 
 /**
@@ -26,23 +27,34 @@ export function RewardedAdModal({
 }) {
   const [remaining, setRemaining] = useState(durationSeconds)
   const [themeIndex, setThemeIndex] = useState(0)
+  const [portalAdState, setPortalAdState] = useState<'fallback' | 'requesting' | 'ready' | 'failed'>('fallback')
 
   // Reset countdown whenever the modal opens
   useEffect(() => {
     if (!open) return
     setRemaining(durationSeconds)
     setThemeIndex(0)
+    if (isCrazyGamesAvailable()) {
+      setPortalAdState('requesting')
+      void requestCrazyGamesRewardedAd().then(result => {
+        if (result.ok) setPortalAdState('ready')
+        else if (result.reason === 'failed') setPortalAdState('failed')
+        else setPortalAdState('fallback')
+      })
+    } else {
+      setPortalAdState('fallback')
+    }
   }, [open, durationSeconds])
 
   // Strict 1-second unskippable countdown while open (pauses if tab is hidden)
   useEffect(() => {
-    if (!open) return
+    if (!open || portalAdState !== 'fallback') return
     const id = window.setInterval(() => {
       if (document.hidden) return
       setRemaining(prev => (prev > 0 ? prev - 1 : 0))
     }, 1000)
     return () => window.clearInterval(id)
-  }, [open])
+  }, [open, portalAdState])
 
   // Gently cycle through the map themes every 6 seconds so the ad feels alive
   useEffect(() => {
@@ -69,9 +81,11 @@ export function RewardedAdModal({
   if (!open) return null
 
   const theme = ad.themes[themeIndex % ad.themes.length]
-  const done = remaining <= 0
+  const done = portalAdState === 'ready' || (portalAdState === 'fallback' && remaining <= 0)
   const elapsed = Math.max(0, durationSeconds - remaining)
-  const progress = durationSeconds > 0 ? Math.min(1, elapsed / durationSeconds) : 1
+  const progress = portalAdState === 'ready'
+    ? 1
+    : durationSeconds > 0 ? Math.min(1, elapsed / durationSeconds) : 1
 
   return (
     <div
@@ -99,7 +113,13 @@ export function RewardedAdModal({
                 strokeDasharray={`${progress * 100} 100`}
               />
             </svg>
-            <span>{done ? 'Reward ready!' : `Reward in ${remaining}s`}</span>
+            <span>
+              {portalAdState === 'requesting'
+                ? 'Loading ad…'
+                : portalAdState === 'failed'
+                  ? 'Ad unavailable'
+                  : done ? 'Reward ready!' : `Reward in ${remaining}s`}
+            </span>
           </div>
         </header>
 
@@ -217,7 +237,11 @@ export function RewardedAdModal({
             disabled={!done}
             onClick={onComplete}
           >
-            {done ? `${rewardLabel} ✓` : `Wait ${remaining}s to claim`}
+            {portalAdState === 'failed'
+              ? 'Ad unavailable'
+              : portalAdState === 'requesting'
+                ? 'Watch ad to claim'
+                : done ? `${rewardLabel} ✓` : `Wait ${remaining}s to claim`}
           </UiButton>
         </footer>
       </div>
