@@ -138,9 +138,6 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
         type="button"
         className="cozy-hud-pill cozy-hud-contact-pill"
         aria-label="Contact us"
-        data-tally-open="810XRA"
-        data-tally-emoji-text="👋"
-        data-tally-emoji-animation="wave"
         onMouseEnter={() => playSfx('menuHover')}
         onClick={() => {
           playSfx('menuSelect')

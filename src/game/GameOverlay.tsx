@@ -10,6 +10,7 @@ import { PauseMenu } from './PauseMenu'
 import { isSupabaseConfigured, syncSaveToCloud } from './supabaseSync'
 import './menu.css'
 import { GeneralToastViewport } from './GeneralToast'
+import { TallyContactModal } from './TallyContactModal'
 import { initCrazyGames, notifyCrazyGamesHappyTime, setCrazyGamesGameplay } from '../crazyGames'
 
 const AUTOSAVE_INTERVAL_MS = 5000
@@ -204,6 +205,7 @@ export function GameOverlay() {
     <>
       {!onboarded && <OnboardingModal />}
       <PauseMenu />
+      <TallyContactModal />
       <GeneralToastViewport />
       {levelUpToast && (
         <div className="cozy-levelup-toast" role="status" aria-live="polite">

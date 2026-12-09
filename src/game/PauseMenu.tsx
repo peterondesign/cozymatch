@@ -489,11 +489,6 @@ export function PauseMenu() {
                   variant={item.id === 'resume' ? 'primary' : item.group === 'primary' ? 'secondary' : 'tertiary'}
                   aria-label={item.title}
                   className={`cozy-nav-card${item.id === 'discord' ? ' cozy-nav-discord' : ''}`}
-                  {...(item.id === 'contact' ? {
-                    'data-tally-open': '810XRA',
-                    'data-tally-emoji-text': '👋',
-                    'data-tally-emoji-animation': 'wave',
-                  } : {})}
                   icon={item.id === 'resume' ? <PlayIcon size={16} /> : <CoreMenuIcon itemId={item.id} />}
                   onMouseEnter={() => playSfx('menuHover')}
                   onClick={() => handleNavClick(item)}
