@@ -4,12 +4,13 @@ import { playSfx } from '../sfx'
 import { useGrocerStore } from '../store'
 import { formatInGameTime } from './gameData'
 import { getLevelCompletion, useGameStore } from './gameStore'
+import { CONTACT_US_URL } from './gameData'
 import { UiButton } from '../visual-system/ui/Button'
 import { HudChip } from '../visual-system/ui/HudChip'
 import { CoinIcon, MoonIcon, SunIcon, CoreIcon, MenuIcon } from '../visual-system/ui/icons'
 import { PremiumHudChip } from '../visual-system/ads/PremiumOffer'
 import { ActiveGoldBoost } from './ActiveGoldBoost'
-import { getLiveOnlineCount } from './supabaseSync'
+import { fetchCloudOnlineCount, getLiveOnlineCount, isSupabaseConfigured } from './supabaseSync'
 
 type Props = {
   /** When true (the grocery store), renders id="coins" so the imperative grocer script can drive the number directly. */
@@ -37,7 +38,19 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
   const levelInfo = getLevelCompletion(currentLevel, objectiveProgress)
   const formattedTime = formatInGameTime(inGameMinutes)
   const isEvening = (inGameMinutes % 1440) >= 18 * 60 || (inGameMinutes % 1440) < 6 * 60
-  const onlineCount = getLiveOnlineCount()
+  const [onlineCount, setOnlineCount] = useState(getLiveOnlineCount())
+
+  useEffect(() => {
+    let cancelled = false
+    if (!isSupabaseConfigured()) {
+      setOnlineCount(getLiveOnlineCount())
+      return
+    }
+    void fetchCloudOnlineCount().then(res => {
+      if (!cancelled) setOnlineCount(res.ok ? res.count : getLiveOnlineCount())
+    })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     if (!popoverOpen) return
@@ -93,6 +106,22 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
           }}>×</span>
         </button>
       )}
+
+      <a
+        className="cozy-hud-pill cozy-hud-contact-pill"
+        href={CONTACT_US_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Contact us"
+        onMouseEnter={() => playSfx('menuHover')}
+        onClick={() => playSfx('menuSelect')}
+      >
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="3" fill="#fffaf0" stroke="#5b3925" strokeWidth="1.8" />
+          <path d="M5.5 7.5L12 12.5L18.5 7.5" stroke="#5b3925" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span>Contact</span>
+      </a>
 
       {/* Time pill */}
       <HudChip variant="cream" icon={isEvening ? <MoonIcon size={22} /> : <SunIcon size={22} />}>

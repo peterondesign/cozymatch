@@ -155,3 +155,59 @@ begin
   return v_player_id;
 end;
 $$;
+
+create or replace function public.get_online_count()
+returns integer
+language sql
+security definer
+set search_path = public
+as $$
+  select count(*)::integer
+  from public.players
+  where updated_at >= now() - interval '10 minutes';
+$$;
+
+grant execute on function public.get_online_count() to anon, authenticated;
+
+create or replace function public.get_online_player_ids()
+returns table (player_id uuid)
+language sql
+security definer
+set search_path = public
+as $$
+  select p.id
+  from public.players p
+  where p.updated_at >= now() - interval '10 minutes';
+$$;
+
+grant execute on function public.get_online_player_ids() to anon, authenticated;
+
+create or replace function public.get_leaderboard(
+  p_window_hours integer default 24
+)
+returns table (
+  player_id uuid,
+  display_name text,
+  avatar_id text,
+  current_level integer,
+  gold_earned bigint
+)
+language sql
+security definer
+set search_path = public
+as $$
+  select
+    p.id as player_id,
+    p.display_name,
+    p.avatar_id,
+    p.current_level,
+    coalesce(sum(g.amount), 0)::bigint as gold_earned
+  from public.players p
+  left join public.gold_earnings g
+    on g.player_id = p.id
+   and g.earned_at >= now() - make_interval(hours => greatest(1, least(720, coalesce(p_window_hours, 24))))
+  group by p.id, p.display_name, p.avatar_id, p.current_level, p.updated_at
+  order by gold_earned desc, p.current_level desc, p.updated_at desc
+$$;
+
+grant execute on function public.get_leaderboard(integer) to anon, authenticated;

@@ -647,24 +647,11 @@ export const DEMO_PLAYER_PROFILES: DemoPlayerProfile[] = [
 export const DEMO_PLAYER_NAMES = DEMO_PLAYER_PROFILES.map((p) => p.handle);
 
 /**
- * Models realistic human traffic in a small indie/cozy game:
- * - Baseline sits around the current pop band for early production traffic
- * - Slight diurnal wave keeps the count feeling alive without being obviously synthetic
- * - Smooth multi-frequency drift so counts don't jump mechanically every 30s
+ * Demo-only fallback presence. Production counts are fetched from Supabase.
  */
 export function getLiveOnlineCount(nowMs: number = Date.now()): number {
-  const date = new Date(nowMs);
-  const hour = date.getHours() + date.getMinutes() / 60;
-
-  const circadian = Math.sin(((hour - 13) / 24) * Math.PI * 2);
-  const targetMean = 250 + circadian * 18;
-
-  const t = nowMs / 1000;
-  const waveA = Math.sin(t / 190) * 8;
-  const waveB = Math.cos(t / 470 + 1.3) * 7;
-
-  const raw = Math.round(targetMean + waveA + waveB);
-  return Math.min(270, Math.max(230, raw));
+  // Demo-only presence is intentionally tiny. Real presence must come from Supabase.
+  return Math.floor(nowMs / 60000) % 2 === 0 ? 1 : 2;
 }
 
 /**
@@ -673,7 +660,7 @@ export function getLiveOnlineCount(nowMs: number = Date.now()): number {
  * so the leaderboard can feel busy without looking spammy.
  */
 export function getActiveDemoPlayers(nowMs: number = Date.now()): string[] {
-  const count = getLiveOnlineCount(nowMs);
+  const count = Math.max(getLiveOnlineCount(nowMs), 10);
   const bucket = Math.floor(nowMs / 120000);
 
   const expanded: Array<{ handle: string; score: number }> =
@@ -702,7 +689,7 @@ export function generateDemoLeaderboard(
   windowHours: 24 | 168,
   seed = Date.now(),
 ): CloudLeaderboardRow[] {
-  const activePlayers = getActiveDemoPlayers(seed);
+  const activePlayers = getActiveDemoPlayers(seed).slice(0, 10);
 
   return activePlayers
     .map((displayName, index) => {
@@ -793,4 +780,42 @@ export async function fetchCloudLeaderboard(windowHours: 24 | 168) {
   }
 
   return { ok: true, data: mergeLeaderboardRows(realRows, windowHours) };
+}
+
+export async function fetchCloudOnlineCount(): Promise<
+  | { ok: true; count: number }
+  | { ok: false; error: string }
+> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: "Cloud sync is not configured yet." };
+  }
+
+  const result = await callRpc<number | Array<{ online_count: number }>>("get_online_count", {});
+  if (!result.ok) return result;
+
+  const rawCount = Array.isArray(result.data)
+    ? result.data[0]?.online_count
+    : result.data;
+  const count = Number.isFinite(Number(rawCount)) ? Math.max(0, Math.floor(Number(rawCount))) : 0;
+  return { ok: true, count };
+}
+
+export async function fetchCloudOnlinePlayerIds(): Promise<
+  | { ok: true; playerIds: Set<string> }
+  | { ok: false; error: string }
+> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: "Cloud sync is not configured yet." };
+  }
+
+  const result = await callRpc<Array<{ player_id: string }> | string[]>(
+    "get_online_player_ids",
+    {},
+  );
+  if (!result.ok) return result;
+
+  const playerIds = Array.isArray(result.data)
+    ? result.data.map((row) => typeof row === "string" ? row : row.player_id).filter(Boolean)
+    : [];
+  return { ok: true, playerIds: new Set(playerIds) };
 }

@@ -10,6 +10,7 @@ import { getEarnedInWindow, getLevelCompletion, normalizeEquipped, useGameStore 
 import {
   fetchCloudLeaderboard,
   getLiveOnlineCount,
+  mergeLeaderboardRows,
   mergeSaveSnapshots,
   validateDisplayName,
 } from './supabaseSync'
@@ -166,14 +167,28 @@ describe('café decorations', () => {
 describe('live online demo data', () => {
   it('keeps the demo online count and leaderboard in the production social-proof range and ordered by gold', async () => {
     const count = getLiveOnlineCount()
-    expect(count).toBeGreaterThanOrEqual(230)
-    expect(count).toBeLessThanOrEqual(270)
+    expect(count).toBeGreaterThanOrEqual(1)
+    expect(count).toBeLessThanOrEqual(2)
 
     const demoRows = await fetchCloudLeaderboard(24)
     expect(demoRows.ok).toBe(true)
-    expect(demoRows.data.length).toBeGreaterThanOrEqual(count)
+    expect(demoRows.data.length).toBeGreaterThanOrEqual(10)
     expect(demoRows.data[0].gold_earned).toBeGreaterThanOrEqual(demoRows.data.at(-1)!.gold_earned)
     expect(demoRows.data[0].display_name).toBeTruthy()
+
+    const weekRows = await fetchCloudLeaderboard(168)
+    expect(weekRows.ok).toBe(true)
+    expect(weekRows.data).toHaveLength(10)
+
+    const mergedRows = mergeLeaderboardRows([{
+      player_id: 'real-player',
+      display_name: 'Real Player',
+      avatar_id: 'avatar-1',
+      current_level: 5,
+      gold_earned: 9999,
+    }], 24, 123)
+    expect(mergedRows.filter(row => row.player_id.startsWith('demo-'))).toHaveLength(10)
+    expect(mergedRows.some(row => row.player_id === 'real-player')).toBe(true)
   })
 
   it('rejects explicit or malicious display names before they reach the leaderboard', () => {

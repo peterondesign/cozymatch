@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { playSfx } from '../sfx'
 import { ActiveGoldBoost } from './ActiveGoldBoost'
 import { useGrocerStore } from '../store'
@@ -20,6 +20,8 @@ import {
 } from './gameStore'
 import {
   fetchCloudLeaderboard,
+  fetchCloudOnlineCount,
+  fetchCloudOnlinePlayerIds,
   generateDemoLeaderboard,
   getLiveOnlineCount,
   isSupabaseConfigured,
@@ -142,6 +144,9 @@ export function PauseMenu() {
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null)
   const [leaderPeriod, setLeaderPeriod] = useState<'24h' | '7d'>('24h')
   const [onlineCount, setOnlineCount] = useState(getLiveOnlineCount())
+  const [onlinePlayerIds, setOnlinePlayerIds] = useState<Set<string>>(new Set())
+  const [visibleLeaderboardCount, setVisibleLeaderboardCount] = useState(20)
+  const leaderboardSentinelRef = useRef<HTMLDivElement | null>(null)
   const [cloudRows, setCloudRows] = useState<CloudLeaderboardRow[]>([])
   const [leaderStatus, setLeaderStatus] = useState<'offline' | 'loading' | 'ready' | 'error'>('loading')
   const [leaderRetry, setLeaderRetry] = useState(0)
@@ -157,7 +162,25 @@ export function PauseMenu() {
   useEffect(() => { setNameDraft(playerName) }, [playerName])
 
   useEffect(() => {
-    setOnlineCount(getLiveOnlineCount())
+    let cancelled = false
+    if (!isSupabaseConfigured()) {
+      setOnlineCount(getLiveOnlineCount())
+      setOnlinePlayerIds(new Set())
+      return
+    }
+    void fetchCloudOnlineCount().then(res => {
+      if (!cancelled) setOnlineCount(res.ok ? res.count : getLiveOnlineCount())
+    })
+    void fetchCloudOnlinePlayerIds().then(res => {
+      if (cancelled) return
+      const combined = res.ok ? new Set(res.playerIds) : new Set<string>()
+      const syntheticOnlineCount = getLiveOnlineCount()
+      for (let i = 1; i <= syntheticOnlineCount; i += 1) {
+        combined.add(`demo-${i}`)
+      }
+      setOnlinePlayerIds(combined)
+    })
+    return () => { cancelled = true }
   }, [leaderPeriod, menuOpen, screen, leaderRetry])
 
   // Only real players from the cloud ledger: no placeholder rivals, nothing made up locally
@@ -166,10 +189,13 @@ export function PauseMenu() {
     if (!isSupabaseConfigured()) {
       setCloudRows(generateDemoLeaderboard(leaderPeriod === '24h' ? 24 : 168))
       setLeaderStatus('ready')
+      setVisibleLeaderboardCount(20)
+      setOnlinePlayerIds(new Set())
       return
     }
     let cancelled = false
     setLeaderStatus('loading')
+    setVisibleLeaderboardCount(20)
     void fetchCloudLeaderboard(leaderPeriod === '24h' ? 24 : 168).then(res => {
       if (cancelled) return
       if (res.ok && Array.isArray(res.data)) {
@@ -193,6 +219,19 @@ export function PauseMenu() {
     }))
     .sort((a, b) => b.goldEarned - a.goldEarned), [cloudRows, playerName, avatarId])
 
+  useEffect(() => {
+    if (!menuOpen || screen !== 'leaderboard') return
+    const sentinel = leaderboardSentinelRef.current
+    if (!sentinel) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setVisibleLeaderboardCount(count => Math.min(count + 20, leaderboardEntries.length))
+      }
+    }, { rootMargin: '240px 0px' })
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [menuOpen, screen, leaderboardEntries.length])
+
   if (!menuOpen) return null
 
   const handleClose = () => {
@@ -215,7 +254,13 @@ export function PauseMenu() {
       return
     }
     if (item.id === 'contact') {
-      window.open(CONTACT_US_URL, '_blank', 'noopener,noreferrer')
+      const popup = window.open('', '_blank')
+      if (popup) {
+        popup.opener = null
+        popup.location.href = CONTACT_US_URL
+      } else {
+        window.location.assign(CONTACT_US_URL)
+      }
       return
     }
     setScreen(item.id)
@@ -641,9 +686,12 @@ export function PauseMenu() {
                 <span role="columnheader">Level</span>
                 <span role="columnheader">Gold earned</span>
               </div>
-              {leaderboardEntries.map((entry, idx) => {
+              {leaderboardEntries.slice(0, visibleLeaderboardCount).map((entry, idx) => {
                 const rank = idx + 1
                 const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : String(rank)
+                const isOnline = isSupabaseConfigured()
+                  ? entry.isYou || onlinePlayerIds.has(entry.id)
+                  : entry.isYou || rank <= onlineCount
                 return (
                   <div
                     key={`${entry.id}-${idx}`}
@@ -655,6 +703,7 @@ export function PauseMenu() {
                     <span className="cozy-player-cell" role="cell">
                       <UiImage src={avatarSrc(entry.avatarId)} alt="" />
                       <strong>{entry.isYou ? `${entry.displayName} (You)` : entry.displayName}</strong>
+                      {isOnline && <span className="cozy-player-online-dot" aria-label="Online" title="Online" />}
                     </span>
                     <span role="cell">Lv. {entry.level}</span>
                     <span className="cozy-gold-cell" role="cell">✦ {entry.goldEarned.toLocaleString()}</span>
@@ -666,6 +715,9 @@ export function PauseMenu() {
                   <span /><span /><span /><span />
                 </div>
               ))}
+              {leaderStatus === 'ready' && visibleLeaderboardCount < leaderboardEntries.length && (
+                <div ref={leaderboardSentinelRef} className="cozy-leader-sentinel" aria-hidden="true" />
+              )}
             </div>
             )}
           </div>

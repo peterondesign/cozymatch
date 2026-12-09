@@ -330,12 +330,11 @@ as $$
     p.current_level,
     coalesce(sum(g.amount), 0)::bigint as gold_earned
   from public.players p
-  join public.gold_earnings g
+  left join public.gold_earnings g
     on g.player_id = p.id
    and g.earned_at >= now() - make_interval(hours => greatest(1, least(720, coalesce(p_window_hours, 24))))
-  group by p.id, p.display_name, p.avatar_id, p.current_level
+  group by p.id, p.display_name, p.avatar_id, p.current_level, p.updated_at
   order by gold_earned desc, p.current_level desc, p.updated_at desc
-  limit 50;
 $$;
 
 -- Grant execute permissions to anon & authenticated clients
@@ -343,3 +342,30 @@ grant execute on function public.upsert_player_save(text, text, text, integer, t
 grant execute on function public.restore_player_save(text) to anon, authenticated;
 grant execute on function public.record_gold_earning(text, integer, text) to anon, authenticated;
 grant execute on function public.get_leaderboard(integer) to anon, authenticated;
+
+-- RPC 5: Real players active within the last 10 minutes
+create or replace function public.get_online_count()
+returns integer
+language sql
+security definer
+set search_path = public
+as $$
+  select count(*)::integer
+  from public.players
+  where updated_at >= now() - interval '10 minutes';
+$$;
+
+grant execute on function public.get_online_count() to anon, authenticated;
+
+create or replace function public.get_online_player_ids()
+returns table (player_id uuid)
+language sql
+security definer
+set search_path = public
+as $$
+  select p.id
+  from public.players p
+  where p.updated_at >= now() - interval '10 minutes';
+$$;
+
+grant execute on function public.get_online_player_ids() to anon, authenticated;
