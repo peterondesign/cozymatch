@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cafeAudio } from '../cafe/audio'
 import { isNight, saveNight } from '../sceneLifecycle'
 import { playSfx, setSfxVolume, unlockSfxAudio } from '../sfx'
 import { resumeCozyAudioIfActive, startCozyAudio, suspendCozyAudio, updateCozyAudioLevels } from './ambientAudio'
 import { sceneFromPath } from './gameData'
 import { useGameStore } from './gameStore'
-import { OnboardingModal } from './OnboardingModal'
+import { OnboardingModal, RecoveryCodeModal } from './OnboardingModal'
 import { PauseMenu } from './PauseMenu'
 import { isSupabaseConfigured, syncSaveToCloud } from './supabaseSync'
 import './menu.css'
@@ -27,6 +27,9 @@ export function GameOverlay() {
   const audio = useGameStore(s => s.audio)
   const levelUpToast = useGameStore(s => s.levelUpToast)
   const recoveryCode = useGameStore(s => s.recoveryCode)
+  const completedLevels = useGameStore(s => s.completedLevels)
+  const recoveryCodeModalSeen = useGameStore(s => s.recoveryCodeModalSeen)
+  const [showRecoveryCodeModal, setShowRecoveryCodeModal] = useState(false)
 
   const toggleMenu = useGameStore(s => s.toggleMenu)
   const setActiveMenuScreen = useGameStore(s => s.setActiveMenuScreen)
@@ -34,6 +37,7 @@ export function GameOverlay() {
   const recordEvent = useGameStore(s => s.recordEvent)
   const tickClock = useGameStore(s => s.tickClock)
   const clearLevelUpToast = useGameStore(s => s.clearLevelUpToast)
+  const markRecoveryCodeModalSeen = useGameStore(s => s.markRecoveryCodeModalSeen)
   const markSynced = useGameStore(s => s.markSynced)
   const setSyncStatus = useGameStore(s => s.setSyncStatus)
   const applyRestoredSnapshot = useGameStore(s => s.applyRestoredSnapshot)
@@ -153,6 +157,13 @@ export function GameOverlay() {
     return () => window.clearTimeout(id)
   }, [levelUpToast, clearLevelUpToast])
 
+  useEffect(() => {
+    if (!onboarded || recoveryCodeModalSeen) return
+    if (levelUpToast?.level === 1 || completedLevels.includes(1)) {
+      setShowRecoveryCodeModal(true)
+    }
+  }, [onboarded, completedLevels, levelUpToast, recoveryCodeModalSeen])
+
   // Cloud autosave: sync on mount, whenever state changes, every 5s when dirty, and on page hide
   useEffect(() => {
     if (!onboarded || !isSupabaseConfigured()) return
@@ -204,6 +215,15 @@ export function GameOverlay() {
   return (
     <>
       {!onboarded && <OnboardingModal />}
+      {showRecoveryCodeModal && (
+        <RecoveryCodeModal
+          recoveryCode={recoveryCode}
+          onClose={() => {
+            setShowRecoveryCodeModal(false)
+            markRecoveryCodeModalSeen()
+          }}
+        />
+      )}
       <PauseMenu />
       <TallyContactModal />
       <GeneralToastViewport />

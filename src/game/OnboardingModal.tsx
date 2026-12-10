@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { playSfx } from '../sfx'
-import { AVATARS, avatarSrc, generateRecoveryCode, scenePath } from './gameData'
+import { AVATARS, avatarSrc, scenePath } from './gameData'
 import { useGameStore } from './gameStore'
 import { isSupabaseConfigured, restoreSaveFromCloud, syncSaveToCloud } from './supabaseSync'
 import { navigateToScene, type CozyScenePath } from '../navigation'
@@ -10,36 +10,19 @@ export function OnboardingModal() {
   const applyRestoredSnapshot = useGameStore(s => s.applyRestoredSnapshot)
   const markSynced = useGameStore(s => s.markSynced)
 
-  const [step, setStep] = useState<'profile' | 'code' | 'restore'>('profile')
+  const [step, setStep] = useState<'profile' | 'restore'>('profile')
   const [name, setName] = useState('')
   const [avatarId, setAvatarId] = useState('avatar-1')
-  const [recoveryCode] = useState(() => generateRecoveryCode())
-  const [copied, setCopied] = useState(false)
 
   // Restore flow state
   const [restoreInput, setRestoreInput] = useState('')
   const [restoreStatus, setRestoreStatus] = useState<{ kind: 'idle' | 'loading' | 'error' | 'ok'; message?: string }>({ kind: 'idle' })
 
-  const handleContinueToCode = (e: React.FormEvent) => {
+  const handleStartBrewing = (e: React.FormEvent) => {
     e.preventDefault()
     playSfx('menuSelect')
-    setStep('code')
-  }
-
-  const handleCopyCode = async () => {
-    playSfx('copy')
-    try {
-      await navigator.clipboard.writeText(recoveryCode)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2200)
-    } catch {
-      setCopied(true)
-    }
-  }
-
-  const handleStartBrewing = () => {
-    playSfx('levelUp')
     const finalName = name.trim() || 'Little Whisk'
+    const recoveryCode = useGameStore.getState().recoveryCode
     completeOnboarding(finalName, avatarId, recoveryCode)
     if (isSupabaseConfigured()) {
       const snap = useGameStore.getState().exportSnapshot()
@@ -81,7 +64,7 @@ export function OnboardingModal() {
     <div className="cozy-modal-backdrop cozy-onboarding-backdrop" role="dialog" aria-modal="true" aria-label="Welcome to Cozy Matcha Café">
       <div className="cozy-modal-card cozy-onboarding-card">
         {step === 'profile' && (
-          <form onSubmit={handleContinueToCode} className="cozy-onboard-form">
+          <form onSubmit={handleStartBrewing} className="cozy-onboard-form">
             <div className="cozy-onboard-hero">
               <div className="cozy-avatar-ring">
                 <img src={avatarSrc(avatarId)} alt="Selected avatar" />
@@ -125,74 +108,28 @@ export function OnboardingModal() {
               </div>
             </div>
 
-            <button
-              type="submit"
-              className="cozy-btn-primary"
-              onMouseEnter={() => playSfx('menuHover')}
-            >
-              Continue →
-            </button>
+            <div className="cozy-onboard-actions">
+              <button
+                type="submit"
+                className="cozy-btn-primary"
+                onMouseEnter={() => playSfx('menuHover')}
+              >
+                Continue →
+              </button>
 
-            <button
-              type="button"
-              className="cozy-link-btn"
-              onMouseEnter={() => playSfx('menuHover')}
-              onClick={() => {
-                playSfx('menuSelect')
-                setStep('restore')
-              }}
-            >
-              Already have a café? Restore your progress
-            </button>
-          </form>
-        )}
-
-        {step === 'code' && (
-          <div className="cozy-onboard-form">
-            <div className="cozy-onboard-hero">
-              <div className="cozy-avatar-ring">
-                <img src={avatarSrc(avatarId)} alt="Selected avatar" />
-              </div>
-              <span className="cozy-pill-tag">🔑 Keep this safe</span>
-              <h1>Your café recovery code</h1>
-              <p>
-                Save this secret matcha code. You can enter it on any other device to restore your café, inventory, garden, and upgrades — no password required.
-              </p>
-            </div>
-
-            <div className="cozy-code-box">
-              <code>{recoveryCode}</code>
               <button
                 type="button"
-                className="cozy-btn-secondary"
+                className="cozy-link-btn"
                 onMouseEnter={() => playSfx('menuHover')}
-                onClick={handleCopyCode}
+                onClick={() => {
+                  playSfx('menuSelect')
+                  setStep('restore')
+                }}
               >
-                {copied ? '✓ Copied' : 'Copy'}
+                Already have a café? Restore your progress
               </button>
             </div>
-
-            <button
-              type="button"
-              className="cozy-btn-primary"
-              onMouseEnter={() => playSfx('menuHover')}
-              onClick={handleStartBrewing}
-            >
-              Let’s get brewing 🍵
-            </button>
-
-            <button
-              type="button"
-              className="cozy-link-btn"
-              onMouseEnter={() => playSfx('menuHover')}
-              onClick={() => {
-                playSfx('menuBack')
-                setStep('profile')
-              }}
-            >
-              ← Edit name or avatar
-            </button>
-          </div>
+          </form>
         )}
 
         {step === 'restore' && (
@@ -243,6 +180,74 @@ export function OnboardingModal() {
             </button>
           </form>
         )}
+      </div>
+    </div>
+  )
+}
+
+export function RecoveryCodeModal({
+  recoveryCode,
+  onClose,
+}: {
+  recoveryCode: string
+  onClose: () => void
+}) {
+  const [copied, setCopied] = useState(false)
+
+  const handleCopyCode = async () => {
+    playSfx('copy')
+    try {
+      await navigator.clipboard.writeText(recoveryCode)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2200)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <div
+      className="cozy-modal-backdrop cozy-onboarding-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Your café recovery code"
+    >
+      <div className="cozy-modal-card cozy-onboarding-card">
+        <div className="cozy-onboard-form">
+          <div className="cozy-onboard-hero">
+            <span className="cozy-pill-tag">🔑 Level 1 complete</span>
+            <h1>Your café recovery code</h1>
+            <p>
+              Save this secret matcha code. You can enter it on any other device to restore your café, inventory, garden, and upgrades — no password required.
+            </p>
+          </div>
+
+          <div className="cozy-code-box">
+            <code>{recoveryCode}</code>
+            <button
+              type="button"
+              className="cozy-btn-secondary"
+              onMouseEnter={() => playSfx('menuHover')}
+              onClick={handleCopyCode}
+            >
+              {copied ? '✓ Copied' : 'Copy'}
+            </button>
+          </div>
+
+          <div className="cozy-onboard-actions">
+            <button
+              type="button"
+              className="cozy-btn-primary"
+              onMouseEnter={() => playSfx('menuHover')}
+              onClick={() => {
+                playSfx('menuSelect')
+                onClose()
+              }}
+            >
+              Continue brewing
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   )

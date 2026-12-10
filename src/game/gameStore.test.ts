@@ -64,6 +64,9 @@ describe('useGameStore', () => {
     const after = useGameStore.getState()
     expect(after.completedLevels).toContain(1)
     expect(after.currentLevel).toBe(2)
+    expect(after.recoveryCodeModalSeen).toBe(false)
+    after.markRecoveryCodeModalSeen()
+    expect(useGameStore.getState().recoveryCodeModalSeen).toBe(true)
     expect(useGrocerStore.getState().coins).toBe(startCoins + 60)
   })
 

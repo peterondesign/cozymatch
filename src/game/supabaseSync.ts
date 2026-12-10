@@ -391,6 +391,9 @@ export function mergeSaveSnapshots(
     onboarded: local.onboarded || remoteSnapshot?.onboarded === true,
     playerName: remoteSnapshot?.playerName ?? preferred?.playerName ?? local.playerName,
     avatarId: remoteSnapshot?.avatarId ?? preferred?.avatarId ?? local.avatarId,
+    recoveryCodeModalSeen:
+      local.recoveryCodeModalSeen === true ||
+      remoteSnapshot?.recoveryCodeModalSeen === true,
     currentLevel,
     completedLevels,
     objectiveProgress: mergeObjectiveProgress(

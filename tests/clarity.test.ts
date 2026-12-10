@@ -6,6 +6,7 @@ it.each(['localhost', 'cozymatch.vercel.app', 'example.com'])(
   'loads and queues Clarity on %s',
   (hostname) => {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    expect(html).toContain('<div id="root" class="clarity-unmask"></div>')
     const head = html.match(/<head>([\s\S]*?)<\/head>/)?.[1]
     const script = head?.match(/<script type="text\/javascript">([\s\S]*?)<\/script>/)?.[1]
     expect(script).toBeDefined()

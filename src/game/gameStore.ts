@@ -61,6 +61,7 @@ export type CloudSaveSnapshot = {
   onboarded: boolean
   playerName: string
   avatarId: string
+  recoveryCodeModalSeen?: boolean
   currentLevel: number
   completedLevels: number[]
   objectiveProgress: Record<string, number>
@@ -93,6 +94,7 @@ type GameStore = {
   playerName: string
   avatarId: string
   recoveryCode: string
+  recoveryCodeModalSeen: boolean
   currentLevel: number
   completedLevels: number[]
   objectiveProgress: Record<string, number>
@@ -118,6 +120,7 @@ type GameStore = {
 
   // Actions
   completeOnboarding: (name: string, avatarId: string, recoveryCode?: string) => void
+  markRecoveryCodeModalSeen: () => void
   updateProfile: (patch: { playerName?: string; avatarId?: string }) => void
   setAudio: (patch: Partial<AudioSettings>) => void
   setCurrentScene: (scene: SceneId) => void
@@ -203,6 +206,7 @@ export const useGameStore = create<GameStore>()(
       playerName: 'Little Whisk',
       avatarId: 'avatar-1',
       recoveryCode: generateRecoveryCode(),
+      recoveryCodeModalSeen: false,
       currentLevel: 1,
       completedLevels: [],
       objectiveProgress: {},
@@ -232,6 +236,8 @@ export const useGameStore = create<GameStore>()(
           recoveryCode: recoveryCode || state.recoveryCode || generateRecoveryCode(),
         }))
       },
+
+      markRecoveryCodeModalSeen: () => set({ recoveryCodeModalSeen: true }),
 
       updateProfile: (patch) =>
         set(state => ({
@@ -424,6 +430,7 @@ export const useGameStore = create<GameStore>()(
           onboarded: g.onboarded,
           playerName: g.playerName,
           avatarId: g.avatarId,
+          recoveryCodeModalSeen: g.recoveryCodeModalSeen,
           currentLevel: g.currentLevel,
           completedLevels: g.completedLevels,
           objectiveProgress: g.objectiveProgress,
@@ -491,6 +498,9 @@ export const useGameStore = create<GameStore>()(
         set(state => ({
           onboarded: true,
           recoveryCode,
+          recoveryCodeModalSeen: merged.recoveryCodeModalSeen === true
+            ? true
+            : state.recoveryCodeModalSeen,
           playerName: merged.playerName || state.playerName,
           avatarId: merged.avatarId || state.avatarId,
           currentLevel: merged.currentLevel,
@@ -525,6 +535,7 @@ export const useGameStore = create<GameStore>()(
           playerName: 'Little Whisk',
           avatarId: 'avatar-1',
           recoveryCode: generateRecoveryCode(),
+          recoveryCodeModalSeen: false,
           currentLevel: 1,
           completedLevels: [],
           objectiveProgress: {},
@@ -560,6 +571,7 @@ export const useGameStore = create<GameStore>()(
         playerName,
         avatarId,
         recoveryCode,
+        recoveryCodeModalSeen,
         currentLevel,
         completedLevels,
         objectiveProgress,
@@ -578,6 +590,7 @@ export const useGameStore = create<GameStore>()(
         playerName,
         avatarId,
         recoveryCode,
+        recoveryCodeModalSeen,
         currentLevel,
         completedLevels,
         objectiveProgress,

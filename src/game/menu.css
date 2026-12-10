@@ -1253,6 +1253,17 @@
   gap: 16px;
 }
 
+.cozy-onboard-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.cozy-onboard-actions .cozy-btn-primary {
+  width: 100%;
+}
+
 .cozy-onboard-hero {
   text-align: center;
   display: flex;
@@ -4038,5 +4049,84 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: auto repeat(5, 42px);
     gap: 6px;
+  }
+}
+
+@media (max-height: 700px) {
+  .cozy-onboarding-card {
+    max-height: calc(100dvh - 16px);
+    padding: 12px 16px;
+  }
+
+  .cozy-onboard-form {
+    gap: 8px;
+  }
+
+  .cozy-onboard-hero {
+    gap: 3px;
+  }
+
+  .cozy-onboard-hero h1 {
+    margin: 2px 0 0;
+    font-size: clamp(19px, 5vw, 22px);
+  }
+
+  .cozy-onboard-hero p {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .cozy-avatar-ring {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+  }
+
+  .cozy-avatar-ring img {
+    border-radius: 13px;
+  }
+
+  .cozy-pill-tag {
+    padding: 3px 9px;
+    font-size: 11px;
+  }
+
+  .cozy-field {
+    gap: 4px;
+  }
+
+  .cozy-field input,
+  .cozy-restore-form input {
+    padding: 8px 10px;
+  }
+
+  .cozy-avatar-grid {
+    gap: 5px;
+  }
+
+  .cozy-avatar-choice {
+    max-height: 58px;
+  }
+
+  .cozy-onboard-actions {
+    position: sticky;
+    bottom: -12px;
+    z-index: 3;
+    padding: 6px 0 4px;
+    background: linear-gradient(180deg, rgba(255, 252, 243, 0), #fffcf3 38%);
+  }
+
+  .cozy-onboard-actions .cozy-btn-primary,
+  .cozy-onboard-actions .cozy-link-btn {
+    flex: none;
+  }
+
+  .cozy-onboard-actions .cozy-btn-primary {
+    min-height: 42px;
+    padding: 8px 14px;
+  }
+
+  .cozy-onboard-actions .cozy-link-btn {
+    min-height: 28px;
   }
 }
