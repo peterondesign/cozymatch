@@ -95,6 +95,8 @@ type GameStore = {
   avatarId: string
   recoveryCode: string
   recoveryCodeModalSeen: boolean
+  /** True only when Level 1 was freshly completed and the player hasn't dismissed the popup yet */
+  recoveryCodeModalPending: boolean
   currentLevel: number
   completedLevels: number[]
   objectiveProgress: Record<string, number>
@@ -167,6 +169,21 @@ export function normalizeEquipped(raw: Partial<EquippedUpgrades> | null | undefi
   }
 }
 
+/** Returning saves that already cleared Level 1 should never retroactively trigger the recovery code popup. */
+export function resolvePersistedRecoveryModalState(saved: {
+  completedLevels?: number[]
+  currentLevel?: number
+  recoveryCodeModalSeen?: boolean
+  recoveryCodeModalPending?: boolean
+}): { recoveryCodeModalSeen: boolean; recoveryCodeModalPending: boolean } {
+  const alreadyPassedLevel1 = Boolean(
+    saved.completedLevels?.includes(1) || (saved.currentLevel ?? 1) > 1,
+  )
+  const pending = saved.recoveryCodeModalSeen === true ? false : saved.recoveryCodeModalPending === true
+  const seen = saved.recoveryCodeModalSeen === true || (alreadyPassedLevel1 && !pending)
+  return { recoveryCodeModalSeen: seen, recoveryCodeModalPending: pending }
+}
+
 const MAX_EARNINGS_HISTORY = 300
 
 export function getEarnedInWindow(history: GoldEarningEntry[], windowMs: number, now = Date.now()): number {
@@ -207,6 +224,7 @@ export const useGameStore = create<GameStore>()(
       avatarId: 'avatar-1',
       recoveryCode: generateRecoveryCode(),
       recoveryCodeModalSeen: false,
+      recoveryCodeModalPending: false,
       currentLevel: 1,
       completedLevels: [],
       objectiveProgress: {},
@@ -237,7 +255,7 @@ export const useGameStore = create<GameStore>()(
         }))
       },
 
-      markRecoveryCodeModalSeen: () => set({ recoveryCodeModalSeen: true }),
+      markRecoveryCodeModalSeen: () => set({ recoveryCodeModalSeen: true, recoveryCodeModalPending: false }),
 
       updateProfile: (patch) =>
         set(state => ({
@@ -311,6 +329,10 @@ export const useGameStore = create<GameStore>()(
             currentLevel: nextLevel,
             earningsHistory: [...state.earningsHistory, entry].slice(-MAX_EARNINGS_HISTORY),
             levelUpToast: { level: state.currentLevel, rewardGold: reward },
+            recoveryCodeModalPending:
+              state.currentLevel === 1 && !state.recoveryCodeModalSeen
+                ? true
+                : state.recoveryCodeModalPending,
           })
           const code = get().recoveryCode
           void (async () => {
@@ -495,34 +517,38 @@ export const useGameStore = create<GameStore>()(
             plants: { ...prev.plants, ...merged.garden.plants },
           }))
         }
-        set(state => ({
-          onboarded: true,
-          recoveryCode,
-          recoveryCodeModalSeen: merged.recoveryCodeModalSeen === true
-            ? true
-            : state.recoveryCodeModalSeen,
-          playerName: merged.playerName || state.playerName,
-          avatarId: merged.avatarId || state.avatarId,
-          currentLevel: merged.currentLevel,
-          completedLevels: merged.completedLevels,
-          objectiveProgress: merged.objectiveProgress,
-          currentScene: merged.currentScene,
-          inGameMinutes: merged.inGameMinutes,
-          totalGameMinutes: (() => {
-            const restoredTotal = merged.totalGameMinutes ?? state.totalGameMinutes
-            setTotalGameMinutes(restoredTotal)
-            return restoredTotal
-          })(),
-          audio: merged.audio ? { ...DEFAULT_AUDIO, ...merged.audio } : state.audio,
-          ownedUpgrades: merged.ownedUpgrades?.length ? merged.ownedUpgrades : ['size_small'],
-          equippedUpgrades: normalizeEquipped(merged.equippedUpgrades, merged.ownedUpgrades?.length ? merged.ownedUpgrades : ['size_small']),
-          earningsHistory: merged.earningsHistory,
-          goldBoost: merged.goldBoost,
-          invitedGuests: merged.invitedGuests,
-          lastSyncedAt: Date.now(),
-          syncState: 'synced',
-          syncError: null,
-        }))
+        set(state => {
+          const alreadyPassedLevel1 = merged.completedLevels.includes(1) || merged.currentLevel > 1
+          const pending = merged.recoveryCodeModalSeen === true ? false : state.recoveryCodeModalPending
+          const seen = merged.recoveryCodeModalSeen === true || (alreadyPassedLevel1 && !pending) || state.recoveryCodeModalSeen
+          return {
+            onboarded: true,
+            recoveryCode,
+            recoveryCodeModalSeen: seen,
+            recoveryCodeModalPending: pending,
+            playerName: merged.playerName || state.playerName,
+            avatarId: merged.avatarId || state.avatarId,
+            currentLevel: merged.currentLevel,
+            completedLevels: merged.completedLevels,
+            objectiveProgress: merged.objectiveProgress,
+            currentScene: merged.currentScene,
+            inGameMinutes: merged.inGameMinutes,
+            totalGameMinutes: (() => {
+              const restoredTotal = merged.totalGameMinutes ?? state.totalGameMinutes
+              setTotalGameMinutes(restoredTotal)
+              return restoredTotal
+            })(),
+            audio: merged.audio ? { ...DEFAULT_AUDIO, ...merged.audio } : state.audio,
+            ownedUpgrades: merged.ownedUpgrades?.length ? merged.ownedUpgrades : ['size_small'],
+            equippedUpgrades: normalizeEquipped(merged.equippedUpgrades, merged.ownedUpgrades?.length ? merged.ownedUpgrades : ['size_small']),
+            earningsHistory: merged.earningsHistory,
+            goldBoost: merged.goldBoost,
+            invitedGuests: merged.invitedGuests,
+            lastSyncedAt: Date.now(),
+            syncState: 'synced',
+            syncError: null,
+          }
+        })
       },
 
       resetAllGameData: () => {
@@ -536,6 +562,7 @@ export const useGameStore = create<GameStore>()(
           avatarId: 'avatar-1',
           recoveryCode: generateRecoveryCode(),
           recoveryCodeModalSeen: false,
+          recoveryCodeModalPending: false,
           currentLevel: 1,
           completedLevels: [],
           objectiveProgress: {},
@@ -564,7 +591,14 @@ export const useGameStore = create<GameStore>()(
         const owned = saved.ownedUpgrades ?? current.ownedUpgrades
         const total = saved.totalGameMinutes ?? saved.inGameMinutes ?? current.totalGameMinutes
         setTotalGameMinutes(total)
-        return { ...current, ...saved, totalGameMinutes: total, equippedUpgrades: normalizeEquipped(saved.equippedUpgrades, owned) }
+        const recoveryModal = resolvePersistedRecoveryModalState(saved)
+        return {
+          ...current,
+          ...saved,
+          ...recoveryModal,
+          totalGameMinutes: total,
+          equippedUpgrades: normalizeEquipped(saved.equippedUpgrades, owned),
+        }
       },
       partialize: ({
         onboarded,
@@ -572,6 +606,7 @@ export const useGameStore = create<GameStore>()(
         avatarId,
         recoveryCode,
         recoveryCodeModalSeen,
+        recoveryCodeModalPending,
         currentLevel,
         completedLevels,
         objectiveProgress,
@@ -591,6 +626,7 @@ export const useGameStore = create<GameStore>()(
         avatarId,
         recoveryCode,
         recoveryCodeModalSeen,
+        recoveryCodeModalPending,
         currentLevel,
         completedLevels,
         objectiveProgress,

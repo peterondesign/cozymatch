@@ -5,6 +5,7 @@ button{font:inherit;cursor:pointer}
 .app,.scene{position:relative;width:100%;height:100%;overflow:hidden}
 .app{isolation:isolate}
 .scene{position:absolute;inset:0;background:#f1d3a2;touch-action:none;z-index:0}
+.cozy-clarity-canvas-mirror{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;user-select:none;z-index:0}
 .topbar{position:absolute;z-index:40;top:24px;left:28px;right:28px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none}
 .title-pill,.coin-pill{background:#795036;color:#fff9e9;border-radius:20px;box-shadow:0 3px 8px #65492b44;display:flex;align-items:center;font-size:clamp(16px,1.8vw,25px);padding:5px 16px 5px 5px;gap:12px}
 .title-pill span,.coin-pill span{display:grid;place-items:center;width:42px;height:42px;background:#ffedc9;color:#6e4932;border-radius:16px;font-size:25px}

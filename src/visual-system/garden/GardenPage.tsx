@@ -1,7 +1,8 @@
 import { PerformanceMonitor } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { markSceneReady } from '../../sceneLifecycle'
+import { ClarityR3FMirror } from '../../clarityCanvasMirror'
 import { getSceneDpr, isMobileViewport, isPortraitViewport } from '../../mobilePerf'
 import '../ui/styles.css'
 import './garden.css'
@@ -73,6 +74,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
   const plants = useGardenStore(state => state.plants)
   const syncGarden = useGardenStore(state => state.sync)
   const addToPantry = useGrocerStore(state => state.addToPantry)
+  const clarityMirrorRef = useRef<HTMLImageElement | null>(null)
 
   const current = GARDEN_INGREDIENTS[index]
   const selectedPlant = plants[selected]
@@ -221,12 +223,22 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
             </div>
           )}
 
+          {playable && (
+            <img
+              ref={clarityMirrorRef}
+              className="cozy-clarity-canvas-mirror"
+              data-clarity-unmask="true"
+              aria-hidden="true"
+              alt=""
+              hidden
+            />
+          )}
           <Canvas
             frameloop={playable && menuOpen ? 'never' : 'always'}
             shadows={isMobileViewport() ? true : 'soft'}
             dpr={isMobileViewport() ? Math.min(dpr, 1.25) : dpr}
             camera={{ fov: isPortraitViewport() ? 44 : 32, near: 0.2, far: 60, position: playable ? [0, 3.9, 8.6] : [0, 3.1, 6.2] }}
-            gl={{ antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
+            gl={{ alpha: !playable, antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
             onCreated={({ gl }) => {
               gl.domElement.addEventListener('webglcontextlost', event => {
                 event.preventDefault()
@@ -237,6 +249,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
             role="img"
             aria-label={playable ? `Garden planter with ${GARDEN_PLANTS.find(p => p.id === selected)?.name}` : `Garden planter box showing 3 stages of ${current.name}`}
           >
+            {playable && <ClarityR3FMirror targetRef={clarityMirrorRef} />}
             <PerformanceMonitor
               onDecline={() => setDpr(value => Math.max(0.75, value - 0.25))}
               onIncline={() => setDpr(value => Math.min(getSceneDpr(playable)[1], value + 0.25))}

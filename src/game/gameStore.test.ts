@@ -6,7 +6,13 @@ import {
   getStockInfo,
   hashRecoveryCode,
 } from './gameData'
-import { getEarnedInWindow, getLevelCompletion, normalizeEquipped, useGameStore } from './gameStore'
+import {
+  getEarnedInWindow,
+  getLevelCompletion,
+  normalizeEquipped,
+  resolvePersistedRecoveryModalState,
+  useGameStore,
+} from './gameStore'
 import {
   fetchCloudLeaderboard,
   getLiveOnlineCount,
@@ -65,9 +71,56 @@ describe('useGameStore', () => {
     expect(after.completedLevels).toContain(1)
     expect(after.currentLevel).toBe(2)
     expect(after.recoveryCodeModalSeen).toBe(false)
+    expect(after.recoveryCodeModalPending).toBe(true)
     after.markRecoveryCodeModalSeen()
     expect(useGameStore.getState().recoveryCodeModalSeen).toBe(true)
+    expect(useGameStore.getState().recoveryCodeModalPending).toBe(false)
     expect(useGrocerStore.getState().coins).toBe(startCoins + 60)
+  })
+
+  it('does not show the recovery code popup for returning players who already cleared level 1', () => {
+    // Returning save from before recoveryCodeModalSeen existed
+    expect(resolvePersistedRecoveryModalState({
+      currentLevel: 10,
+      completedLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    })).toEqual({ recoveryCodeModalSeen: true, recoveryCodeModalPending: false })
+
+    // Returning save that already persisted recoveryCodeModalSeen: false without pending
+    expect(resolvePersistedRecoveryModalState({
+      currentLevel: 4,
+      completedLevels: [1, 2, 3],
+      recoveryCodeModalSeen: false,
+    })).toEqual({ recoveryCodeModalSeen: true, recoveryCodeModalPending: false })
+
+    // Fresh completion reload before dismissal still preserves the pending popup
+    expect(resolvePersistedRecoveryModalState({
+      currentLevel: 2,
+      completedLevels: [1],
+      recoveryCodeModalSeen: false,
+      recoveryCodeModalPending: true,
+    })).toEqual({ recoveryCodeModalSeen: false, recoveryCodeModalPending: true })
+
+    // Restoring an existing cloud save past level 1 suppresses the popup
+    const store = useGameStore.getState()
+    const snapshot = store.exportSnapshot()
+    snapshot.currentLevel = 10
+    snapshot.completedLevels = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    snapshot.recoveryCodeModalSeen = undefined
+    store.applyRestoredSnapshot('MATCHA-OLD-2345-6789', snapshot)
+    expect(useGameStore.getState().recoveryCodeModalSeen).toBe(true)
+    expect(useGameStore.getState().recoveryCodeModalPending).toBe(false)
+  })
+
+  it('keeps the recovery code popup open across background cloud sync until dismissed', () => {
+    const store = useGameStore.getState()
+    store.recordEvent('serve_customer', 2)
+    store.recordEvent('earn_gold', 40)
+    expect(useGameStore.getState().recoveryCodeModalPending).toBe(true)
+
+    const snapshot = useGameStore.getState().exportSnapshot()
+    useGameStore.getState().applyRestoredSnapshot(useGameStore.getState().recoveryCode, snapshot)
+    expect(useGameStore.getState().recoveryCodeModalPending).toBe(true)
+    expect(useGameStore.getState().recoveryCodeModalSeen).toBe(false)
   })
 
   it('keeps leaderboard gold earned intact when spending gold on café upgrades', () => {

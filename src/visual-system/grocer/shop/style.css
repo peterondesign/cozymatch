@@ -7,6 +7,7 @@
 * { box-sizing: border-box; }
 html, body, #app { width: 100%; height: 100dvh; margin: 0; overflow: hidden; position: relative; }
 body { background: #f3d19c; }
+#app > canvas { position: relative; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
 .hints { position: fixed; left: 50%; top: 3vh; transform: translateX(-50%); display: flex; gap: 10px; color: #6a4930; font-size: 12px; font-weight: 800; opacity: .8; }

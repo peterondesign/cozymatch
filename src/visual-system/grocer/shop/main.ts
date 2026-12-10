@@ -14,6 +14,7 @@ import { SHELF_CAPACITY, useGrocerStore } from '../../../store'
 import { useGameStore } from '../../../game/gameStore'
 import { buildGrocerShopkeeper, type GrocerShopkeeperRig } from './shopkeeper'
 import { isNight, markSceneReady, saveNight } from '../../../sceneLifecycle'
+import { createClarityCanvasMirror } from '../../../clarityCanvasMirror'
 import { frameReporter, ResolutionBudget } from '../../../renderPerformance'
 import { useSceneLighting } from '../../../sceneLighting'
 import { navigateToScene } from '../../../navigation'
@@ -51,7 +52,15 @@ renderer.shadowMap.autoUpdate = false
 renderer.outputColorSpace = THREE.SRGBColorSpace
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 0.92
+const clarityMirrorImg = document.createElement('img')
+clarityMirrorImg.className = 'cozy-clarity-canvas-mirror'
+clarityMirrorImg.setAttribute('data-clarity-unmask', 'true')
+clarityMirrorImg.setAttribute('aria-hidden', 'true')
+clarityMirrorImg.alt = ''
+clarityMirrorImg.hidden = true
 app.prepend(renderer.domElement)
+app.prepend(clarityMirrorImg)
+const clarityMirror = createClarityCanvasMirror(renderer.domElement, clarityMirrorImg)
 
 const scene = new THREE.Scene()
 scene.background = new THREE.Color('#e9c48c')
@@ -991,6 +1000,7 @@ renderer.setAnimationLoop(() => {
   const milliseconds = now - previousFrame
   previousFrame = now
   frame()
+  clarityMirror.onAfterRender()
   reportGrocerReady()
   if (resolution.sample(milliseconds)) renderer.setPixelRatio(resolution.ratio)
   reportFrame(milliseconds)
@@ -1049,6 +1059,8 @@ return () => {
   window.removeEventListener('cozy-theme-change', onThemeChange)
   unsubLighting()
   renderer.setAnimationLoop(null)
+  clarityMirror.dispose()
+  clarityMirrorImg.remove()
   renderer.forceContextLoss()
   renderer.dispose()
   renderer.domElement.remove()

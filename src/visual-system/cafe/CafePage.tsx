@@ -17,6 +17,7 @@ import { getLevelCompletion, useGameStore } from '../../game/gameStore'
 import { useGrocerStore } from '../../store'
 import { cafeAudio } from '../../cafe/audio'
 import { isLoaderDone, markSceneReady } from '../../sceneLifecycle'
+import { ClarityR3FMirror } from '../../clarityCanvasMirror'
 import { isMobileViewport, isPortraitViewport } from '../../mobilePerf'
 import { UiButton } from '../ui/Button'
 import { GUEST_PROFILES } from '../characters/character-profiles'
@@ -158,6 +159,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   const pantry = useGrocerStore(state => state.pantry)
   const [mode, setMode] = useState<Mode>('stall')
   const [customerVisible, setCustomerVisible] = useState(false)
+  const clarityMirrorRef = useRef<HTMLImageElement | null>(null)
   const [reaction, setReaction] = useState<CustomerReaction>('none')
   const [cameraReset, setCameraReset] = useState(0)
   const [dpr, setDpr] = useState(playable ? 1.25 : 1.5)
@@ -418,12 +420,22 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
       </header>
 
       <div className={`vs-cafe-stage is-${mode}`}>
+        {playable && (
+          <img
+            ref={clarityMirrorRef}
+            className="cozy-clarity-canvas-mirror"
+            data-clarity-unmask="true"
+            aria-hidden="true"
+            alt=""
+            hidden
+          />
+        )}
         <Canvas
           frameloop={playable && menuOpen ? 'never' : 'always'}
           shadows={isMobileViewport() ? true : 'soft'}
           dpr={isMobileViewport() ? Math.min(dpr, 1.25) : dpr}
           camera={{ fov: isPortraitViewport() ? 24 : 15, near: 0.5, far: 700, position: [0, 6.0, 21.5] }}
-          gl={{ antialias: false, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
+          gl={{ alpha: !playable, antialias: false, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           role="img"
           aria-label={`Matcha café stall. ${mode === 'prep' ? `Preparing ${recipe.name}` : 'Counter view'}`}
           onCreated={({ gl }) => {
@@ -434,6 +446,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
             if (playable) requestAnimationFrame(() => requestAnimationFrame(markSceneReady))
           }}
         >
+          {playable && <ClarityR3FMirror targetRef={clarityMirrorRef} />}
           <PerformanceMonitor
             onDecline={() => setDpr(value => Math.max(0.75, value - 0.25))}
             onIncline={() => setDpr(value => Math.min(playable ? 1.5 : 1.75, value + 0.25))}

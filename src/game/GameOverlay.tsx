@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { cafeAudio } from '../cafe/audio'
 import { isNight, saveNight } from '../sceneLifecycle'
 import { playSfx, setSfxVolume, unlockSfxAudio } from '../sfx'
@@ -27,9 +27,9 @@ export function GameOverlay() {
   const audio = useGameStore(s => s.audio)
   const levelUpToast = useGameStore(s => s.levelUpToast)
   const recoveryCode = useGameStore(s => s.recoveryCode)
-  const completedLevels = useGameStore(s => s.completedLevels)
   const recoveryCodeModalSeen = useGameStore(s => s.recoveryCodeModalSeen)
-  const [showRecoveryCodeModal, setShowRecoveryCodeModal] = useState(false)
+  const recoveryCodeModalPending = useGameStore(s => s.recoveryCodeModalPending)
+  const showRecoveryCodeModal = onboarded && recoveryCodeModalPending && !recoveryCodeModalSeen
 
   const toggleMenu = useGameStore(s => s.toggleMenu)
   const setActiveMenuScreen = useGameStore(s => s.setActiveMenuScreen)
@@ -50,18 +50,18 @@ export function GameOverlay() {
     let cancelled = false
     void initCrazyGames().then(() => {
       if (cancelled) return
-      setCrazyGamesGameplay(onboarded && !menuOpen && !document.hidden)
+      setCrazyGamesGameplay(onboarded && !menuOpen && !showRecoveryCodeModal && !document.hidden)
     })
 
     const onVisibility = () => {
-      setCrazyGamesGameplay(onboarded && !menuOpen && !document.hidden)
+      setCrazyGamesGameplay(onboarded && !menuOpen && !showRecoveryCodeModal && !document.hidden)
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       cancelled = true
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [onboarded, menuOpen])
+  }, [onboarded, menuOpen, showRecoveryCodeModal])
 
   // Track current scene & fire visit objective events (including SPA route transitions)
   useEffect(() => {
@@ -130,7 +130,7 @@ export function GameOverlay() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.repeat) return
-      if (!onboarded) return
+      if (!onboarded || showRecoveryCodeModal) return
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) {
         ;(e.target as HTMLElement).blur()
         return
@@ -146,7 +146,7 @@ export function GameOverlay() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onboarded, menuOpen, activeMenuScreen, toggleMenu, setActiveMenuScreen])
+  }, [onboarded, showRecoveryCodeModal, menuOpen, activeMenuScreen, toggleMenu, setActiveMenuScreen])
 
   // Auto-dismiss level-up celebration toast
   useEffect(() => {
@@ -156,13 +156,6 @@ export function GameOverlay() {
     const id = window.setTimeout(clearLevelUpToast, 4200)
     return () => window.clearTimeout(id)
   }, [levelUpToast, clearLevelUpToast])
-
-  useEffect(() => {
-    if (!onboarded || recoveryCodeModalSeen) return
-    if (levelUpToast?.level === 1 || completedLevels.includes(1)) {
-      setShowRecoveryCodeModal(true)
-    }
-  }, [onboarded, completedLevels, levelUpToast, recoveryCodeModalSeen])
 
   // Cloud autosave: sync on mount, whenever state changes, every 5s when dirty, and on page hide
   useEffect(() => {
@@ -218,10 +211,7 @@ export function GameOverlay() {
       {showRecoveryCodeModal && (
         <RecoveryCodeModal
           recoveryCode={recoveryCode}
-          onClose={() => {
-            setShowRecoveryCodeModal(false)
-            markRecoveryCodeModalSeen()
-          }}
+          onClose={markRecoveryCodeModalSeen}
         />
       )}
       <PauseMenu />
