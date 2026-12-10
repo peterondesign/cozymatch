@@ -537,7 +537,9 @@ export function MatchaCartSlot({
   if (CartComponent && CartComponent !== StarterMatchaCart) {
     return <CartComponent size={size} {...props} />
   }
-  if (size === 'size_large') return <LargeTeaHouse {...props} />
+  if (size === 'size_large' || size === 'size_grand' || size === 'size_imperial' || size === 'size_sanctuary') {
+    return <LargeTeaHouse {...props} />
+  }
   if (size === 'size_medium') return <MediumMatchaCafe {...props} />
   return <SmallMatchaStand {...props} />
 }

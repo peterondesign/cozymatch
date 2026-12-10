@@ -414,14 +414,27 @@ export function PauseMenu() {
           <span className="cozy-upg-price">
             {equipped ? 'In your café' : owned ? 'Owned' : shortBy > 0 ? `Need ${shortBy.toLocaleString()} more` : ''}
           </span>
-          <UiButton
-            variant={equipped ? 'tertiary' : owned ? 'secondary' : 'primary'}
-            className={`cozy-upg-btn${equipped ? ' is-equipped' : owned ? ' is-owned' : ''}`}
-            disabled={!owned && shortBy > 0}
-            onClick={() => handleUpgradeAction(upg.id)}
-          >
-            {equipped ? (upg.category === 'size' ? 'Equipped ✓' : 'Put away') : owned ? 'Equip' : 'Buy'}
-          </UiButton>
+          {!owned && shortBy > 0 && upg.price >= 10000 ? (
+            <UiButton
+              variant="secondary"
+              className="cozy-upg-btn"
+              onClick={() => {
+                playSfx('menuSelect')
+                setScreen('premium')
+              }}
+            >
+              ✦ Pro
+            </UiButton>
+          ) : (
+            <UiButton
+              variant={equipped ? 'tertiary' : owned ? 'secondary' : 'primary'}
+              className={`cozy-upg-btn${equipped ? ' is-equipped' : owned ? ' is-owned' : ''}`}
+              disabled={!owned && shortBy > 0}
+              onClick={() => handleUpgradeAction(upg.id)}
+            >
+              {equipped ? (upg.category === 'size' ? 'Equipped ✓' : 'Put away') : owned ? 'Equip' : 'Buy'}
+            </UiButton>
+          )}
         </div>
       </article>
     )

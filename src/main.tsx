@@ -16,8 +16,10 @@ import { navigateToScene, type CozyScenePath } from './navigation'
 import { resetSceneReady } from './sceneLifecycle'
 import { initIosLifecycle } from './native/iosBridge'
 import { initCrazyGames } from './crazyGames'
+import { captureInitialMarketingInfo } from './game/marketingInfo'
 import './styles.css'
 
+captureInitialMarketingInfo()
 initIosLifecycle()
 void initCrazyGames()
 

@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { playSfx } from '../sfx'
 import { AVATARS, avatarSrc, scenePath } from './gameData'
 import { useGameStore } from './gameStore'
-import { isSupabaseConfigured, restoreSaveFromCloud, syncSaveToCloud } from './supabaseSync'
+import { isSupabaseConfigured, restoreSaveFromCloud, savePlayerEmail, syncSaveToCloud } from './supabaseSync'
 import { navigateToScene, type CozyScenePath } from '../navigation'
+import { useToastStore } from './toastStore'
 
 export function OnboardingModal() {
   const completeOnboarding = useGameStore(s => s.completeOnboarding)
@@ -12,7 +13,11 @@ export function OnboardingModal() {
 
   const [step, setStep] = useState<'profile' | 'restore'>('profile')
   const [name, setName] = useState('')
+  const [nameError, setNameError] = useState<string | null>(null)
+  const [shakeName, setShakeName] = useState(false)
   const [avatarId, setAvatarId] = useState('avatar-1')
+  const nameInputRef = useRef<HTMLInputElement | null>(null)
+  const hasName = name.trim().length > 0
 
   // Restore flow state
   const [restoreInput, setRestoreInput] = useState('')
@@ -20,8 +25,22 @@ export function OnboardingModal() {
 
   const handleStartBrewing = (e: React.FormEvent) => {
     e.preventDefault()
+    const finalName = name.trim()
+    if (!finalName) {
+      playSfx('menuBack')
+      setNameError('Enter your barista name above to unlock Continue.')
+      setShakeName(false)
+      window.requestAnimationFrame(() => setShakeName(true))
+      nameInputRef.current?.focus()
+      useToastStore.getState().push({
+        title: 'Name required to continue',
+        detail: 'Type your barista name in the field above, then tap Continue.',
+        tone: 'warning',
+      })
+      return
+    }
+    setNameError(null)
     playSfx('menuSelect')
-    const finalName = name.trim() || 'Little Whisk'
     const recoveryCode = useGameStore.getState().recoveryCode
     completeOnboarding(finalName, avatarId, recoveryCode)
     if (isSupabaseConfigured()) {
@@ -64,7 +83,7 @@ export function OnboardingModal() {
     <div className="cozy-modal-backdrop cozy-onboarding-backdrop" role="dialog" aria-modal="true" aria-label="Welcome to Cozy Matcha Café">
       <div className="cozy-modal-card cozy-onboarding-card">
         {step === 'profile' && (
-          <form onSubmit={handleStartBrewing} className="cozy-onboard-form">
+          <form onSubmit={handleStartBrewing} noValidate className="cozy-onboard-form">
             <div className="cozy-onboard-hero">
               <div className="cozy-avatar-ring">
                 <img src={avatarSrc(avatarId)} alt="Selected avatar" />
@@ -74,17 +93,35 @@ export function OnboardingModal() {
               <p>Your matcha journey is about to begin.</p>
             </div>
 
-            <label className="cozy-field">
-              <span>Your name</span>
+            <label className={`cozy-field${!hasName ? ' is-needs-name' : ''}${shakeName ? ' is-shaking' : ''}`}>
+              <span className="cozy-field-head">
+                <span>Your name</span>
+                <em className={`cozy-field-badge${hasName ? ' is-ready' : ''}`}>
+                  {hasName ? '✓ Ready' : 'Required'}
+                </em>
+              </span>
               <input
+                ref={nameInputRef}
                 type="text"
                 maxLength={32}
-                placeholder="Enter your name"
+                placeholder="Enter your barista name…"
                 value={name}
-                onChange={e => setName(e.target.value)}
+                aria-invalid={Boolean(nameError)}
+                onChange={e => {
+                  setName(e.target.value)
+                  if (nameError) setNameError(null)
+                  if (shakeName) setShakeName(false)
+                }}
+                required
                 autoFocus
               />
             </label>
+
+            {nameError && (
+              <div className="cozy-inline-alert is-error" role="alert">
+                {nameError}
+              </div>
+            )}
 
             <div className="cozy-field">
               <span>Choose your barista avatar</span>
@@ -109,12 +146,18 @@ export function OnboardingModal() {
             </div>
 
             <div className="cozy-onboard-actions">
+              {!hasName && (
+                <p className="cozy-onboard-step-hint" aria-live="polite">
+                  ↑ Enter your name above to unlock <strong>Continue</strong>
+                </p>
+              )}
               <button
                 type="submit"
-                className="cozy-btn-primary"
+                className={`cozy-btn-primary${!hasName ? ' is-locked-hint' : ''}`}
+                aria-disabled={!hasName}
                 onMouseEnter={() => playSfx('menuHover')}
               >
-                Continue →
+                {hasName ? 'Continue →' : 'Enter name to continue →'}
               </button>
 
               <button
@@ -193,6 +236,9 @@ export function RecoveryCodeModal({
   onClose: () => void
 }) {
   const [copied, setCopied] = useState(false)
+  const [email, setEmail] = useState('')
+  const [marketingOptIn, setMarketingOptIn] = useState(true)
+  const [emailStatus, setEmailStatus] = useState<{ kind: 'idle' | 'saving' | 'ok' | 'error'; message?: string }>({ kind: 'idle' })
 
   const handleCopyCode = async () => {
     playSfx('copy')
@@ -203,6 +249,30 @@ export function RecoveryCodeModal({
     } catch {
       setCopied(false)
     }
+  }
+
+  const handleSaveEmail = async (e?: React.FormEvent) => {
+    e?.preventDefault()
+    const trimmed = email.trim()
+    if (!trimmed) return true
+    setEmailStatus({ kind: 'saving' })
+    const res = await savePlayerEmail(recoveryCode, trimmed, marketingOptIn)
+    if (!res.ok) {
+      setEmailStatus({ kind: 'error', message: res.error })
+      return false
+    }
+    playSfx('menuSelect')
+    setEmailStatus({ kind: 'ok', message: 'Saved! We’ll keep your café updates cozy.' })
+    return true
+  }
+
+  const handleContinue = async () => {
+    playSfx('menuSelect')
+    if (email.trim() && emailStatus.kind !== 'ok') {
+      const saved = await handleSaveEmail()
+      if (!saved) return
+    }
+    onClose()
   }
 
   return (
@@ -234,15 +304,53 @@ export function RecoveryCodeModal({
             </button>
           </div>
 
+          <form onSubmit={handleSaveEmail} className="cozy-email-backup">
+            <label className="cozy-field">
+              <span>Email for backup &amp; cozy updates (optional)</span>
+              <div className="cozy-inline-input">
+                <input
+                  type="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={e => {
+                    setEmail(e.target.value)
+                    if (emailStatus.kind !== 'idle') setEmailStatus({ kind: 'idle' })
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="cozy-btn-secondary"
+                  disabled={!email.trim() || emailStatus.kind === 'saving'}
+                  onMouseEnter={() => playSfx('menuHover')}
+                >
+                  {emailStatus.kind === 'saving' ? 'Saving…' : emailStatus.kind === 'ok' ? '✓ Saved' : 'Save'}
+                </button>
+              </div>
+            </label>
+
+            <label className="cozy-checkbox-row">
+              <input
+                type="checkbox"
+                checked={marketingOptIn}
+                onChange={e => setMarketingOptIn(e.target.checked)}
+              />
+              <span>Send me cozy updates &amp; new café drops</span>
+            </label>
+
+            {emailStatus.message && (
+              <div className={`cozy-inline-alert is-${emailStatus.kind === 'error' ? 'error' : 'ok'}`}>
+                {emailStatus.message}
+              </div>
+            )}
+          </form>
+
           <div className="cozy-onboard-actions">
             <button
               type="button"
               className="cozy-btn-primary"
+              disabled={emailStatus.kind === 'saving'}
               onMouseEnter={() => playSfx('menuHover')}
-              onClick={() => {
-                playSfx('menuSelect')
-                onClose()
-              }}
+              onClick={handleContinue}
             >
               Continue brewing
             </button>

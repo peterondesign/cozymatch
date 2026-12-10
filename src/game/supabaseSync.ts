@@ -3,6 +3,7 @@ import {
   normalizeRecoveryCode,
   type SceneId,
 } from "./gameData";
+import { getMarketingInfo } from "./marketingInfo";
 import type {
   CloudSaveSnapshot,
   EquippedUpgrades,
@@ -114,11 +115,34 @@ export async function syncSaveToCloud(
       p_current_scene: merged.currentScene,
       p_gold_balance: merged.grocer.coins,
       p_game_state: merged,
+      p_marketing: getMarketingInfo(),
     },
     options,
   );
   if (!upserted.ok) return upserted;
   return { ...upserted, snapshot: merged };
+}
+
+export async function savePlayerEmail(
+  recoveryCode: string,
+  rawEmail: string,
+  marketingOptIn = true,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return { ok: false, error: "Please enter a valid email address." };
+  }
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: "Cloud sync is not configured yet." };
+  }
+  const codeHash = await hashRecoveryCode(recoveryCode);
+  const res = await callRpc<boolean>("save_player_email", {
+    p_code_hash: codeHash,
+    p_email: email,
+    p_marketing_opt_in: marketingOptIn,
+  });
+  if (!res.ok) return res;
+  return { ok: true };
 }
 
 export type RestoredRow = {

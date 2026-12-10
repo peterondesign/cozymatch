@@ -757,6 +757,14 @@ const STALL_ITEMS: Record<string, () => ReactElement> = {
     </>
   ),
   exterior_sign: () => <HangingSign position={[0, BEAM_BOTTOM - 0.02, -1.15]} />,
+  interior_golden_whisk: () => <ChawanSet position={[-1.92, 0, -0.78]} rotationY={0.14} />,
+  interior_scroll_alcove: () => <PostShelf position={[3.53, 1.55, -0.32]} />,
+  interior_imperial_tea_chest: () => (
+    <>
+      <ServingTray position={[-0.18, 0, -0.86]} rotationY={-0.06} />
+      <TableLantern position={[2.15, 0, -0.78]} />
+    </>
+  ),
 }
 
 /** Standing in the park around the café: drawn by the park, so they show from outside and through the window. */
@@ -775,6 +783,19 @@ const FORECOURT_ITEMS: Record<string, () => ReactElement> = {
       <PostLantern position={[5.0, GROUND, -2.3]} />
     </>
   ),
+  exterior_stone_lanterns: () => (
+    <>
+      <PostLantern position={[-3.2, GROUND, -4.6]} rotationY={Math.PI} />
+      <PostLantern position={[3.2, GROUND, -4.6]} />
+    </>
+  ),
+  exterior_koi_basin: () => (
+    <>
+      <FernPlanter position={[-5.9, GROUND, -3.2]} />
+      <OakTableSet position={[-5.4, GROUND, -3.9]} rotationY={-0.35} />
+    </>
+  ),
+  exterior_sakura_arch: () => <SakuraBooth position={[6.2, GROUND, -5.4]} rotationY={0.5} />,
 }
 
 function placed(items: Record<string, () => ReactElement>, decor: readonly string[]) {

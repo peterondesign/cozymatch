@@ -380,7 +380,11 @@ export function StallProps({ size = 'size_small', decor = [] }: { size?: string;
   const premiumMat = decor.includes('interior_mat_premium')
   return (
     <group>
-      {size === 'size_large' ? <LargeTeaHouseFrame /> : size === 'size_medium' ? <MediumCafeFrame /> : <StallFrame />}
+      {size === 'size_large' || size === 'size_grand' || size === 'size_imperial' || size === 'size_sanctuary'
+        ? <LargeTeaHouseFrame />
+        : size === 'size_medium'
+          ? <MediumCafeFrame />
+          : <StallFrame />}
       <Noren colour={awning} />
       <FloorLantern position={[-3.69, 0, 0.42]} />
       <Tin radius={0.39} body={0.44} lid={0.2} position={[-1.48, 0, -0.28]} />

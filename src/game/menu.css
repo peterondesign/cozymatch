@@ -475,8 +475,9 @@
 
 .cozy-onboarding-card {
   width: min(560px, 100%);
-  padding: 26px;
+  padding: 20px 22px 16px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .cozy-onboarding-backdrop {
@@ -1225,12 +1226,12 @@
   border: 2.5px solid #e1c79c;
   background: #fffaf0;
   overflow: hidden;
-  transition: transform 0.1s ease, border-color 0.1s ease;
+  transition: border-color 0.1s ease, box-shadow 0.1s ease;
 }
 
 .cozy-avatar-choice:hover {
-  transform: scale(1.06);
   border-color: #b78543;
+  box-shadow: 0 0 0 2px rgba(183, 133, 67, 0.28);
 }
 
 .cozy-avatar-choice.is-selected {
@@ -1250,14 +1251,20 @@
 .cozy-onboard-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .cozy-onboard-actions {
+  position: sticky;
+  bottom: -16px;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
+  padding: 10px 0 12px;
+  margin-top: auto;
+  background: linear-gradient(180deg, rgba(249, 238, 214, 0) 0%, rgba(249, 238, 214, 0.96) 28%, #f6e7cb 100%);
 }
 
 .cozy-onboard-actions .cozy-btn-primary {
@@ -1269,21 +1276,27 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.cozy-onboard-hero h1 {
+  margin: 0;
+  font-size: clamp(22px, 5vw, 28px);
+  line-height: 1.15;
 }
 
 .cozy-onboard-hero p {
   margin: 0;
   color: #7b5d3f;
-  font-size: 14.5px;
+  font-size: 14px;
   max-width: 420px;
-  line-height: 1.45;
+  line-height: 1.4;
 }
 
 .cozy-avatar-ring {
-  width: 84px;
-  height: 84px;
-  border-radius: 24px;
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
   padding: 4px;
   background: linear-gradient(135deg, #97bd4f, #e8b54c);
   box-shadow: 0 8px 18px rgba(72, 43, 16, 0.22);
@@ -1292,7 +1305,7 @@
 .cozy-avatar-ring img {
   width: 100%;
   height: 100%;
-  border-radius: 20px;
+  border-radius: 16px;
   object-fit: cover;
   background: #fff9ec;
 }
@@ -1314,6 +1327,67 @@
   font-size: 13.5px;
   font-weight: 800;
   color: #5c3d24;
+}
+
+.cozy-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cozy-field-badge {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fdecc8;
+  color: #8c5514;
+  border: 1px solid #e4bd73;
+}
+
+.cozy-field-badge.is-ready {
+  background: #e4f3ca;
+  color: #41631a;
+  border-color: #a8cb6e;
+}
+
+.cozy-field.is-needs-name input {
+  border-color: #d89b3c;
+  box-shadow: 0 0 0 3px rgba(216, 155, 60, 0.16);
+}
+
+.cozy-field.is-shaking input {
+  border-color: #c84b31;
+  box-shadow: 0 0 0 3px rgba(200, 75, 49, 0.24);
+  animation: cozy-input-shake 0.32s ease;
+}
+
+@keyframes cozy-input-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  50% { transform: translateX(5px); }
+  75% { transform: translateX(-3px); }
+}
+
+.cozy-onboard-step-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #8b5a24;
+}
+
+.cozy-btn-primary.is-locked-hint {
+  opacity: 0.72;
+  background: linear-gradient(180deg, #b6be9f 0%, #96a07f 100%);
+  box-shadow: 0 4px 0 #70785d, inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.cozy-btn-primary.is-locked-hint:hover {
+  transform: none;
+  box-shadow: 0 4px 0 #70785d, inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .cozy-field input,
@@ -1339,6 +1413,29 @@
 .cozy-restore-form {
   display: flex;
   gap: 8px;
+}
+
+.cozy-email-backup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cozy-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #6b4d31;
+  cursor: pointer;
+}
+
+.cozy-checkbox-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #6d942e;
+  cursor: pointer;
 }
 
 .cozy-code-box {

@@ -178,6 +178,32 @@ export const LEVELS: LevelDef[] = [
       { id: 'earn_700', label: 'Earn 700 gold at the counter', eventType: 'earn_gold', target: 700 },
     ],
   },
+  {
+    level: 11,
+    title: 'Kyoto Guild Recognition',
+    subtitle: 'Only the grandest tea houses earn the guild seal',
+    lesson: 'Expand your café and build a legendary reputation',
+    rewardGold: 1200,
+    recommendedScene: 'cafe',
+    objectives: [
+      { id: 'upgrade_4', label: 'Buy two café upgrades', eventType: 'buy_upgrade', target: 2 },
+      { id: 'excellent_12', label: 'Serve twelve excellent drinks', eventType: 'excellent_order', target: 12 },
+      { id: 'earn_3500', label: 'Earn 3,500 gold at the counter', eventType: 'earn_gold', target: 3500 },
+    ],
+  },
+  {
+    level: 12,
+    title: 'Eternal Tea Sanctuary',
+    subtitle: 'A landmark matcha estate celebrated across the valley',
+    lesson: 'Complete the ultimate matcha sanctuary',
+    rewardGold: 2500,
+    recommendedScene: 'cafe',
+    objectives: [
+      { id: 'upgrade_5', label: 'Buy three café upgrades', eventType: 'buy_upgrade', target: 3 },
+      { id: 'excellent_25', label: 'Serve twenty-five excellent drinks', eventType: 'excellent_order', target: 25 },
+      { id: 'earn_12000', label: 'Earn 12,000 gold at the counter', eventType: 'earn_gold', target: 12000 },
+    ],
+  },
 ]
 
 export function getLevelDef(level: number): LevelDef {
@@ -286,6 +312,30 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     price: 3200,
     previewKind: 'large-cafe',
   },
+  {
+    id: 'size_grand',
+    category: 'size',
+    name: 'Grand Matcha Pavilion',
+    subtitle: 'Courtyard tea estate · gilded pagoda eaves & stone lanterns',
+    price: 18500,
+    previewKind: 'large-cafe',
+  },
+  {
+    id: 'size_imperial',
+    category: 'size',
+    name: 'Imperial Tea Conservatory',
+    subtitle: 'Glasshouse sanctuary · koi reflection pond & ceremonial hall',
+    price: 45000,
+    previewKind: 'large-cafe',
+  },
+  {
+    id: 'size_sanctuary',
+    category: 'size',
+    name: 'Celestial Sakura Sanctuary',
+    subtitle: 'Skyline matcha estate · golden torii & eternal blossom grove',
+    price: 95000,
+    previewKind: 'large-cafe',
+  },
   // Exterior
   {
     id: 'exterior_oak',
@@ -382,11 +432,17 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
   { id: 'interior_chawan_set', category: 'interior', name: 'Premium Chawan Set', subtitle: 'Stacked tea bowls, a caddy and a bamboo scoop', price: 220, previewKind: 'decor' },
   { id: 'interior_table_lantern', category: 'interior', name: 'Andon Table Lantern', subtitle: 'A softly glowing paper lantern for the counter', price: 160, previewKind: 'decor' },
   { id: 'interior_mat_premium', category: 'interior', name: 'Indigo-Bordered Prep Mat', subtitle: 'A tatami-weave mat with a woven indigo edge', price: 180, previewKind: 'decor' },
+  { id: 'interior_golden_whisk', category: 'interior', name: "Master's Golden Chasen", subtitle: 'Gilded ceremonial tea bowls and heritage whisk set', price: 14000, previewKind: 'chandelier' },
+  { id: 'interior_scroll_alcove', category: 'interior', name: 'Kyoto Calligraphy Alcove', subtitle: 'Hand-inked tea scroll framed in warm cedar & soft glow', price: 28000, previewKind: 'lanterns' },
+  { id: 'interior_imperial_tea_chest', category: 'interior', name: 'Imperial Kyoto Tea Vault', subtitle: 'Heirloom lacquer chest of first-harvest ceremonial matcha', price: 52000, previewKind: 'sakura-bonsai' },
   // More exterior
   { id: 'exterior_baskets', category: 'exterior', name: 'Hanging Flower Baskets', subtitle: 'Overflowing baskets on either side of the canopy', price: 200, previewKind: 'decor' },
   { id: 'exterior_sign', category: 'exterior', name: 'Wooden Hanging Sign', subtitle: 'An oak sign with the leaf mark for passers-by', price: 170, previewKind: 'decor' },
   { id: 'exterior_post_lanterns', category: 'exterior', name: 'Path Lanterns', subtitle: 'Two glowing lantern posts welcoming guests', price: 240, previewKind: 'decor' },
   { id: 'exterior_awning_rose', category: 'exterior', name: 'Rose Awning & Noren', subtitle: 'Recolours the awning and the noren in dusty rose', price: 300, previewKind: 'decor' },
+  { id: 'exterior_stone_lanterns', category: 'exterior', name: 'Yukimi Stone Lanterns', subtitle: 'Hand-carved garden lanterns lining the forecourt path', price: 16000, previewKind: 'lanterns' },
+  { id: 'exterior_koi_basin', category: 'exterior', name: 'Bamboo Water Basin', subtitle: 'Tranquil courtyard stone basin & cedar bench nook', price: 32000, previewKind: 'matcha-ferns' },
+  { id: 'exterior_sakura_arch', category: 'exterior', name: 'Grand Blossom Archway', subtitle: 'A sweeping sakura entrance framing your tea house', price: 64000, previewKind: 'sakura-booths' },
   {
     id: 'seating_stools',
     category: 'seating',
