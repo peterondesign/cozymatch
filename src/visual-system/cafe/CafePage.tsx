@@ -1,6 +1,6 @@
 import { PerformanceMonitor } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import leafPng from '../ui/assets/qte/png-atoms/step-leaf.png'
 import '../ui/styles.css'
 import './cafe.css'
@@ -10,10 +10,13 @@ import type { CustomerReaction } from './stall/customer'
 import { createPrepState, resetPrep, type Mode } from './stall/prepState'
 import { PrepQte } from './PrepQte'
 import { RECIPES, CUSTOMERS, evaluateOrderOutcome, type OrderOutcome, type Recipe } from '../../cafe/recipes'
-import { finishedDrink } from '../../cafe/drink'
+import { drinkArt } from '../ui/qte/DrinkIconLibrary'
+import { CLEAN_AFTER, DELIVERY_FEE, nextRecipe } from '../../game/riverside'
+import { CounterClean } from './CounterClean'
+import { navigateToScene } from '../../navigation'
 import { cafeSessionReducer, createCafeSession } from '../../game/scenes/cafe/cafeSession'
 import { GameHudBar } from '../../game/GameHudBar'
-import { getLevelCompletion, useGameStore } from '../../game/gameStore'
+import { getLevelCompletion, useGameStore, useVisibleUpgrades } from '../../game/gameStore'
 import { useGrocerStore } from '../../store'
 import { cafeAudio } from '../../cafe/audio'
 import { isLoaderDone, markSceneReady } from '../../sceneLifecycle'
@@ -59,24 +62,9 @@ const NEXT_GUEST_DELAY = 1.8
 /** The result stays up at least this long, so mashing the last QTE cannot skip it. */
 const RESULT_MIN_SECONDS = 1.2
 
-/** A little swatch of the finished drink, layered like the real one, for the order bubble. */
-function DrinkSwatch({ recipe }: { recipe: Recipe }) {
-  const drink = useMemo(() => finishedDrink(recipe), [recipe])
-  const split = Math.round(drink.split * 100)
-  const style = {
-    '--drink-bottom': drink.bottom,
-    '--drink-top': drink.top,
-    '--drink-split': `${100 - split}%`,
-    '--drink-fill': `${Math.round(drink.fill * 100)}%`,
-    '--drink-foam': drink.foam > 0.3 ? drink.foamColor : 'transparent',
-  } as CSSProperties
-  return (
-    <span className={`vs-drink-swatch is-${recipe.vessel}`} style={style} aria-hidden>
-      <span className="vs-drink-swatch-liquid" />
-      {drink.ice > 0 && <span className="vs-drink-swatch-ice" />}
-      {recipe.hot && <span className="vs-drink-swatch-steam" />}
-    </span>
-  )
+function queuedRecipe(index: number) {
+  const { currentLevel, riverside, isPro } = useGameStore.getState()
+  return nextRecipe(RECIPES, index, currentLevel, riverside, isPro)
 }
 
 /** Counts up to a value so earning coins feels like a reward rather than a number change. */
@@ -100,7 +88,7 @@ function useCountUp(value: number, active: boolean) {
   return shown
 }
 
-function ResultCard({ outcome, onNext }: { outcome: OrderOutcome; onNext: () => void }) {
+function ResultCard({ outcome, onNext, remaining }: { outcome: OrderOutcome; onNext: () => void; remaining: number }) {
   const total = useCountUp(outcome.totalCoins, true)
   const currentLevel = useGameStore(state => state.currentLevel)
   const objectiveProgress = useGameStore(state => state.objectiveProgress)
@@ -135,7 +123,7 @@ function ResultCard({ outcome, onNext }: { outcome: OrderOutcome; onNext: () => 
         <p className="vs-cafe-result-sub">{outcome.subtitle}</p>
       )}
       <div className="vs-cafe-result-level">
-        <span>Level {currentLevel}</span>
+        <span>Level {currentLevel} · {remaining ? `${remaining} until cleaning` : 'Cleaning time!'}</span>
         {level.items.slice(0, 2).map(item => (
           <div key={item.id} className="vs-cafe-result-objective">
             <small>{item.label}</small>
@@ -144,7 +132,7 @@ function ResultCard({ outcome, onNext }: { outcome: OrderOutcome; onNext: () => 
         ))}
       </div>
       <UiButton variant="primary" onClick={onNext}>
-        <span>Next guest</span>
+        <span>{remaining ? 'Next guest' : 'Clean counter'}</span>
       </UiButton>
     </section>
   )
@@ -155,7 +143,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   const [look, setLook] = useState<Look>('clay')
   const activeLook = playable ? 'colour' : look
   const menuOpen = useGameStore(state => state.menuOpen)
-  const equippedUpgrades = useGameStore(state => state.equippedUpgrades)
+  const equippedUpgrades = useVisibleUpgrades()
   const pantry = useGrocerStore(state => state.pantry)
   const [mode, setMode] = useState<Mode>('stall')
   const [customerVisible, setCustomerVisible] = useState(false)
@@ -163,21 +151,34 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   const [reaction, setReaction] = useState<CustomerReaction>('none')
   const [cameraReset, setCameraReset] = useState(0)
   const [dpr, setDpr] = useState(playable ? 1.25 : 1.5)
-  const [session, dispatchSession] = useReducer(cafeSessionReducer, RECIPES[0], recipe => createCafeSession(recipe))
-  const prep = useMemo(() => createPrepState(RECIPES[0]), [])
+  const [session, dispatchSession] = useReducer(cafeSessionReducer, playable, live => createCafeSession(live ? queuedRecipe(0) : RECIPES[0]))
+  const [prep] = useState(() => createPrepState(session.recipe))
+  const world = useGameStore(s => s.riverside)
+  const isPro = useGameStore(s => s.isPro)
+  const remaining = playable ? Math.max(0, CLEAN_AFTER - world.served + world.cleaned) : CLEAN_AFTER
+  const ticket = isPro ? world.ticket : null
   const [outcome, setOutcome] = useState<OrderOutcome | null>(null)
   const outcomeAt = useRef(0)
   const recipe = session.recipe
+  useEffect(() => {
+    if (!playable || ticket?.stage !== 'accepted' || recipe.id === ticket.recipe) return
+    if (session.phase !== 'entering' && session.phase !== 'ready') return
+    const delivery = RECIPES.find(r => r.id === ticket.recipe)
+    if (delivery) {
+      resetPrep(prep, delivery)
+      dispatchSession({ type: 'queue-delivery', recipe: delivery })
+    }
+  }, [playable, ticket, recipe, prep, session.phase])
   // Someone won over in the park takes the next free spot in the queue
   const [invited, setInvited] = useState<{ order: number; index: number } | null>(null)
   const invitedOrderRef = useRef(-1)
   useEffect(() => {
-    if (!playable || session.phase !== 'entering' || invitedOrderRef.current === session.orderIndex) return
+    if (!playable || !remaining || session.phase !== 'entering' || invitedOrderRef.current === session.orderIndex) return
     invitedOrderRef.current = session.orderIndex
     const id = useGameStore.getState().takeInvitedGuest()
     const index = id ? GUEST_PROFILES.findIndex(profile => profile.id === id) : -1
     setInvited(index >= 0 ? { order: session.orderIndex, index } : null)
-  }, [playable, session.phase, session.orderIndex])
+  }, [playable, session.phase, session.orderIndex, remaining])
   const invitedGuest = invited?.order === session.orderIndex
   const guestIndex = invitedGuest ? invited.index : session.orderIndex % GUEST_PROFILES.length
   // The guest at the counter is one of the shared cast; their order lines come from the customer list
@@ -188,7 +189,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
 
   // A guest sets out whenever an order is waiting to be taken
   useEffect(() => {
-    if (session.phase !== 'entering') return
+    if (!remaining || session.phase !== 'entering') return
     if (!playable) {
       dispatchSession({ type: 'customer-ready' })
       return
@@ -204,7 +205,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
       window.clearTimeout(timer)
       window.removeEventListener('cozy-loader-done', send)
     }
-  }, [playable, session.phase, session.orderIndex])
+  }, [playable, session.phase, session.orderIndex, remaining])
 
   const onCustomerArrive = useCallback(() => {
     dispatchSession({ type: 'customer-ready' })
@@ -217,10 +218,10 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
     pendingAdvanceRef.current = false
     const current = sessionRef.current
     setReaction('none')
-    const nextRecipe = RECIPES[(current.orderIndex + 1) % RECIPES.length]
-    resetPrep(prep, nextRecipe)
-    dispatchSession({ type: 'next-order', recipe: nextRecipe })
-  }, [prep])
+    const next = playable ? queuedRecipe(current.orderIndex + 1) : RECIPES[(current.orderIndex + 1) % RECIPES.length]
+    resetPrep(prep, next)
+    dispatchSession({ type: 'next-order', recipe: next })
+  }, [prep, playable])
 
   const onCustomerDepart = useCallback(() => {
     if (pendingAdvanceRef.current) advanceToNextOrder()
@@ -242,8 +243,8 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   }, [])
 
   const startOrder = useCallback(() => {
-    if (sessionRef.current.phase !== 'ready') return
-    const missing = missingIngredients(sessionRef.current.recipe)
+    if (sessionRef.current.phase !== 'ready' || !remaining || useGameStore.getState().menuOpen) return
+    const missing = playable ? missingIngredients(sessionRef.current.recipe) : []
     if (missing.length) {
       turnAwayGuest(missing)
       return
@@ -267,39 +268,46 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
     setReaction('none')
     dispatchSession({ type: 'start-recipe' })
     setMode('prep')
-  }, [prep, turnAwayGuest])
+  }, [prep, turnAwayGuest, remaining, playable])
 
-  const finishOrder = useCallback((evaluated: OrderOutcome) => {
+  const finishOrder = useCallback((evaluated: OrderOutcome, scores: number[] = []) => {
     outcomeAt.current = performance.now()
     setOutcome(evaluated)
-    setMode('stall')
+    setMode(playable && evaluated.kind !== 'loss' ? 'pickup' : 'stall')
     setReaction(evaluated.kind === 'loss' ? 'sad' : 'happy')
+    if (!playable) return
     if (evaluated.kind !== 'loss') {
       useGrocerStore.getState().addCoins(evaluated.totalCoins)
       // The serve goes last, so an order that completes a level never also counts towards the next
       if (evaluated.kind === 'excellent') useGameStore.getState().recordEvent('excellent_order', 1)
       useGameStore.getState().recordGoldEarned(evaluated.totalCoins, 'cafe_order')
-      useGameStore.getState().recordEvent('serve_customer', 1)
+      useGameStore.getState().serveDrink(sessionRef.current.recipe, scores, evaluated.kind === 'excellent', prep.missedCut)
       cafeAudio.play(evaluated.kind === 'excellent' ? 'excellentWin' : 'win')
     } else {
       cafeAudio.play('loss')
     }
-  }, [])
+  }, [playable, prep])
+
+  useEffect(() => {
+    if (mode !== 'pickup' || menuOpen) return
+    const timer = window.setTimeout(() => setMode('stall'), matchMedia('(prefers-reduced-motion: reduce)').matches ? 650 : 2100)
+    return () => window.clearTimeout(timer)
+  }, [mode, menuOpen])
 
   const nextGuest = useCallback(() => {
     if (performance.now() - outcomeAt.current < RESULT_MIN_SECONDS * 1000) return
     if (pendingAdvanceRef.current) return
     setOutcome(null)
-    setReaction('none')
+    if (!playable) return advanceToNextOrder()
     pendingAdvanceRef.current = true
     setCustomerVisible(false)
-  }, [])
+  }, [playable, advanceToNextOrder])
 
   const completeStep = useCallback((score: number) => {
     const current = sessionRef.current
     const done = current.recipe.steps[current.stepIndex]
-    if (!done || current.phase !== 'playing') return
-    if (done.ingredientId) {
+    if (!done || current.phase !== 'playing' || prep.stepIndex !== current.stepIndex) return
+    if (playable && done.ingredientId) {
       const available = useGrocerStore.getState().pantry[done.ingredientId] ?? 0
       if (available <= 0) {
         useToastStore.getState().push({
@@ -313,16 +321,16 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
           stepScores: [...current.stepScores, 0],
           streak: current.streak,
           pantryMatches: current.pantryMatches,
-          patienceDepleted: false,
+          patienceDepleted: true,
           ...boostAtPayout(),
         })
-        dispatchSession({ type: 'serve', patienceDepleted: false })
+        dispatchSession({ type: 'serve', patienceDepleted: true })
         finishOrder(evaluated)
         return
       }
     }
-    const pantryMatch = !!done.ingredientId && useGrocerStore.getState().consumePantry(done.ingredientId)
-    if (done.ingredientId) {
+    const pantryMatch = playable && !!done.ingredientId && useGrocerStore.getState().consumePantry(done.ingredientId)
+    if (playable && done.ingredientId) {
       const left = useGrocerStore.getState().pantry[done.ingredientId] ?? 0
       if (left === 1) {
         useToastStore.getState().push({
@@ -346,8 +354,8 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
       ...boostAtPayout(),
     })
     dispatchSession({ type: 'serve', patienceDepleted: current.patience <= 0 })
-    finishOrder(evaluated)
-  }, [finishOrder, prep])
+    finishOrder(evaluated, [...current.stepScores, score])
+  }, [finishOrder, prep, playable])
 
   exposeDev('__cozyCafe', { startOrder, completeStep, nextGuest, session: sessionRef })
 
@@ -375,7 +383,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
 
   // Space takes the order and calls the next guest, like the buttons
   useEffect(() => {
-    if (mode === 'prep') return
+    if (mode !== 'stall') return
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== 'Space' || event.repeat) return
       if ((event.target as HTMLElement)?.tagName === 'BUTTON') return
@@ -391,9 +399,9 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [mode, outcome, startOrder, nextGuest])
 
-  const ordering = mode === 'stall' && session.phase === 'ready' && !outcome
+  const ordering = mode === 'stall' && session.phase === 'ready' && !outcome && remaining > 0
   const patienceLow = session.patience < 0.3
-  const orderMissing = useMemo(() => (ordering ? missingIngredients(recipe) : []), [ordering, recipe, pantry])
+  const orderMissing = useMemo(() => (playable && ordering ? missingIngredients(recipe) : []), [playable, ordering, recipe, pantry])
   const orderLow = useMemo(() => {
     if (!ordering || orderMissing.length) return []
     const ids = [...new Set(recipe.steps.map(s => s.ingredientId).filter((id): id is string => !!id))]
@@ -467,9 +475,20 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
           />
         </Canvas>
 
+        {playable && !remaining && !outcome && !menuOpen && <CounterClean onComplete={useGameStore.getState().cleanCounter} />}
+        {playable && ordering && <button className="river-dispatch" onClick={() => {
+          const game = useGameStore.getState()
+          if (!isPro) game.openMenu('premium')
+          else if (ticket?.stage === 'packed') navigateToScene('/park')
+          else if (ticket?.stage === 'accepted') game.cancelDelivery()
+          else game.acceptDelivery(recipe.id)
+        }}>
+          <b>{ticket?.stage === 'packed' ? 'Packed! Ride to the swing →' : `${isPro ? '' : 'PRO · '}Bike delivery · +${DELIVERY_FEE} gold`}</b>
+          <span>{ticket?.stage === 'accepted' ? 'Brew to pack · Cancel delivery' : ticket?.stage === 'packed' ? 'Across the bridge, by the market' : `${recipe.name} → Riverside swings`}</span>
+        </button>}
         {ordering && (
           <div className="vs-cafe-order-bubble" role="dialog" aria-label={`${customer.name} orders ${recipe.name}`}>
-            <DrinkSwatch recipe={recipe} />
+            <img className="cafe-drink-art" src={drinkArt(recipe.name)} alt="" />
             <div className="vs-cafe-order-text">
               <small>{customer.name}{invitedGuest && <em className="vs-cafe-invited"> · met you in the park</em>}</small>
               <strong>{recipe.name}, please!</strong>
@@ -519,7 +538,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
           </>
         )}
 
-        {outcome && mode === 'stall' && <ResultCard outcome={outcome} onNext={nextGuest} />}
+        {outcome && mode === 'stall' && <ResultCard outcome={outcome} onNext={nextGuest} remaining={remaining} />}
 
         {mode === 'stall' && (
           <button

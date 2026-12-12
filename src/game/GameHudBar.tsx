@@ -10,6 +10,8 @@ import { CoinIcon, MoonIcon, SunIcon, CoreIcon, MenuIcon } from '../visual-syste
 import { PremiumHudChip } from '../visual-system/ads/PremiumOffer'
 import { ActiveGoldBoost } from './ActiveGoldBoost'
 import { fetchCloudOnlineCount, getLiveOnlineCount, isSupabaseConfigured } from './supabaseSync'
+import { marketPrice } from './riverside'
+import { grocerCatalog } from '../grocerCatalog'
 
 type Props = {
   /** When true (the grocery store), renders id="coins" so the imperative grocer script can drive the number directly. */
@@ -29,6 +31,12 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
   const inGameMinutes = useGameStore(s => s.inGameMinutes)
   const openMenu = useGameStore(s => s.openMenu)
   const menuOpen = useGameStore(s => s.menuOpen)
+  const isPro = useGameStore(s => s.isPro)
+  const onboarded = useGameStore(s => s.onboarded)
+  const [hint] = useState(() => showExitToPark && !localStorage.getItem('cozy-park-discovered'))
+  useEffect(() => {
+    if (!showExitToPark && onboarded) localStorage.setItem('cozy-park-discovered', '1')
+  }, [showExitToPark, onboarded])
 
   const [popoverOpen, setPopoverOpen] = useState(false)
   const [onlineVisible, setOnlineVisible] = useState(true)
@@ -80,8 +88,13 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
   const formattedGold = displayCoins.toLocaleString()
 
   return (
-    <div className="cozy-hud-cluster" ref={popoverRef}>
-      {showExitToPark && <a className="cozy-hud-exit-park" href="/park">← Park</a>}
+    <div className={`cozy-hud-cluster${showExitToPark ? ' has-return' : ''}`} ref={popoverRef}>
+      {showExitToPark && <a className={`cozy-park-return${hint && onboarded ? ' is-new' : ''}`} href="/park">
+        <span aria-hidden="true">←</span> Back to Park
+      </a>}
+      {grocerManaged && !isPro && <button className="cozy-market-note" type="button" onClick={() => openMenu('premium')}>
+        PRO market · Matcha {grocerCatalog[0].price} → {marketPrice(grocerCatalog[0].price)} gold
+      </button>}
       {extraLeft}
 
       {/* Gold pill */}

@@ -1,11 +1,11 @@
 import * as THREE from 'three'
-import { sampleParkTerrainY } from '../../park/park-geometry'
+import { CAFE_SITE, sampleParkTerrainY } from '../../park/park-geometry'
 
 /**
  * The café stall is the park's Matcha Cart, seen from behind its own counter. These constants place
  * the real park around the stall so the view out of the café matches where it stands in the park.
  */
-export const CAFE_IN_PARK = { x: 11.4, z: -6.2, yaw: -0.36 } as const
+export const CAFE_IN_PARK = CAFE_SITE
 
 /** Ground level around the stall, under the counter. */
 export const STALL_GROUND = -1.06
@@ -45,7 +45,7 @@ export const ORDER_SPOT = new THREE.Vector3(0, STALL_GROUND, -1.85)
 
 /** Guests arrive along the park's kiosk path and leave the same way. */
 export const ARRIVAL_PATH = [
-  parkToStall(7.45, -3.15),
-  parkToStall(10.45, -4.3),
+  parkToStall(CAFE_SITE.x - 4, CAFE_SITE.z + 3.2),
+  parkToStall(CAFE_SITE.x - 1, CAFE_SITE.z + 2),
   ORDER_SPOT.clone(),
 ]

@@ -1,12 +1,16 @@
 import { PerformanceMonitor } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { Market } from './Market'
+import type { MarketStall } from './park-geometry'
+import { marketOpen } from '../../game/riverside'
+import { navigateToScene } from '../../navigation'
 import { DPad, emptyMovement, type Movement } from '../../Hud'
 import { GameHudBar } from '../../game/GameHudBar'
 import { markSceneReady } from '../../sceneLifecycle'
 import { ClarityR3FMirror } from '../../clarityCanvasMirror'
 import { getSceneDpr, isMobileViewport, isPortraitViewport } from '../../mobilePerf'
-import { useGameStore } from '../../game/gameStore'
+import { useGameStore, useVisibleUpgrades } from '../../game/gameStore'
 import { useConversationStore } from '../../game/conversation/conversationStore'
 import { useConversationFlow } from '../../game/conversation/useConversationFlow'
 import { ConversationOutcome } from '../conversation/ConversationOutcome'
@@ -40,6 +44,12 @@ function getInitialParkParams() {
   return { look, hour }
 }
 
+export interface ParkPageProps {
+  CartComponent?: ComponentType<MatchaCartSlotProps>
+  playable?: boolean
+  onEnterLocation?: (portalId: ParkPortalId) => void
+}
+
 /**
  * Living WebGL Park visual-system diorama with playable Matcha Owner,
  * WASD + 8-way DPad + Sit/Wave controls, pulsing gold portals, flowing reflective river,
@@ -49,11 +59,7 @@ export function ParkPage({
   CartComponent,
   playable = false,
   onEnterLocation,
-}: {
-  CartComponent?: ComponentType<MatchaCartSlotProps>
-  playable?: boolean
-  onEnterLocation?: (portalId: ParkPortalId) => void
-}) {
+}: ParkPageProps) {
   const initial = useMemo(() => getInitialParkParams(), [])
   const [look, setLook] = useState<ParkLook>(initial.look)
   const [dpr, setDpr] = useState(() => getSceneDpr(playable)[1])
@@ -62,9 +68,16 @@ export function ParkPage({
   const [context, setContext] = useState<ParkContextInfo>(IDLE_PARK_CONTEXT)
   const [notice, setNotice] = useState<string | null>(null)
   const menuOpen = useGameStore(state => state.menuOpen)
+  const [market, setMarket] = useState<MarketStall | null>(null)
+  const [riding, setRiding] = useState(false)
+  const [intro, setIntro] = useState(() => !localStorage.getItem('cozy-river-intro'))
+  const isPro = useGameStore(state => state.isPro)
+  const ticket = useGameStore(state => state.riverside.ticket)
+  const packed = playable && isPro && ticket?.stage === 'packed'
+  const toggleBike = useCallback(() => setRiding(controlsRef.current?.toggleBike() ?? false), [])
   const onboarded = useGameStore(state => state.onboarded)
   const inGameMinutes = useGameStore(state => state.inGameMinutes)
-  const equippedUpgrades = useGameStore(state => state.equippedUpgrades)
+  const equippedUpgrades = useVisibleUpgrades()
   const activeLook = playable ? 'colour' : look
   const [waveTarget, setWaveTarget] = useState<WaveTargetInfo | null>(null)
   const phase = useConversationStore(state => state.phase)
@@ -89,22 +102,37 @@ export function ParkPage({
   const handleInteract = useCallback(() => {
     const ctx = controlsRef.current?.interact()
     if (!ctx) return
-    if (ctx.action === 'portal') {
+    const game = useGameStore.getState()
+    if (ctx.action === 'market' && ctx.stall) {
+      if (!playable) return showNotice('Farmer’s Market · 8 AM–6 PM')
+      movementRef.current = emptyMovement()
+      setMarket(ctx.stall)
+    } else if (ctx.action === 'rack') {
+      if (!playable) return showNotice('Bike deliveries')
+      if (!game.isPro) game.openMenu('premium')
+      else if (packed) showNotice('Cycle over the bridge to the swings!')
+      else navigateToScene('/cafe')
+    } else if (ctx.action === 'swing') {
+      setRiding(false)
+      if (playable) game.recordEvent('use_swing')
+    } else if (ctx.action === 'portal') {
       if (ctx.portalId && onEnterLocation) onEnterLocation(ctx.portalId)
       else if (ctx.portalId === 'grocer') showNotice('🛒 Entered Cozy Grocer!')
       else if (ctx.portalId === 'tea') showNotice('🍵 Entered Matcha Kiosk!')
       else if (ctx.portalId === 'garden') showNotice('🌱 Inspecting Herb Garden!')
     } else if (ctx.action === 'sit') {
+      setRiding(false)
       showNotice('🪑 Taking a cozy rest on the bench')
     } else if (ctx.action === 'stand') {
       showNotice('🧍 Ready to explore!')
     }
-  }, [onEnterLocation, showNotice])
+  }, [onEnterLocation, showNotice, playable, packed])
 
   const handleWave = useCallback(() => {
     if (useConversationStore.getState().phase !== 'idle') return
     const greeted = controlsRef.current?.wave()
     if (greeted) {
+      setRiding(false)
       // Held movement keys should not carry on once the conversation is over
       movementRef.current = emptyMovement()
       setNotice(null)
@@ -115,6 +143,7 @@ export function ParkPage({
 
   const handleSitToggle = useCallback(() => {
     controlsRef.current?.toggleSit()
+    setRiding(false)
   }, [])
 
   // Keyboard controls: WASD / Arrows (8-directional), F = Wave, E/Space = Interact/Sit
@@ -131,7 +160,8 @@ export function ParkPage({
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      if (playable && (menuOpen || !onboarded)) return
+      if (playable && (menuOpen || !onboarded || market)) return
+      if (e.repeat && !keyMap[e.code]) return
       // Movement and actions wait until the conversation is over; replies use 1, 2 and 3
       if (useConversationStore.getState().phase !== 'idle') return
       const dir = keyMap[e.code]
@@ -139,7 +169,9 @@ export function ParkPage({
         movementRef.current[dir] = true
         return
       }
-      if (e.code === 'KeyF') {
+      if (e.code === 'KeyB') {
+        toggleBike()
+      } else if (e.code === 'KeyF') {
         handleWave()
       } else if (e.code === 'KeyE' || e.code === 'Space') {
         if (context.action) {
@@ -163,7 +195,7 @@ export function ParkPage({
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [context.action, handleInteract, handleWave, menuOpen, onboarded, playable])
+  }, [context.action, handleInteract, handleWave, menuOpen, onboarded, playable, market, toggleBike])
 
   useEffect(() => {
     if (!playing) return
@@ -226,7 +258,7 @@ export function ParkPage({
           />
         )}
         <Canvas
-          frameloop={playable && menuOpen ? 'never' : 'always'}
+          frameloop={playable && (menuOpen || market) ? 'never' : 'always'}
           shadows={isMobileViewport() ? true : 'soft'}
           dpr={isMobileViewport() ? Math.min(dpr, 1.25) : dpr}
           camera={{ fov: isPortraitViewport() ? 44 : 31, near: 0.4, far: 180, position: [0.2, 11.2, 28.5] }}
@@ -247,6 +279,7 @@ export function ParkPage({
             onIncline={() => setDpr(value => Math.min(getSceneDpr(playable)[1], value + 0.25))}
           />
           <ParkScene
+            onCross={playable ? () => useGameStore.getState().recordEvent('cycle_bridge') : undefined}
             look={activeLook}
             timeState={evaluateParkTime(activeHour)}
             movementRef={movementRef}
@@ -265,7 +298,20 @@ export function ParkPage({
           </div>
         )}
 
-        {!conversing && <>
+        {market && <Market stall={market} close={() => setMarket(null)} />}
+        {playable && onboarded && !conversing && !market && !menuOpen && !notice && (
+          <div className="river-invite">
+            {packed ? <>
+              <strong>Cross the bridge, then ride right to the swings</strong>
+              <button onClick={() => useGameStore.getState().cancelDelivery()}>Cancel ticket</button>
+            </> : isPro ? <strong>Farmer’s Market · {marketOpen(inGameMinutes) ? 'Open until 6 PM' : 'Opens at 8 AM'} across the bridge</strong>
+              : intro && <>
+                <button onClick={() => useGameStore.getState().openMenu('premium')}>Explore PRO → Farmer’s Market &amp; bike deliveries</button>
+                <button aria-label="Dismiss introduction" onClick={() => { setIntro(false); localStorage.setItem('cozy-river-intro','1') }}>×</button>
+              </>}
+          </div>
+        )}
+        {!conversing && !market && <>
           {/* On-Screen 8-Directional D-Pad (bottom-left of stage) */}
           <div className="vs-park-dpad-wrap">
             <DPad movement={movementRef} horizontalVerb="Move" diagonals />
@@ -273,6 +319,12 @@ export function ParkPage({
 
           {/* Actions: greet someone nearby, enter a place, sit or stand */}
           <div className="vs-park-actions">
+            {packed && riding && context.action === 'swing' && <button type="button" className="vs-park-action-btn vs-park-action-btn--primary" onClick={() => {
+              if (!controlsRef.current?.isRiding()) return
+              const paid = useGameStore.getState().deliver()
+              if (paid) showNotice(`✦ Delivered! +${paid} gold`)
+            }}>Hand over drink</button>}
+            <button type="button" className="vs-park-action-btn" onClick={toggleBike}>{riding ? 'Dismount' : 'Ride bike'}</button>
             <WaveInteraction targetName={waveTarget?.name ?? null} onWave={handleWave} />
             {context.action && (
               <button type="button" className="vs-park-action-btn vs-park-action-btn--primary" onClick={handleInteract}>

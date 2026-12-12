@@ -6,7 +6,7 @@ export function navigateToScene(path: CozyScenePath) {
   if (path === '/park') {
     const normalized = from.toLowerCase()
     if (normalized.startsWith('/grocer')) window.sessionStorage.setItem('cozy-park-entry-from', 'grocer')
-    else if (normalized.startsWith('/cafe') || normalized.startsWith('/counter')) window.sessionStorage.setItem('cozy-park-entry-from', 'tea')
+    else if (normalized === '/' || normalized.startsWith('/cafe') || normalized.startsWith('/counter')) window.sessionStorage.setItem('cozy-park-entry-from', 'tea')
     else if (normalized.startsWith('/garden')) window.sessionStorage.setItem('cozy-park-entry-from', 'garden')
   }
   window.sessionStorage.setItem('cozy-spa-transition', '1')

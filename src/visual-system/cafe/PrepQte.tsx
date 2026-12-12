@@ -83,7 +83,8 @@ export function PrepQte({ step, prep, onComplete }: Props) {
   const knife = useRef<SVGGElement>(null)
   const splash = useRef<SVGGElement>(null)
   const dots = useRef<(SVGCircleElement | null)[]>([])
-  const press = useRef<() => void>(() => {})
+  const press = useRef<(swipe?: boolean) => void>(() => {})
+  const stroke = useRef<{ id: number; x: number; y: number } | null>(null)
   const release = useRef<() => void>(() => {})
   const [flash, setFlash] = useState<{ text: string; key: number } | null>(null)
   const [chopMisses, setChopMisses] = useState(0)
@@ -144,7 +145,8 @@ export function PrepQte({ step, prep, onComplete }: Props) {
       finish(0.45)
     }
 
-    press.current = () => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    press.current = (swipe = false) => {
       if (finished) return
       const now = nowSeconds()
       const t = now - start
@@ -172,30 +174,29 @@ export function PrepQte({ step, prep, onComplete }: Props) {
         playFor(step.action)
         if (dropped >= count) finish(0.6)
       } else if (kind === 'chop' && dropped < count) {
-        const score = scoreChop(prep.aim)
+        if (now - lastChopAt < 0.24) return
+        const score = scoreChop(swipe ? 0 : prep.aim)
         lastChopAt = now
-        prep.beat = now
         if (score < 50) {
           misses += 1
+          prep.missedCut = true
           setChopMisses(misses)
           scores.push(25)
           prep.miss = now
           cafeAudio.play('chopMiss')
           void hapticImpact('heavy')
-          show(25, misses >= 2 ? 'Slip! Failed' : 'Off-cut!')
-          // Simple loss condition: 2 off-target/finger-guard slips fail the chop step
-          if (misses >= 2) {
-            prep.progress = Math.max(0.25, dropped / count)
-            finish(0.55)
-          }
+          show(25, 'Try a swipe!')
         } else {
           scores.push(score)
           dropped += 1
-          prep.progress = dropped / count
-          cafeAudio.play('chop')
-          void hapticImpact(score >= 95 ? 'medium' : 'light')
-          show(score, score >= 95 ? 'Crisp Slice!' : 'Clean Cut')
-          if (dropped >= count) finish(0.55)
+          prep.beat = now
+          timers.push(window.setTimeout(() => {
+            prep.progress = dropped / count
+            cafeAudio.play('chop')
+            void hapticImpact(score >= 95 ? 'medium' : 'light')
+            show(score, score >= 95 ? 'Crisp Slice!' : 'Clean Cut')
+            if (dropped >= count) finish(0.6)
+          }, 95))
         }
       } else if (kind === 'rhythm' && resolved < BEATS) {
         const error = t - (BEAT_LEAD + resolved * gap)
@@ -272,7 +273,8 @@ export function PrepQte({ step, prep, onComplete }: Props) {
           finish(0.4)
         }
       } else if (kind === 'chop') {
-        prep.aim = Math.sin(t * 3.6)
+        const tempo = step.fruit === 'banana' ? 3.8 : step.fruit === 'mango' ? 2.6 : 3.1
+        prep.aim = reduced || now - lastChopAt < 0.18 ? 0 : Math.sin(t * tempo) * (misses ? 0.58 : 0.85)
         const chopAnim = Math.max(0, 1 - (now - lastChopAt) / 0.18)
         const chopDropY = Math.sin(chopAnim * Math.PI) * 28
         const knifeX = CX + prep.aim * 64
@@ -283,14 +285,6 @@ export function PrepQte({ step, prep, onComplete }: Props) {
           splash.current.setAttribute('transform', `translate(${knifeX} 74) scale(${0.6 + (1 - chopAnim) * 0.8})`)
         }
         dots.current.forEach((dot, i) => dot?.setAttribute('fill', i < dropped ? COLORS.good : COLORS.track))
-        if (!finished && t > 2.2 + count * 1.45) {
-          while (dropped < count) {
-            scores.push(30)
-            dropped += 1
-          }
-          prep.progress = 1
-          finish(0.4)
-        }
       } else if (kind === 'rhythm') {
         while (!finished && resolved < BEATS && t > BEAT_LEAD + resolved * gap + BEAT_WINDOW) {
           // A missed beat still strokes the whisk, just sloppily
@@ -346,7 +340,23 @@ export function PrepQte({ step, prep, onComplete }: Props) {
     <div
       className="vs-prep-qte"
       onPointerDown={event => {
-        if (event.button === 0) press.current()
+        if (event.button !== 0 || !event.isPrimary) return
+        if (kind !== 'chop') return press.current()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        stroke.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+      }}
+      onPointerCancel={() => { stroke.current = null }}
+      onPointerUp={event => {
+        const start = stroke.current
+        if (!start || start.id !== event.pointerId) return
+        stroke.current = null
+        const rect = event.currentTarget.getBoundingClientRect()
+        const length = Math.hypot(event.clientX - start.x, event.clientY - start.y)
+        const mx = (start.x + event.clientX) / 2 - rect.left
+        const my = (start.y + event.clientY) / 2 - rect.top
+        if (length < 16) press.current()
+        else if (Math.abs(mx / rect.width - 0.46) < 0.24 && Math.abs(my / rect.height - 0.5) < 0.24) press.current(true)
+        else setFlash({ text: 'Swipe across the fruit', key: performance.now() })
       }}
       role="application"
       aria-label={`${step.label}. ${step.hint}`}
@@ -415,7 +425,7 @@ export function PrepQte({ step, prep, onComplete }: Props) {
                 <circle key={i} ref={el => { dots.current[i] = el }} cx={CX - (count - 1) * 9 + i * 18} cy={96} r={5} fill={COLORS.track} />
               ))}
               <text x={18} y={99} className="vs-prep-qte-label" style={{ fontSize: 11, fill: chopMisses > 0 ? '#c43e33' : '#6b4d35' }}>
-                {chopMisses === 0 ? '♥ ♥' : chopMisses === 1 ? '♥ ✕' : '✕ ✕'}
+                {chopMisses ? 'Swipe!' : 'Slice'}
               </text>
             </>
           )}

@@ -108,6 +108,11 @@
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
 }
 
+.garden-pour-cancel {
+  position:absolute; bottom:12px; left:50%; transform:translateX(-50%); white-space:nowrap;
+  color:white; background:#23543d; border:2px solid #fff0c9; border-radius:30px; padding:12px 20px;
+  font-weight:800; cursor:pointer;
+}
 .vs-garden-stage {
   flex: 1;
   position: relative;

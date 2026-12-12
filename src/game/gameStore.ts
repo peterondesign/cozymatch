@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import {
@@ -5,14 +6,18 @@ import {
   LEVELS,
   generateRecoveryCode,
   getLevelDef,
+  isProDecor,
   type GameEventType,
   type SceneId,
   type UpgradeCategory,
 } from './gameData'
-import { initialPantry, useGrocerStore } from '../store'
+import { initialPantry, initialStock, useGrocerStore } from '../store'
 import { useGardenStore, type GardenProgress } from '../garden/gardenStore'
 import { INITIAL_GAME_MINUTES, setTotalGameMinutes } from './gameClock'
-import { createGoldBoost, type ConversationOutcomeKind, type GoldBoost } from './goldBoost'
+import { applyGoldMultiplier, goldMultiplierAt, createGoldBoost, type ConversationOutcomeKind, type GoldBoost } from './goldBoost'
+import { grocerCatalog } from '../grocerCatalog'
+import { CLEAN_AFTER, DELIVERY_FEE, MARKET_STOCK, marketDay, marketOpen, marketPrice, migrateJourney, newRiverside, type Riverside } from './riverside'
+import type { Recipe } from '../cafe/recipes'
 import {
   mergeSaveSnapshots,
   recordCloudGoldEarning,
@@ -58,6 +63,7 @@ export type GoldEarningEntry = {
 }
 
 export type CloudSaveSnapshot = {
+  riverside?: Riverside
   onboarded: boolean
   playerName: string
   avatarId: string
@@ -90,6 +96,15 @@ export function objectiveKey(level: number, objectiveId: string): string {
 }
 
 type GameStore = {
+  riverside: Riverside
+  isPro: boolean
+  markHarvest: (ingredient: string) => void
+  cleanCounter: () => void
+  serveDrink: (recipe: Recipe, scores: number[], excellent: boolean, missedCut?: boolean) => void
+  buyMarketItem: (id: string) => string
+  acceptDelivery: (recipe: string) => void
+  cancelDelivery: () => void
+  deliver: () => number
   onboarded: boolean
   playerName: string
   avatarId: string
@@ -142,7 +157,7 @@ type GameStore = {
   equipUpgrade: (upgradeId: string) => void
   markSynced: (timestamp?: number) => void
   setSyncStatus: (state: 'idle' | 'syncing' | 'synced' | 'error', error?: string | null) => void
-  exportSnapshot: () => CloudSaveSnapshot
+  exportSnapshot: (initial?: boolean) => CloudSaveSnapshot
   applyRestoredSnapshot: (recoveryCode: string, snapshot: Partial<CloudSaveSnapshot>, meta?: { displayName?: string; avatarId?: string; currentLevel?: number; currentScene?: SceneId; goldBalance?: number }) => void
   resetAllGameData: () => void
 }
@@ -165,8 +180,19 @@ export function normalizeEquipped(raw: Partial<EquippedUpgrades> | null | undefi
   const decor = Array.isArray(raw?.decor) ? raw.decor : legacy.filter((id): id is string => !!id)
   return {
     ...merged,
-    decor: [...new Set(decor)].filter(id => owned.includes(id) && CAFE_UPGRADES.some(u => u.id === id && u.category !== 'size')),
+    decor: [...new Set(decor)].filter(id => isProDecor(id) || (owned.includes(id) && CAFE_UPGRADES.some(u => u.id === id && u.category !== 'size'))),
   }
+
+}
+
+// Save the selection even while entitlement is loading. Older gold purchases remain usable.
+export function useVisibleUpgrades() {
+  const selected = useGameStore(s => s.equippedUpgrades)
+  const owned = useGameStore(s => s.ownedUpgrades)
+  const pro = useGameStore(s => s.isPro)
+  return useMemo(() => pro ? selected : {
+    ...selected, decor: selected.decor.filter(id => owned.includes(id)),
+  }, [pro, selected, owned])
 }
 
 /** Returning saves that already cleared Level 1 should never retroactively trigger the recovery code popup. */
@@ -216,9 +242,91 @@ export function getLevelCompletion(level: number, progress: Record<string, numbe
   }
 }
 
+export function applySyncResponse(code: string, sent: CloudSaveSnapshot, response: CloudSaveSnapshot) {
+  const state = useGameStore.getState()
+  if (state.recoveryCode !== code) return false
+  const current = state.exportSnapshot()
+  // A running clock alone doesn't invalidate an autosave; a newer action does.
+  const { totalGameMinutes, inGameMinutes } = current
+  if (JSON.stringify(current) !== JSON.stringify({ ...sent, totalGameMinutes, inGameMinutes })) {
+    if (state.syncState === 'syncing') state.setSyncStatus('idle')
+    return false
+  }
+  state.applyRestoredSnapshot(code, (response.totalGameMinutes ?? 0) < (totalGameMinutes ?? 0)
+    ? { ...response, totalGameMinutes, inGameMinutes } : response)
+  return true
+}
+
 export const useGameStore = create<GameStore>()(
   persist(
-    (set, get) => ({
+    (set, get, store) => ({
+      riverside: newRiverside(),
+      isPro: false,
+      markHarvest: harvest => set(s => ({ riverside: { ...s.riverside, harvest } })),
+      cleanCounter: () => {
+        const w = get().riverside
+        if (w.served - w.cleaned < CLEAN_AFTER) return
+        set({ riverside: { ...w, cleaned: w.served } })
+        get().recordEvent('clean_counter')
+      },
+      serveDrink: (recipe, scores, excellent, missedCut = false) => {
+        const { riverside: w, currentLevel, isPro, recordEvent } = get()
+        if (w.served - w.cleaned >= CLEAN_AFTER) return
+        const fresh = !!w.harvest && recipe.steps.some(step => step.ingredientId === w.harvest)
+        const ticket = w.ticket
+        set({ riverside: {
+          ...w, served: w.served + 1, harvest: fresh ? null : w.harvest,
+          ticket: isPro && ticket?.stage === 'accepted' && ticket.recipe === recipe.id
+            ? { ...ticket, stage: 'packed' } : ticket,
+        } })
+        const credit = (event: GameEventType) => {
+          if (get().currentLevel === currentLevel) recordEvent(event)
+        }
+        if (fresh) credit('garden_drink')
+        if (recipe.steps.some(s => s.fruit)) {
+          credit('fruit_drink')
+          if (!missedCut && recipe.steps.every((s, i) => !s.fruit || scores[i] >= 65)) credit('clean_cut')
+          if (excellent) credit('excellent_fruit')
+        }
+        credit('serve_customer')
+      },
+      buyMarketItem: id => {
+        const { isPro, riverside: w, totalGameMinutes, inGameMinutes } = get()
+        const item = grocerCatalog.find(i => i.id === id)
+        if (!isPro) return 'Farmer’s Market shopping requires PRO.'
+        if (!marketOpen(inGameMinutes)) return 'The market opens at 8 AM.'
+        if (!item) return 'Item unavailable.'
+        const day = marketDay(totalGameMinutes)
+        const sold = day === w.day ? w.sold : {}
+        const count = sold[id] ?? 0
+        if (count >= MARKET_STOCK) return 'Sold out until tomorrow.'
+        const price = marketPrice(item.price)
+        const result = useGrocerStore.getState().addToPantry(id, 1, price)
+        if (!result.ok) return result.message
+        set({ riverside: { ...w, day, sold: { ...sold, [id]: count + 1 } } })
+        get().recordEvent('purchase_items')
+        return `${item.name} added to your pantry for ${price} gold.`
+      },
+      acceptDelivery: recipe => {
+        const { isPro, riverside: w } = get()
+        if (!isPro || w.ticket?.stage === 'accepted' || w.ticket?.stage === 'packed') return
+        set({ riverside: { ...w, ticket: { number: (w.ticket?.number ?? 0) + 1, recipe, stage: 'accepted' } } })
+      },
+      cancelDelivery: () => {
+        const w = get().riverside
+        if (w.ticket?.stage === 'packed' || w.ticket?.stage === 'accepted') {
+          set({ riverside: { ...w, ticket: { ...w.ticket, stage: 'cancelled' } } })
+        }
+      },
+      deliver: () => {
+        const { isPro, riverside: w, goldBoost } = get()
+        if (!isPro || w.ticket?.stage !== 'packed') return 0
+        const { total } = applyGoldMultiplier(DELIVERY_FEE, goldMultiplierAt(goldBoost))
+        set({ riverside: { ...w, ticket: { ...w.ticket, stage: 'paid' } } })
+        useGrocerStore.getState().addCoins(total)
+        get().recordGoldEarned(total, 'bike_delivery')
+        return total
+      },
       onboarded: false,
       playerName: 'Little Whisk',
       avatarId: 'avatar-1',
@@ -338,7 +446,7 @@ export const useGameStore = create<GameStore>()(
           void (async () => {
             if (!get().lastSyncedAt) {
               const synced = await syncSaveToCloud(code, get().exportSnapshot())
-              if (synced.ok) get().markSynced()
+              if (synced.ok && get().recoveryCode === code) get().markSynced()
             }
             await recordCloudGoldEarning(code, reward, entry.source)
           })().catch(() => {})
@@ -360,7 +468,7 @@ export const useGameStore = create<GameStore>()(
         void (async () => {
           if (!get().lastSyncedAt) {
             const synced = await syncSaveToCloud(code, get().exportSnapshot())
-            if (synced.ok) get().markSynced()
+            if (synced.ok && get().recoveryCode === code) get().markSynced()
           }
           await recordCloudGoldEarning(code, clean, source)
         })().catch(() => {})
@@ -397,6 +505,11 @@ export const useGameStore = create<GameStore>()(
           get().equipUpgrade(upgradeId)
           return { ok: true, message: `${upgrade.name} equipped!` }
         }
+        if (isProDecor(upgradeId)) {
+          if (!state.isPro) return { ok: false, message: 'This decoration is included with PRO.' }
+          get().equipUpgrade(upgradeId)
+          return { ok: true, message: `${upgrade.name} equipped!` }
+        }
         const grocer = useGrocerStore.getState()
         if (grocer.coins < upgrade.price) {
           return { ok: false, message: `You need ${upgrade.price - grocer.coins} more gold.` }
@@ -420,7 +533,7 @@ export const useGameStore = create<GameStore>()(
         const upgrade = CAFE_UPGRADES.find(u => u.id === upgradeId)
         if (!upgrade) return
         const state = get()
-        if (!state.ownedUpgrades.includes(upgradeId)) return
+        if (!state.ownedUpgrades.includes(upgradeId) && !(state.isPro && isProDecor(upgradeId))) return
         const category: UpgradeCategory = upgrade.category
         if (category === 'size') {
           set({ equippedUpgrades: { ...state.equippedUpgrades, size: upgradeId } })
@@ -444,12 +557,13 @@ export const useGameStore = create<GameStore>()(
       markSynced: (timestamp = Date.now()) => set({ lastSyncedAt: timestamp, syncState: 'synced', syncError: null }),
       setSyncStatus: (syncState, syncError = null) => set({ syncState, syncError }),
 
-      exportSnapshot: () => {
-        const g = get()
-        const grocer = useGrocerStore.getState()
-        const garden = useGardenStore.getState()
+      exportSnapshot: (initial = false) => {
+        const g = initial ? store.getInitialState() : get()
+        const grocer = initial ? useGrocerStore.getInitialState() : useGrocerStore.getState()
+        const garden = initial ? useGardenStore.getInitialState() : useGardenStore.getState()
         return {
           onboarded: g.onboarded,
+          riverside: g.riverside,
           playerName: g.playerName,
           avatarId: g.avatarId,
           recoveryCodeModalSeen: g.recoveryCodeModalSeen,
@@ -478,7 +592,18 @@ export const useGameStore = create<GameStore>()(
       },
 
       applyRestoredSnapshot: (recoveryCode, snapshot, meta) => {
-        const local = get().exportSnapshot()
+        const switching = recoveryCode !== get().recoveryCode
+        const baseLocal = get().exportSnapshot(switching)
+        const local = switching
+          ? {
+              ...baseLocal,
+              totalGameMinutes: snapshot.totalGameMinutes ?? snapshot.inGameMinutes ?? 0,
+              garden: {
+                clockOffsetMs: snapshot.garden?.clockOffsetMs ?? baseLocal.garden.clockOffsetMs,
+                plants: snapshot.garden?.plants ?? baseLocal.garden.plants,
+              },
+            }
+          : baseLocal
         const remoteSnapshot: Partial<CloudSaveSnapshot> = {
           ...snapshot,
           playerName: meta?.displayName ?? snapshot.playerName ?? local.playerName,
@@ -508,39 +633,38 @@ export const useGameStore = create<GameStore>()(
           useGrocerStore.setState(prev => ({
             coins: typeof merged.grocer.coins === 'number' ? merged.grocer.coins : prev.coins,
             pantry: merged.grocer.pantry ?? prev.pantry,
-            cart: [],
+            ...(switching || meta ? { cart: [], stock: initialStock() } : {}),
           }))
         }
         if (merged.garden?.plants) {
-          useGardenStore.setState(prev => ({
-            clockOffsetMs: merged.garden?.clockOffsetMs ?? prev.clockOffsetMs,
-            plants: { ...prev.plants, ...merged.garden.plants },
-          }))
+          useGardenStore.setState(merged.garden)
         }
         set(state => {
           const alreadyPassedLevel1 = merged.completedLevels.includes(1) || merged.currentLevel > 1
-          const pending = merged.recoveryCodeModalSeen === true ? false : state.recoveryCodeModalPending
-          const seen = merged.recoveryCodeModalSeen === true || (alreadyPassedLevel1 && !pending) || state.recoveryCodeModalSeen
+          const pending = !switching && !merged.recoveryCodeModalSeen && state.recoveryCodeModalPending
+          const seen = merged.recoveryCodeModalSeen === true || (alreadyPassedLevel1 && !pending) || (!switching && state.recoveryCodeModalSeen)
           return {
             onboarded: true,
             recoveryCode,
             recoveryCodeModalSeen: seen,
             recoveryCodeModalPending: pending,
-            playerName: merged.playerName || state.playerName,
-            avatarId: merged.avatarId || state.avatarId,
-            currentLevel: merged.currentLevel,
+            playerName: merged.playerName || local.playerName,
+            avatarId: merged.avatarId || local.avatarId,
+            levelUpToast: switching ? null : state.levelUpToast,
+            ...migrateJourney(merged.currentLevel, merged.completedLevels, merged.objectiveProgress),
+            riverside: merged.riverside ?? newRiverside(),
+            isPro: state.recoveryCode === recoveryCode && state.isPro,
             completedLevels: merged.completedLevels,
-            objectiveProgress: merged.objectiveProgress,
             currentScene: merged.currentScene,
             inGameMinutes: merged.inGameMinutes,
             totalGameMinutes: (() => {
-              const restoredTotal = merged.totalGameMinutes ?? state.totalGameMinutes
+              const restoredTotal = merged.totalGameMinutes ?? INITIAL_GAME_MINUTES
               setTotalGameMinutes(restoredTotal)
               return restoredTotal
             })(),
             audio: merged.audio ? { ...DEFAULT_AUDIO, ...merged.audio } : state.audio,
             ownedUpgrades: merged.ownedUpgrades?.length ? merged.ownedUpgrades : ['size_small'],
-            equippedUpgrades: normalizeEquipped(merged.equippedUpgrades, merged.ownedUpgrades?.length ? merged.ownedUpgrades : ['size_small']),
+            equippedUpgrades: normalizeEquipped(merged.equippedUpgrades, merged.ownedUpgrades),
             earningsHistory: merged.earningsHistory,
             goldBoost: merged.goldBoost,
             invitedGuests: merged.invitedGuests,
@@ -558,6 +682,8 @@ export const useGameStore = create<GameStore>()(
         useGardenStore.getState().reset()
         set({
           onboarded: false,
+          riverside: newRiverside(),
+          isPro: false,
           playerName: 'Little Whisk',
           avatarId: 'avatar-1',
           recoveryCode: generateRecoveryCode(),
@@ -595,12 +721,15 @@ export const useGameStore = create<GameStore>()(
         return {
           ...current,
           ...saved,
+          ...migrateJourney(saved.currentLevel ?? 1, saved.completedLevels ?? [], saved.objectiveProgress ?? {}),
+          isPro: false,
           ...recoveryModal,
           totalGameMinutes: total,
           equippedUpgrades: normalizeEquipped(saved.equippedUpgrades, owned),
         }
       },
       partialize: ({
+        riverside,
         onboarded,
         playerName,
         avatarId,
@@ -621,6 +750,7 @@ export const useGameStore = create<GameStore>()(
         goldBoost,
         invitedGuests,
       }) => ({
+        riverside,
         onboarded,
         playerName,
         avatarId,

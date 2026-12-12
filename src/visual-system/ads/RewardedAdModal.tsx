@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { UiButton } from '../ui/Button'
-import { GIRL_MAPS_AD, PREMIUM_OFFER, REWARDED_AD_SECONDS, type SponsoredAd } from './adCatalog'
+import { GIRL_MAPS_AD, REWARDED_AD_SECONDS, type SponsoredAd } from './adCatalog'
 import { isCrazyGamesAvailable, requestCrazyGamesRewardedAd } from '../../crazyGames'
 import './ads.css'
 
@@ -216,19 +216,10 @@ export function RewardedAdModal({
 
         {/* Footer: Reward claim button (locked until 0s) + Premium no-ads link */}
         <footer className="vs-ad-foot">
-          {onPremiumClick ? (
+          {onPremiumClick && (
             <button type="button" className="vs-ad-noads" onClick={onPremiumClick}>
-              ✦ Go Premium — No ads, forever
+              ✦ Explore PRO · Play ad-free
             </button>
-          ) : (
-            <a
-              className="vs-ad-noads"
-              href={PREMIUM_OFFER.checkoutUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              ✦ Go Premium — No ads, forever ↗
-            </a>
           )}
 
           <UiButton

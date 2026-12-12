@@ -15,6 +15,7 @@ export function GardenCropCard({
   now,
   selected,
   adBusy,
+  adFree,
   onSelect,
   onCare,
   onAd,
@@ -27,6 +28,7 @@ export function GardenCropCard({
   now: number
   selected: boolean
   adBusy: boolean
+  adFree?: boolean
   onSelect: () => void
   onCare: (actionId: string) => void
   onAd: () => void
@@ -84,7 +86,7 @@ export function GardenCropCard({
         )}
         {growing && (
           <UiButton variant="tertiary" className="vs-crop-ad" disabled={adBusy || adsLeft === 0} onClick={onAd}>
-            {adBusy ? 'Ad playing…' : adsLeft === 0 ? 'No ads left today' : `Watch ad +${GARDEN_RULES.adReward}% · ${adsLeft} left`}
+            {adBusy ? 'Ad playing…' : adsLeft === 0 ? 'No boosts left today' : `${adFree ? 'PRO boost' : 'Watch ad'} +${GARDEN_RULES.adReward}% · ${adsLeft} left`}
           </UiButton>
         )}
       </div>

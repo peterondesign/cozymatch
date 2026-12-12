@@ -113,23 +113,30 @@ export const GIRL_MAPS_AD: SponsoredAd = {
 }
 
 export const PREMIUM_OFFER = {
-  title: 'Cozy Matcha Premium',
-  badge: 'Pro',
-  headline: 'Unlock 30 premium interior and exterior decorations. No ads, forever',
-  ctaLabel: 'Unlock Premium',
-  checkoutUrl: 'https://checkout.bachs.io/pay/pl_23c5507ee271',
+  title: 'Expand your world with PRO',
+  badge: 'PRO',
+  headline: 'Shop the Farmer’s Market and ride out on bike deliveries.',
+  ctaLabel: 'Unlock PRO once',
   perks: [
     {
-      title: '30 Premium Decorations',
-      detail: 'Curated interior & exterior pieces to craft your dream tea house',
+      title: 'Farmer’s Market',
+      detail: 'Shop four riverside stalls, from Berry Patch to Tea Garden, for up to half off. Open 8 AM–6 PM.',
+      icon: '🧺',
     },
     {
-      title: 'No Ads, Forever',
-      detail: 'Enjoy uninterrupted cozy play and ad-free garden growth',
+      title: 'Bike deliveries',
+      detail: 'Pack a café order and pedal it to the swings for 75 extra gold before park boosts. Riding itself is free.',
+      icon: '🚲',
     },
     {
-      title: 'One-Time Upgrade',
-      detail: 'Keep every perk permanently across your café journey',
+      title: 'Riverside décor',
+      detail: 'Dress your counter and courtyard with six exclusive pieces, included without spending gold.',
+      icon: '🏮',
+    },
+    {
+      title: 'Ad-free play',
+      detail: 'Grow your plants without watching ads. Same daily boosts, no waiting through commercials.',
+      icon: '🌱',
     },
   ],
 } as const

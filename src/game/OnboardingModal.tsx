@@ -2,14 +2,13 @@ import { useRef, useState } from 'react'
 import { playSfx } from '../sfx'
 import { AVATARS, avatarSrc, scenePath } from './gameData'
 import { useGameStore } from './gameStore'
-import { isSupabaseConfigured, restoreSaveFromCloud, savePlayerEmail, syncSaveToCloud } from './supabaseSync'
+import { restoreSaveFromCloud, savePlayerEmail } from './supabaseSync'
 import { navigateToScene, type CozyScenePath } from '../navigation'
 import { useToastStore } from './toastStore'
 
 export function OnboardingModal() {
   const completeOnboarding = useGameStore(s => s.completeOnboarding)
   const applyRestoredSnapshot = useGameStore(s => s.applyRestoredSnapshot)
-  const markSynced = useGameStore(s => s.markSynced)
 
   const [step, setStep] = useState<'profile' | 'restore'>('profile')
   const [name, setName] = useState('')
@@ -43,15 +42,6 @@ export function OnboardingModal() {
     playSfx('menuSelect')
     const recoveryCode = useGameStore.getState().recoveryCode
     completeOnboarding(finalName, avatarId, recoveryCode)
-    if (isSupabaseConfigured()) {
-      const snap = useGameStore.getState().exportSnapshot()
-      void syncSaveToCloud(recoveryCode, snap).then(res => {
-        if (res.ok) {
-          if (res.snapshot) applyRestoredSnapshot(recoveryCode, res.snapshot)
-          markSynced()
-        }
-      })
-    }
   }
 
   const handleRestore = async (e: React.FormEvent) => {

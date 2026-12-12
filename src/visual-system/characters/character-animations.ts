@@ -13,6 +13,7 @@ export type AnimationState =
   | 'walk-nw'
   | 'wave'
   | 'sit'
+  | 'cycle'
   // Conversation
   | 'listen'
   | 'talk'
@@ -205,6 +206,18 @@ export function evaluateCharacterPose(
     return pose
   }
 
+  if (state === 'cycle') {
+    const pedal = Math.sin(time * 6 * Math.sqrt(pace))
+    pose.rootY = 0.15
+    pose.torsoPitch = 0.21
+    pose.leftHipX = -0.83 + pedal * 0.42
+    pose.rightHipX = -0.83 - pedal * 0.42
+    pose.leftKneeX = 1 - pedal * 0.6
+    pose.rightKneeX = 1 + pedal * 0.6
+    pose.leftShoulderX = pose.rightShoulderX = -1.02
+    pose.headPitch = -0.12
+    return pose
+  }
   if (state === 'sit') {
     const breath = Math.sin(time * 1.9)
     // Lower pelvis to seated height

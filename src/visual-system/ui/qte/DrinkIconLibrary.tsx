@@ -22,6 +22,10 @@ const drinks = [
   { name: 'Hot Green Tea', src: hotGreenTea, type: 'HOT', accent: '#8eab66' },
 ] as const
 
+export function drinkArt(name: string) {
+  return drinks.find(drink => drink.name === name || drink.name === `${name} Tea`)?.src
+}
+
 export function DrinkIconLibrary() {
   return (
     <section className="cozy-qte-drink-library" aria-label="Drink PNG icon library">

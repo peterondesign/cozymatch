@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { grocerCatalog, type Ingredient } from './grocerCatalog'
+import { STOCK_CAPACITY } from './game/gameData'
 
 export type CartItem = Pick<Ingredient, 'id' | 'name' | 'price' | 'icon'>
 type Result = { ok: true } | { ok: false; message: string }
@@ -36,7 +37,7 @@ type GrocerStore = {
   restockShelves: () => void
   addCoins: (amount: number) => void
   consumePantry: (ingredientId: string) => boolean
-  addToPantry: (ingredientId: string, quantity: number) => void
+  addToPantry: (ingredientId: string, quantity: number, cost?: number) => Result
 }
 
 export const useGrocerStore = create<GrocerStore>()(persist((set, get) => ({
@@ -69,15 +70,26 @@ export const useGrocerStore = create<GrocerStore>()(persist((set, get) => ({
     const total = cart.reduce((sum, item) => sum + item.price, 0)
     if (total > coins) return { ok: false, message: 'Not enough coins to check out.' }
     const nextPantry = { ...pantry }
-    for (const item of cart) nextPantry[item.id] = (nextPantry[item.id] ?? 0) + 1
+    for (const item of cart) {
+      if ((nextPantry[item.id] ?? 0) >= STOCK_CAPACITY) return { ok: false, message: `Pantry full for ${item.name}. Remove some from the cart.` }
+      nextPantry[item.id] = (nextPantry[item.id] ?? 0) + 1
+    }
     set({ coins: coins - total, cart: [], pantry: nextPantry })
     return { ok: true }
   },
   restockShelves: () => set({ stock: initialStock() }),
   addCoins: (amount) => set((state) => ({ coins: Math.max(0, state.coins + Math.round(amount)) })),
-  addToPantry: (ingredientId, quantity) => set((state) => ({
-    pantry: { ...state.pantry, [ingredientId]: (state.pantry[ingredientId] ?? 0) + quantity },
-  })),
+  addToPantry: (ingredientId, quantity, cost = 0) => {
+    const { pantry, coins } = get()
+    if (!Number.isSafeInteger(cost) || cost < 0) return { ok: false, message: 'Invalid price.' }
+    if (coins < cost) return { ok: false, message: 'Not enough gold.' }
+    const next = (pantry[ingredientId] ?? 0) + quantity
+    if (!Number.isInteger(quantity) || quantity <= 0 || next > STOCK_CAPACITY) {
+      return { ok: false, message: `Make room in your pantry first (max ${STOCK_CAPACITY} each).` }
+    }
+    set({ coins: coins - cost, pantry: { ...pantry, [ingredientId]: next } })
+    return { ok: true }
+  },
   consumePantry: (ingredientId) => {
     const count = get().pantry[ingredientId] ?? 0
     if (count <= 0) return false

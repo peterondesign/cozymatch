@@ -131,6 +131,11 @@ export function ParkVisitors({
     }
 
     const engaged = engagement ? sim.visitors.find(v => v.id === engagement.agentId) : null
+    for (const visitor of sim.visitors) {
+      if (visitor.id % 2 === 0 && visitor !== engaged && visitor.actor.animationState === 'walk') {
+        visitor.actor.animationState = 'cycle'
+      }
+    }
     if (engaged) {
       focus.player.set(player.x, player.y, player.z)
       focus.npc.set(engaged.actor.x, engaged.actor.y, engaged.actor.z)

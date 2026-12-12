@@ -7,14 +7,17 @@ import {
   CAFE_UPGRADES,
   DISCORD_URL,
   INVENTORY_CATALOG,
+  STOCK_CAPACITY,
   LEVELS,
   avatarSrc,
   getStockInfo,
+  isProDecor,
   openTallyContact,
   scenePath,
   type SceneId,
 } from './gameData'
 import {
+  applySyncResponse,
   getLevelCompletion,
   useGameStore,
   type MenuScreen,
@@ -40,35 +43,7 @@ import { PremiumMenuCard, PremiumShowcase } from '../visual-system/ads/PremiumOf
 import { navigateToScene, type CozyScenePath } from '../navigation'
 import teaJarImg from '../visual-system/ui/assets/inventory/tea-jar.png'
 import pinkFlowerImg from '../visual-system/ui/assets/personalise/pink-flower.png'
-import matchaPowderImg from '../visual-system/ui/assets/inventory/matcha-powder.png'
-import teaLeavesImg from '../visual-system/ui/assets/inventory/tea-leaves.png'
-import sugarCubesImg from '../visual-system/ui/assets/inventory/sugar-cubes.png'
-import strawberryImg from '../visual-system/ui/assets/inventory/strawberry.png'
-import blueberryImg from '../visual-system/ui/assets/inventory/blueberry.png'
-import bananaImg from '../visual-system/ui/assets/inventory/banana.png'
-import mangoImg from '../visual-system/ui/assets/inventory/mango.png'
-import peachImg from '../visual-system/ui/assets/inventory/peach.png'
-import watermelonImg from '../visual-system/ui/assets/inventory/watermelon.png'
-import fruitImg from '../visual-system/ui/assets/inventory/fruit.png'
-import milkImg from '../visual-system/ui/assets/inventory/milk.png'
-import waterImg from '../visual-system/ui/assets/inventory/water.png'
-import iceCubesImg from '../visual-system/ui/assets/inventory/ice-cubes.png'
-
-const INVENTORY_IMAGES: Record<string, string> = {
-  matcha: matchaPowderImg,
-  tea: teaLeavesImg,
-  sugar: sugarCubesImg,
-  strawberry: strawberryImg,
-  blueberry: blueberryImg,
-  banana: bananaImg,
-  mango: mangoImg,
-  peach: peachImg,
-  watermelon: watermelonImg,
-  milk: milkImg,
-  water: waterImg,
-  ice: iceCubesImg,
-  honey: teaJarImg,
-}
+import { inventoryArt } from '../visual-system/ui/inventoryArt'
 
 function inventoryBarTone(level: string): InventoryBarTone {
   if (level === 'well') return 'green'
@@ -134,6 +109,7 @@ export function PauseMenu() {
   const currentScene = useGameStore(s => s.currentScene)
   const audio = useGameStore(s => s.audio)
   const ownedUpgrades = useGameStore(s => s.ownedUpgrades)
+  const isPro = useGameStore(s => s.isPro)
   const equippedUpgrades = useGameStore(s => s.equippedUpgrades)
 
   const buyUpgrade = useGameStore(s => s.buyUpgrade)
@@ -303,7 +279,7 @@ export function PauseMenu() {
 
   const handleUpgradeAction = (upgradeId: string) => {
     setJustChanged({ id: upgradeId, key: Date.now() })
-    const owned = ownedUpgrades.includes(upgradeId)
+    const owned = ownedUpgrades.includes(upgradeId) || (isPro && isProDecor(upgradeId))
     if (owned) {
       playSfx('menuSelect')
       const upg = CAFE_UPGRADES.find(u => u.id === upgradeId)
@@ -344,12 +320,19 @@ export function PauseMenu() {
     }
     setSyncing(true)
     setSyncMessage(null)
-    const res = await syncSaveToCloud(recoveryCode, useGameStore.getState().exportSnapshot())
+    const snap = useGameStore.getState().exportSnapshot()
+    const res = await syncSaveToCloud(recoveryCode, snap)
     setSyncing(false)
     if (res.ok) {
       playSfx('copy')
-      if (res.snapshot) applyRestoredSnapshot(recoveryCode, res.snapshot)
-      markSynced()
+      if (res.snapshot) {
+        if (!applySyncResponse(recoveryCode, snap, res.snapshot)) {
+          setSyncMessage('Newer local progress kept — sync again to upload.')
+          return
+        }
+      } else {
+        markSynced()
+      }
       setSyncMessage('Café synced to the cloud!')
     } else {
       setSyncMessage(`Sync failed: ${res.error}`)
@@ -390,8 +373,9 @@ export function PauseMenu() {
   const tabHint = UPGRADE_TABS.find(tab => tab.id === upgradeTab)?.hint
 
   const renderUpgradeCard = (upg: (typeof CAFE_UPGRADES)[number]) => {
-    const owned = ownedUpgrades.includes(upg.id)
-    const equipped = upg.category === 'size' ? equippedUpgrades.size === upg.id : equippedUpgrades.decor.includes(upg.id)
+    const exclusive = isProDecor(upg.id)
+    const owned = ownedUpgrades.includes(upg.id) || (exclusive && isPro)
+    const equipped = owned && (upg.category === 'size' ? equippedUpgrades.size === upg.id : equippedUpgrades.decor.includes(upg.id))
     const shortBy = Math.max(0, upg.price - coins)
     const state = equipped ? 'is-equipped' : owned ? 'is-owned' : shortBy > 0 ? 'is-locked' : 'is-ready'
     const popped = justChanged?.id === upg.id
@@ -404,7 +388,7 @@ export function PauseMenu() {
         <div className="cozy-upg-art">
           <UpgradePreviewArt kind={upg.previewKind} upgradeId={upg.id} />
           {equipped && <span className="cozy-upg-badge" aria-label="Equipped">✓</span>}
-          {!owned && <span className="cozy-upg-tag"><span className="cozy-coin-dot" aria-hidden="true" />{upg.price.toLocaleString()}</span>}
+          {!owned && <span className="cozy-upg-tag">{exclusive ? 'PRO' : <><span className="cozy-coin-dot" aria-hidden="true" />{upg.price.toLocaleString()}</>}</span>}
         </div>
         <div className="cozy-upg-meta">
           <strong>{upg.name}</strong>
@@ -414,7 +398,7 @@ export function PauseMenu() {
           <span className="cozy-upg-price">
             {equipped ? 'In your café' : owned ? 'Owned' : shortBy > 0 ? `Need ${shortBy.toLocaleString()} more` : ''}
           </span>
-          {!owned && shortBy > 0 && upg.price >= 10000 ? (
+          {!owned && exclusive ? (
             <UiButton
               variant="secondary"
               className="cozy-upg-btn"
@@ -423,7 +407,7 @@ export function PauseMenu() {
                 setScreen('premium')
               }}
             >
-              ✦ Pro
+              Explore PRO
             </UiButton>
           ) : (
             <UiButton
@@ -592,8 +576,8 @@ export function PauseMenu() {
                       key={item.id}
                       name={item.name}
                       count={qty}
-                      total={20}
-                      image={INVENTORY_IMAGES[item.id] ?? matchaPowderImg}
+                      total={STOCK_CAPACITY}
+                      image={inventoryArt(item.id)}
                       barTone={inventoryBarTone(stock.level)}
                       warning={stock.level === 'low'}
                     />
@@ -609,8 +593,8 @@ export function PauseMenu() {
                       key={item.id}
                       name={item.name}
                       count={qty}
-                      total={20}
-                      image={INVENTORY_IMAGES[item.id] ?? matchaPowderImg}
+                      total={STOCK_CAPACITY}
+                      image={inventoryArt(item.id)}
                       barTone={inventoryBarTone(stock.level)}
                       warning={stock.level === 'low'}
                     />

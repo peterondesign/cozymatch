@@ -13,6 +13,7 @@ create table if not exists public.players (
   recovery_code_hash text not null unique,
   display_name text not null check (char_length(trim(display_name)) between 1 and 32),
   avatar_id text not null default 'avatar-1',
+  is_pro boolean not null default false,
   current_level integer not null default 1 check (current_level between 1 and 99),
   current_scene text not null default 'park' check (current_scene in ('park', 'grocer', 'cafe', 'garden')),
   gold_balance integer not null default 500 check (gold_balance >= 0),
@@ -68,6 +69,13 @@ alter table public.players enable row level security;
 alter table public.gold_earnings enable row level security;
 
 revoke all on public.players from anon, authenticated;
+create or replace function public.player_has_pro(p_code_hash text)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select exists(select 1 from public.players where recovery_code_hash = p_code_hash and is_pro);
+$$;
+revoke all on function public.player_has_pro(text) from public;
+grant execute on function public.player_has_pro(text) to anon, authenticated;
 revoke all on public.gold_earnings from anon, authenticated;
 
 -- ============================================================================

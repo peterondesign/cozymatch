@@ -51,8 +51,14 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
 
   // Initial playable loads also use the 450ms fallback-only threshold.
   useEffect(() => {
+    const ready = () => {
+      if (!loaderWasShown.current) markLoaderDone()
+    }
+    window.addEventListener('cozy-scene-ready', ready)
+    if (isSceneReady()) ready()
     scheduleLoaderFallback()
     return () => {
+      window.removeEventListener('cozy-scene-ready', ready)
       if (loaderDelayTimer.current !== null) {
         window.clearTimeout(loaderDelayTimer.current)
         loaderDelayTimer.current = null
@@ -68,8 +74,9 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
       previousPlayablePath.current = next
       if (next === previous) return
       setPathname(next)
-      if (!new URLSearchParams(location.search).has('noloader') && !next.startsWith('/visual-system')) {
+      if (!next.startsWith('/visual-system')) {
         resetSceneReady()
+        loaderWasShown.current = false
         setVisible(false)
         setFading(false)
         setError(null)

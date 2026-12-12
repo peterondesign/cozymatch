@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { VesselKind } from '../../../cafe/recipes'
 import type { DrinkLook } from '../../../cafe/drink'
+import type { PrepState } from './prepState'
 
 /** Where the vessel sits on the mat while a drink is being prepared. */
 export const STATION = new THREE.Vector3(-0.05, 0.05, 0.32)
@@ -61,4 +62,16 @@ export function clampInsideVessel(
 export function vesselOffset(drink: DrinkLook, out: THREE.Vector3) {
   const k = drink.served * drink.served * (3 - 2 * drink.served)
   return out.set(0, Math.sin(Math.PI * k) * 0.2, -k * 0.92)
+}
+
+/** Move the actual layered drink into the guest's grip, keeping its surface level as they turn. */
+export function carryVessel(group: THREE.Group, prep: PrepState, offset: THREE.Vector3) {
+  const { pickup, handPosition, recipe } = prep
+  const spec = VESSELS[recipe.vessel]
+  const radius = innerRadiusAt(recipe.vessel, spec.height * 0.46)
+  const fit = THREE.MathUtils.clamp((prep.gripWidth * 0.5 - 0.085) / radius, 0.33, 0.82)
+  const scale = THREE.MathUtils.lerp(1, fit, pickup)
+  group.scale.setScalar(scale)
+  group.position.copy(STATION).add(offset).lerp(handPosition, pickup)
+  group.position.y -= spec.height * 0.46 * scale * pickup
 }

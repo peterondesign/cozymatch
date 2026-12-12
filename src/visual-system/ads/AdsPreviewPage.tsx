@@ -86,7 +86,7 @@ export function AdsPreviewPage() {
         <PremiumMenuCard onClick={() => setLastEvent('Tapped Menu Premium card')} />
 
         <h2>Premium Screen</h2>
-        <PremiumShowcase />
+        <PremiumShowcase preview />
       </section>
 
       <RewardedAdModal

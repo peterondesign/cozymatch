@@ -8,6 +8,7 @@ export function markSceneReady() {
 
 export function resetSceneReady() {
   ready = false
+  loaderDone = false
   window.dispatchEvent(new Event('cozy-scene-loading'))
 }
 

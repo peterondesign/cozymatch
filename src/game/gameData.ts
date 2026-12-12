@@ -12,6 +12,8 @@ export function openTallyContact() {
 export type SceneId = 'park' | 'grocer' | 'cafe' | 'garden'
 
 export type GameEventType =
+  | 'fruit_drink' | 'clean_cut' | 'excellent_fruit' | 'garden_drink'
+  | 'water_crop' | 'cycle_bridge' | 'use_swing' | 'clean_counter'
   | 'visit_grocer'
   | 'purchase_items'
   | 'serve_customer'
@@ -180,28 +182,56 @@ export const LEVELS: LevelDef[] = [
   },
   {
     level: 11,
-    title: 'Kyoto Guild Recognition',
-    subtitle: 'Only the grandest tea houses earn the guild seal',
-    lesson: 'Expand your café and build a legendary reputation',
+    title: 'Fresh Cuts',
+    subtitle: 'A little fruit, a steady hand',
+    lesson: 'Slice on the green cue and serve fruit drinks',
     rewardGold: 1200,
     recommendedScene: 'cafe',
     objectives: [
-      { id: 'upgrade_4', label: 'Buy two café upgrades', eventType: 'buy_upgrade', target: 2 },
-      { id: 'excellent_12', label: 'Serve twelve excellent drinks', eventType: 'excellent_order', target: 12 },
-      { id: 'earn_3500', label: 'Earn 3,500 gold at the counter', eventType: 'earn_gold', target: 3500 },
+      { id: 'fruit', label: 'Serve two fruit drinks', eventType: 'fruit_drink', target: 2 },
+      { id: 'slice', label: 'Serve a drink with clean cuts', eventType: 'clean_cut', target: 1 },
     ],
   },
   {
     level: 12,
-    title: 'Eternal Tea Sanctuary',
-    subtitle: 'A landmark matcha estate celebrated across the valley',
-    lesson: 'Complete the ultimate matcha sanctuary',
-    rewardGold: 2500,
+    title: 'From the Garden',
+    subtitle: 'The shortest path from garden to glass',
+    lesson: 'Harvest an ingredient and use it in a drink',
+    rewardGold: 750,
+    recommendedScene: 'garden',
+    objectives: [
+      { id: 'water', label: 'Water a crop', eventType: 'water_crop', target: 1 },
+      { id: 'grow', label: 'Harvest a crop', eventType: 'harvest_garden', target: 1 },
+      { id: 'fresh', label: 'Serve a drink with your harvest', eventType: 'garden_drink', target: 1 },
+    ],
+  },
+  {
+    level: 13, title: 'Along the River', subtitle: 'A day out on two wheels',
+    lesson: 'Ride across the bridge and find the swings',
+    rewardGold: 500, recommendedScene: 'park',
+    objectives: [
+      { id: 'bridge', label: 'Cycle across the bridge', eventType: 'cycle_bridge', target: 1 },
+      { id: 'swing', label: 'Take a turn on the swing', eventType: 'use_swing', target: 1 },
+    ],
+  },
+  {
+    level: 14, title: 'Closing Sparkle', subtitle: 'Leave the counter gleaming',
+    lesson: 'Clean the counter after every ten drinks',
+    rewardGold: 850, recommendedScene: 'cafe',
+    objectives: [
+      { id: 'serve', label: 'Serve three drinks', eventType: 'serve_customer', target: 3 },
+      { id: 'wipe', label: 'Wipe down the counter', eventType: 'clean_counter', target: 1 },
+    ],
+  },
+  {
+    level: 15, title: 'Riverside Tea House', subtitle: 'Bring the whole neighbourhood together',
+    lesson: 'Make a friend, pick fresh ingredients and perfect a fruit drink',
+    rewardGold: 1500,
     recommendedScene: 'cafe',
     objectives: [
-      { id: 'upgrade_5', label: 'Buy three café upgrades', eventType: 'buy_upgrade', target: 3 },
-      { id: 'excellent_25', label: 'Serve twenty-five excellent drinks', eventType: 'excellent_order', target: 25 },
-      { id: 'earn_12000', label: 'Earn 12,000 gold at the counter', eventType: 'earn_gold', target: 12000 },
+      { id: 'excellent', label: 'Serve an excellent fruit drink', eventType: 'excellent_fruit', target: 1 },
+      { id: 'chat', label: 'Chat with a park visitor', eventType: 'converse', target: 1 },
+      { id: 'fresh', label: 'Use your harvest in a drink', eventType: 'garden_drink', target: 1 },
     ],
   },
 ]
@@ -235,12 +265,12 @@ export type StockInfo = {
   percent: number
 }
 
-export const STOCK_CAPACITY = 30
+export const STOCK_CAPACITY = 100
 
 export function getStockInfo(quantity: number): StockInfo {
   const qty = Math.max(0, Math.floor(quantity))
   const percent = qty === 0 ? 0 : Math.min(100, Math.round((qty / STOCK_CAPACITY) * 100))
-  if (qty >= STOCK_CAPACITY) return { level: 'well', label: 'Well stocked', percent: 100 }
+  if (qty >= 30) return { level: 'well', label: 'Well stocked', percent }
   if (qty >= 6) return { level: 'moderate', label: 'Moderate stock', percent }
   if (qty >= 1) return { level: 'low', label: 'Low stock', percent: Math.max(8, percent) }
   return { level: 'empty', label: 'Out of stock', percent: 0 }
@@ -286,7 +316,7 @@ export type CafeUpgrade = {
     | 'decor'
 }
 
-export const CAFE_UPGRADES: CafeUpgrade[] = [
+const upgrades: CafeUpgrade[] = [
   // Café size
   {
     id: 'size_small',
@@ -301,7 +331,7 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     category: 'size',
     name: 'Medium café',
     subtitle: 'Arched tile-roof café · glass storefront & pastry case',
-    price: 800,
+    price: 400,
     previewKind: 'medium-cafe',
   },
   {
@@ -309,7 +339,7 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     category: 'size',
     name: 'Large café',
     subtitle: 'Grand two-story pagoda tea house · moon gate & zen garden',
-    price: 3200,
+    price: 1000,
     previewKind: 'large-cafe',
   },
   {
@@ -317,7 +347,7 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     category: 'size',
     name: 'Grand Matcha Pavilion',
     subtitle: 'Courtyard tea estate · gilded pagoda eaves & stone lanterns',
-    price: 18500,
+    price: 1800,
     previewKind: 'large-cafe',
   },
   {
@@ -325,7 +355,7 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     category: 'size',
     name: 'Imperial Tea Conservatory',
     subtitle: 'Glasshouse sanctuary · koi reflection pond & ceremonial hall',
-    price: 45000,
+    price: 2800,
     previewKind: 'large-cafe',
   },
   {
@@ -333,7 +363,7 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     category: 'size',
     name: 'Celestial Sakura Sanctuary',
     subtitle: 'Skyline matcha estate · golden torii & eternal blossom grove',
-    price: 95000,
+    price: 4200,
     previewKind: 'large-cafe',
   },
   // Exterior
@@ -432,17 +462,17 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
   { id: 'interior_chawan_set', category: 'interior', name: 'Premium Chawan Set', subtitle: 'Stacked tea bowls, a caddy and a bamboo scoop', price: 220, previewKind: 'decor' },
   { id: 'interior_table_lantern', category: 'interior', name: 'Andon Table Lantern', subtitle: 'A softly glowing paper lantern for the counter', price: 160, previewKind: 'decor' },
   { id: 'interior_mat_premium', category: 'interior', name: 'Indigo-Bordered Prep Mat', subtitle: 'A tatami-weave mat with a woven indigo edge', price: 180, previewKind: 'decor' },
-  { id: 'interior_golden_whisk', category: 'interior', name: "Master's Golden Chasen", subtitle: 'Gilded ceremonial tea bowls and heritage whisk set', price: 14000, previewKind: 'chandelier' },
-  { id: 'interior_scroll_alcove', category: 'interior', name: 'Kyoto Calligraphy Alcove', subtitle: 'Hand-inked tea scroll framed in warm cedar & soft glow', price: 28000, previewKind: 'lanterns' },
-  { id: 'interior_imperial_tea_chest', category: 'interior', name: 'Imperial Kyoto Tea Vault', subtitle: 'Heirloom lacquer chest of first-harvest ceremonial matcha', price: 52000, previewKind: 'sakura-bonsai' },
+  { id: 'interior_golden_whisk', category: 'interior', name: 'Ceremonial Matcha Set', subtitle: 'A second chawan set for the left counter', price: 0, previewKind: 'decor' },
+  { id: 'interior_scroll_alcove', category: 'interior', name: 'East Tea Shelf', subtitle: 'Cedar shelves and colourful tea tins', price: 0, previewKind: 'decor' },
+  { id: 'interior_imperial_tea_chest', category: 'interior', name: 'Tea Ceremony Corner', subtitle: 'A lantern-lit tea service', price: 0, previewKind: 'decor' },
   // More exterior
   { id: 'exterior_baskets', category: 'exterior', name: 'Hanging Flower Baskets', subtitle: 'Overflowing baskets on either side of the canopy', price: 200, previewKind: 'decor' },
   { id: 'exterior_sign', category: 'exterior', name: 'Wooden Hanging Sign', subtitle: 'An oak sign with the leaf mark for passers-by', price: 170, previewKind: 'decor' },
   { id: 'exterior_post_lanterns', category: 'exterior', name: 'Path Lanterns', subtitle: 'Two glowing lantern posts welcoming guests', price: 240, previewKind: 'decor' },
   { id: 'exterior_awning_rose', category: 'exterior', name: 'Rose Awning & Noren', subtitle: 'Recolours the awning and the noren in dusty rose', price: 300, previewKind: 'decor' },
-  { id: 'exterior_stone_lanterns', category: 'exterior', name: 'Yukimi Stone Lanterns', subtitle: 'Hand-carved garden lanterns lining the forecourt path', price: 16000, previewKind: 'lanterns' },
-  { id: 'exterior_koi_basin', category: 'exterior', name: 'Bamboo Water Basin', subtitle: 'Tranquil courtyard stone basin & cedar bench nook', price: 32000, previewKind: 'matcha-ferns' },
-  { id: 'exterior_sakura_arch', category: 'exterior', name: 'Grand Blossom Archway', subtitle: 'A sweeping sakura entrance framing your tea house', price: 64000, previewKind: 'sakura-booths' },
+  { id: 'exterior_stone_lanterns', category: 'exterior', name: 'Garden Lanterns', subtitle: 'A welcoming pair of lanterns along the path', price: 0, previewKind: 'decor' },
+  { id: 'exterior_koi_basin', category: 'exterior', name: 'Courtyard Nook', subtitle: 'A quiet spot for tea outside', price: 0, previewKind: 'decor' },
+  { id: 'exterior_sakura_arch', category: 'exterior', name: 'Riverside Sakura Booth', subtitle: 'A second blossom-shaded booth for guests', price: 0, previewKind: 'decor' },
   {
     id: 'seating_stools',
     category: 'seating',
@@ -518,6 +548,13 @@ export const CAFE_UPGRADES: CafeUpgrade[] = [
     previewKind: 'sakura-bonsai',
   },
 ]
+
+export const CAFE_UPGRADES = upgrades.map(item => item.category === 'size'
+  ? item : { ...item, price: Math.round(item.price / 10) * 5 })
+
+export function isProDecor(id: string) {
+  return CAFE_UPGRADES.some(item => item.id === id && item.category !== 'size' && item.price === 0)
+}
 
 const CODE_WORDS_A = [
   'MATCHA', 'SENCHA', 'HOJICHA', 'GENMAI', 'YUZU', 'SAKURA', 'BAMBOO', 'CHASEN',

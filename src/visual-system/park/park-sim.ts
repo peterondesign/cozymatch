@@ -1,4 +1,4 @@
-import { getBridgeLayout, getParkRiverCurve, parkRiverHalfWidth, sampleParkTerrainY } from './park-geometry'
+import { CAFE_SITE, GARDEN_SITE, GROCER_SITE, MARKET_STALLS, MILL_SITE, SWING_SITE, getBridgeLayout, getParkRiverCurve, parkRiverHalfWidth, sampleParkTerrainY, type MarketStall } from './park-geometry'
 import type { Movement } from '../../Hud'
 import type { AnimationState } from '../characters/character-animations'
 
@@ -21,8 +21,9 @@ export interface ParkBenchSpot {
 }
 
 export interface ParkContextInfo {
-  action: 'portal' | 'sit' | 'stand' | null
+  action: 'portal' | 'sit' | 'stand' | 'market' | 'swing' | 'rack' | null
   portalId?: ParkPortalId
+  stall?: MarketStall
   benchIndex?: number
   label: string
 }
@@ -30,9 +31,9 @@ export interface ParkContextInfo {
 export const IDLE_PARK_CONTEXT: ParkContextInfo = { action: null, label: '' }
 
 export const PARK_PORTALS: ParkPortalSpot[] = [
-  { id: 'grocer', x: -10.2, z: -5.2, radius: 2.8, label: '🛒 Enter Grocer' },
-  { id: 'tea', x: 10.6, z: -4.4, radius: 2.8, label: '🍵 Enter Matcha Café' },
-  { id: 'garden', x: -10.2, z: 3.4, radius: 2.7, label: '🌱 Inspect Garden' },
+  { id: 'grocer', x: -13, z: -7.4, radius: 2.8, label: '🛒 Enter Grocer' },
+  { id: 'tea', x: 13.8, z: -6, radius: 2.8, label: '🍵 Enter Matcha Café' },
+  { id: 'garden', x: -13.2, z: 3.9, radius: 2.7, label: '🌱 Inspect Garden' },
 ]
 
 export const PARK_BENCHES: ParkBenchSpot[] = [
@@ -41,11 +42,14 @@ export const PARK_BENCHES: ParkBenchSpot[] = [
 ]
 
 const SOLID_OBSTACLES: { x: number; z: number; rx: number; rz: number }[] = [
-  { x: -11.2, z: -8.0, rx: 4.2, rz: 2.9 }, // Grocer
-  { x: 11.4, z: -6.4, rx: 2.4, rz: 2.0 },  // Matcha Kiosk
-  { x: -11.8, z: 2.8, rx: 1.6, rz: 1.4 },  // Garden bed
+  ...MARKET_STALLS.map(({x,z}) => ({ x, z, rx: 2.05, rz: 1.04 })),
+  { ...SWING_SITE, rx: 1.2, rz: 0.5 },
+  { ...MILL_SITE, rx: 1.5, rz: 1.5 },
+  { ...GROCER_SITE, rx: 4.2, rz: 2.9 },
+  { ...CAFE_SITE, rx: 2.4, rz: 2.0 },
+  { ...GARDEN_SITE, rx: 1.6, rz: 1.4 },
   { x: -0.9, z: -0.4, rx: 0.9, rz: 0.8 },  // Meadow boulder
-  { x: 8.2, z: 2.6, rx: 0.8, rz: 0.7 },    // East boulder
+  { x: 10.1, z: 2.6, rx: 0.8, rz: 0.7 },   // East boulder
   { x: 0.25, z: -7.65, rx: 1.5, rz: 0.85 }, // Park ad noticeboard between grocer & café
   // Park benches (solid backrest/body so players cannot pass through, while leaving seatZ reachable)
   { x: 1.4, z: -3.02, rx: 0.88, rz: 0.24 },
@@ -60,13 +64,17 @@ const SOLID_OBSTACLES: { x: number; z: number; rx: number; rz: number }[] = [
   { x: -3.6, z: -9.8, rx: 0.55, rz: 0.55 },
   { x: 4.2, z: -9.2, rx: 0.55, rz: 0.55 },
   { x: -16.2, z: -0.8, rx: 0.55, rz: 0.55 },
-  { x: 15.6, z: 5.2, rx: 0.55, rz: 0.55 },
-  { x: 11.4, z: 9.6, rx: 0.55, rz: 0.55 },
-  { x: -16.2, z: -10.4, rx: 0.6, rz: 0.6 },
+  { x: 21, z: -9, rx: 0.55, rz: 0.55 },
+  { x: -10, z: 10.6, rx: 0.55, rz: 0.55 },
+  { x: -20, z: -12, rx: 0.6, rz: 0.6 },
   { x: 1.2, z: -13.6, rx: 0.5, rz: 0.5 },
 ]
 
 export interface ParkPlayerSim {
+  riding: boolean
+  swinging: boolean
+  bridgeEntry: number
+  crossedByBike: boolean
   x: number
   y: number
   z: number
@@ -80,11 +88,11 @@ export interface ParkPlayerSim {
 
 const PORTAL_EXIT_SPAWNS: Record<ParkPortalId, { x: number; z: number; yaw: number }> = {
   // Right outside the Grocer door, facing outward into the park
-  grocer: { x: -9.8, z: -4.2, yaw: 0.3 },
+  grocer: { x: -12.7, z: -6.9, yaw: 0.3 },
   // Right outside the Matcha Café kiosk, facing outward into the park
-  tea: { x: 10.2, z: -3.5, yaw: -0.45 },
+  tea: { x: 13.5, z: -5.6, yaw: -0.45 },
   // Right beside the Herb Garden entrance, facing outward toward the meadow
-  garden: { x: -9.4, z: 3.4, yaw: 1.4 },
+  garden: { x: -12.7, z: 4, yaw: 1.4 },
 }
 
 export function createInitialPlayerSim(fromPortal?: ParkPortalId | null): ParkPlayerSim {
@@ -98,6 +106,7 @@ export function createInitialPlayerSim(fromPortal?: ParkPortalId | null): ParkPl
   }
   const spawn = entry ? PORTAL_EXIT_SPAWNS[entry] : { x: -2.4, z: 0.4, yaw: 0.2 }
   return {
+    riding: false, swinging: false, bridgeEntry: 0, crossedByBike: false,
     x: spawn.x,
     y: sampleParkTerrainY(spawn.x, spawn.z) + 0.04,
     z: spawn.z,
@@ -130,19 +139,13 @@ export function isPointOnBridge(x: number, z: number): { onBridge: boolean; y: n
 
 /** Outside the park or inside a building, tree or other solid object (the river is not counted) */
 export function isParkPointBlocked(x: number, z: number): boolean {
-  if (x < -20 || x > 20 || z < -14 || z > 11.5) return true
+  if (x < -25 || x > 22.8 || z < -15 || z > 15.5) return true
   return SOLID_OBSTACLES.some(obs => ((x - obs.x) / obs.rx) ** 2 + ((z - obs.z) / obs.rz) ** 2 < 1)
 }
 
 export function isParkPointWalkable(x: number, z: number): boolean {
-  if (x < -20 || x > 20 || z < -14 || z > 11.5) return false
   if (isPointOnBridge(x, z).onBridge) return true
-
-  for (const obs of SOLID_OBSTACLES) {
-    const nx = (x - obs.x) / obs.rx
-    const nz = (z - obs.z) / obs.rz
-    if (nx * nx + nz * nz < 1) return false
-  }
+  if (isParkPointBlocked(x, z)) return false
 
   // Check distance to organic river curve so player crosses ONLY via the wooden bridge
   for (const sample of riverSamples()) {
@@ -158,7 +161,7 @@ function riverSamples() {
   if (riverCache) return riverCache
   const curve = getParkRiverCurve()
   const pt = curve.getPoint(0)
-  const samples = 48
+  const samples = 160
   riverCache = []
   for (let i = 0; i <= samples; i++) {
     const t = i / samples
@@ -169,6 +172,11 @@ function riverSamples() {
 }
 
 export function computeParkContext(sim: ParkPlayerSim): ParkContextInfo {
+  if (sim.swinging) return { action: 'stand', label: 'Hop off' }
+  const stall = MARKET_STALLS.find(s => Math.hypot(sim.x - s.x, sim.z - s.z - 0.3) < 2.18)
+  if (stall) return { action: 'market', stall, label: `Shop · ${stall.name}` }
+  if (Math.hypot(sim.x - SWING_SITE.x, sim.z - SWING_SITE.z + 0.4) < 2.35) return { action: 'swing', label: 'Ride swing' }
+  if (Math.hypot(sim.x - 7, sim.z + 3.2) < 1.9) return { action: 'rack', label: 'Bike deliveries' }
   if (sim.sittingBench !== null) {
     return { action: 'stand', benchIndex: sim.sittingBench, label: '🧍 Stand Up' }
   }
@@ -196,6 +204,11 @@ function lerpAngle(a: number, b: number, t: number): number {
 export const PLAYER_WALK_SPEED = 3.2
 
 export function stepPlayerSim(sim: ParkPlayerSim, movement: Movement, dt: number): void {
+  if (sim.swinging) {
+    sim.walkSpeed = 0
+    sim.animationState = 'sit'
+    return
+  }
   const clampedDt = Math.min(dt, 0.05)
 
   if (sim.waveTimer > 0) {
@@ -228,7 +241,7 @@ export function stepPlayerSim(sim: ParkPlayerSim, movement: Movement, dt: number
     const nx = dx / len
     const nz = dz / len
     // Ease into the stride rather than starting at full pace
-    const speed = sim.walkSpeed + (PLAYER_WALK_SPEED - sim.walkSpeed) * (1 - Math.exp(-clampedDt * 8))
+    const speed = sim.walkSpeed + (PLAYER_WALK_SPEED * (sim.riding ? 1.6 : 1) - sim.walkSpeed) * (1 - Math.exp(-clampedDt * 8))
     const nextX = sim.x + nx * speed * clampedDt
     const nextZ = sim.z + nz * speed * clampedDt
 
@@ -261,5 +274,17 @@ export function stepPlayerSim(sim: ParkPlayerSim, movement: Movement, dt: number
     sim.y = isPointOnBridge(sim.x, sim.z).y
     sim.walkSpeed = 0
     sim.animationState = sim.waveTimer > 0 ? 'wave' : 'idle'
+  }
+  if (!sim.riding) {
+    sim.bridgeEntry = 0
+    return
+  }
+  sim.animationState = 'cycle'
+  const bridge = getBridgeLayout()
+  const along = (sim.x - bridge.center.x) * bridge.crossDir.x + (sim.z - bridge.center.z) * bridge.crossDir.z
+  if (!isPointOnBridge(sim.x, sim.z).onBridge) sim.bridgeEntry = 0
+  else if (Math.abs(along) >= bridge.span * 0.44) {
+    if (sim.bridgeEntry && sim.bridgeEntry !== Math.sign(along)) sim.crossedByBike = true
+    sim.bridgeEntry = Math.sign(along)
   }
 }

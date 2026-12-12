@@ -34,6 +34,11 @@ const STALL_POSITION = new THREE.Vector3(
 // a glass is seen from the side so its layers read. The look point sits low to keep the vessel
 // in the upper-middle of the frame, clear of the QTE under it.
 const PREP_VIEWS = {
+  pickup: {
+    look: new THREE.Vector3(0, 1.07, -1.22),
+    offset: new THREE.Vector3(0.96, 0.75, 6.8),
+    halfHeight: 1.36,
+  },
   open: {
     look: new THREE.Vector3(STATION.x, STATION.y + 0.5, STATION.z - 0.05),
     offset: new THREE.Vector3(0.12, 4.9, 6.3),
@@ -46,9 +51,9 @@ const PREP_VIEWS = {
   },
   // Dedicated intimate culinary angle centered on the chopping board, hands, knife & adjacent vessel
   chop: {
-    look: new THREE.Vector3(STATION.x - 0.56, STATION.y + 0.16, STATION.z + 0.12),
-    offset: new THREE.Vector3(0.35, 3.65, 3.9),
-    halfHeight: 1.32,
+    look: new THREE.Vector3(STATION.x - 0.8, STATION.y + 0.18, STATION.z + 0.32),
+    offset: new THREE.Vector3(0.12, 4.6, 2.3),
+    halfHeight: 0.76,
   },
 }
 const FOCUS: [number, number, number] = [STATION.x, STATION.y + 0.66, STATION.z]
@@ -126,6 +131,7 @@ function CafeLights({ look, playable }: { look: Look; playable: boolean }) {
 function CameraRig({ mode, prep, resetSignal }: { mode: Mode; prep: PrepState; resetSignal: number }) {
   const camera = useThree(state => state.camera) as THREE.PerspectiveCamera
   const controls = useThree(state => state.controls) as OrbitControlsImpl | null
+  const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const anim = useMemo(() => ({
     t: 1,
     target: 'stall' as Mode,
@@ -150,17 +156,19 @@ function CameraRig({ mode, prep, resetSignal }: { mode: Mode; prep: PrepState; r
     const aspect = state.size.width / state.size.height
     const stallFov = fovFor(Math.max(2.75, 4.9 / aspect), STALL_DISTANCE)
     const activeStep = mode === 'prep' ? currentStep(prep) : null
-    const viewKey = activeStep?.action === 'fruit' ? 'chop' : prep.recipe.vessel === 'glass' ? 'glass' : 'open'
+    const viewKey = mode === 'pickup' ? 'pickup' : activeStep?.action === 'fruit' ? 'chop' : prep.recipe.vessel === 'glass' ? 'glass' : 'open'
     const view = PREP_VIEWS[viewKey]
-    const prepFov = fovFor(Math.max(view.halfHeight, (view.halfHeight * 1.2) / aspect), view.offset.length())
-    const toPrep = anim.target === 'prep'
+    const presenting = activeStep?.action === 'serve'
+    const halfWidth = viewKey === 'chop' ? 0.66 : presenting ? 0.68 : 1.02
+    const prepFov = fovFor(Math.max(presenting ? 1.25 : view.halfHeight, halfWidth / aspect), view.offset.length())
+    const toPrep = anim.target !== 'stall'
     anim.goalPosition.copy(toPrep ? view.look : STALL_POSITION)
     if (toPrep) anim.goalPosition.add(view.offset)
     anim.goalLook.copy(toPrep ? view.look : STALL_LOOK)
     const goalFov = toPrep ? prepFov : stallFov
 
     if (anim.t < 1) {
-      anim.t = Math.min(1, anim.t + Math.min(dt, 0.05) / TRANSITION_SECONDS)
+      anim.t = reduced ? 1 : Math.min(1, anim.t + Math.min(dt, 0.15) / TRANSITION_SECONDS)
       const k = ease(anim.t)
       camera.position.lerpVectors(anim.fromPosition, anim.goalPosition, k)
       anim.look.lerpVectors(anim.fromLook, anim.goalLook, k)
@@ -175,7 +183,7 @@ function CameraRig({ mode, prep, resetSignal }: { mode: Mode; prep: PrepState; r
       return
     }
     if (toPrep) {
-      const follow = 1 - Math.exp(-5.5 * Math.min(dt, 0.05))
+      const follow = reduced ? 1 : 1 - Math.exp(-5.5 * Math.min(dt, 0.15))
       camera.position.lerp(anim.goalPosition, follow)
       anim.look.lerp(anim.goalLook, follow)
       camera.lookAt(anim.look)
@@ -292,8 +300,7 @@ export const StallScene = memo(function StallScene({
           present={customerVisible}
           profileIndex={customerIndex}
           reaction={customerReaction}
-          drinkColor={prep.recipe.layerColor ?? prep.recipe.baseColor}
-          drinkVessel={prep.recipe.vessel}
+          prep={prep}
           onArrive={onCustomerArrive}
           onDeparted={onCustomerDepart}
         />

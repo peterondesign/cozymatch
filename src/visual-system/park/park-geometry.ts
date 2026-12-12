@@ -185,6 +185,8 @@ export function createOrganicTrunk(
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const PARK_RIVER_POINTS = [
+  new THREE.Vector3(60, 0, -6),
+  new THREE.Vector3(37, 0, -4.5),
   new THREE.Vector3(26.0, 0, -2.4),
   new THREE.Vector3(17.5, 0, -1.0),
   new THREE.Vector3(10.5, 0, 0.2),
@@ -192,13 +194,33 @@ export const PARK_RIVER_POINTS = [
   new THREE.Vector3(0.4, 0, 3.85),
   new THREE.Vector3(-2.0, 0, 6.8),
   new THREE.Vector3(-4.2, 0, 11.8),
+  new THREE.Vector3(-7, 0, 20),
+  new THREE.Vector3(-1, 0, 31),
+  new THREE.Vector3(-4, 0, 49),
 ]
 
-export const BRIDGE_RIVER_T = 0.505
+export const BRIDGE_RIVER_T = 0.491
+export const FALLS_X = 23
+export const FALLS_HEIGHT = 3.6
+export const riverRise = (x: number, z: number) => FALLS_HEIGHT *
+  THREE.MathUtils.smoothstep(x, FALLS_X, FALLS_X + 1.4) *
+  (1 - THREE.MathUtils.smoothstep(Math.abs(z + 3), 7, 15))
+export const CAFE_SITE = { x: 14.8, z: -8.5, yaw: -0.36 }
+export const GROCER_SITE = { x: -14, z: -10.6 }
+export const GARDEN_SITE = { x: -15, z: 3.3 }
+export const MILL_SITE = { x: -22.5, z: 1.6 }
+export const SWING_SITE = { x: 17.8, z: 9 }
+export const MARKET_STALLS = [
+  { name: 'Berry Patch', x: 2.7, z: 10.6, stripe: '#d95152', colors: ['#dc4446','#59558d','#cf6380'], items: ['strawberry','blueberry','peach'] },
+  { name: 'Tea Garden', x: 7.1, z: 10, stripe: '#558953', colors: ['#91b847','#5f9338','#f4b34f'], items: ['matcha','tea','honey','sugar'] },
+  { name: 'Sun Orchard', x: 11.5, z: 10.6, stripe: '#ed963b', colors: ['#fac33d','#f9963f','#72ab55'], items: ['banana','mango','watermelon'] },
+  { name: 'Dairy & Ice', x: 21.7, z: 5, stripe: '#5596ae', colors: ['#f9f1dd','#b7e6f6','#73cddd'], items: ['milk','ice','water'] },
+]
+export type MarketStall = typeof MARKET_STALLS[number]
 
 export function parkRiverHalfWidth(t: number): number {
-  const bridgePinch = Math.exp(-Math.pow((t - BRIDGE_RIVER_T) / 0.13, 2)) * 0.35
-  const pondWiden = THREE.MathUtils.smoothstep(t, 0.58, 0.94) * 1.55
+  const bridgePinch = Math.exp(-Math.pow((t - BRIDGE_RIVER_T) / 0.045, 2)) * 0.35
+  const pondWiden = THREE.MathUtils.smoothstep(t, 0.51, 0.63) * 1.55
   return 1.85 - bridgePinch + pondWiden
 }
 
@@ -217,7 +239,7 @@ function getRiverSamples() {
     const curve = getParkRiverCurve()
     const pt = new THREE.Vector3()
     cachedRiverSamples = []
-    const N = 120
+    const N = 240
     for (let i = 0; i <= N; i++) {
       const t = i / N
       curve.getPointAt(t, pt)
@@ -288,14 +310,16 @@ export function sampleParkTerrainY(x: number, z: number): number {
 
   // Flatten smoothly around Grocer, Matcha Cart, Central Meadow, and Garden Bed
   const padFlatten =
-    Math.exp(-Math.pow(Math.hypot(x + 11.2, z + 7.8) / 5.5, 2)) +
-    Math.exp(-Math.pow(Math.hypot(x - 11.4, z + 6.2) / 4.4, 2)) +
+    Math.exp(-Math.pow(Math.hypot(x - GROCER_SITE.x, z - GROCER_SITE.z) / 5.5, 2)) +
+    Math.exp(-Math.pow(Math.hypot(x - CAFE_SITE.x, z - CAFE_SITE.z) / 4.4, 2)) +
     Math.exp(-Math.pow(Math.hypot(x + 0.6, z + 1.0) / 6.8, 2)) +
-    Math.exp(-Math.pow(Math.hypot(x + 11.8, z - 2.8) / 3.8, 2))
+    Math.exp(-Math.pow(Math.hypot(x - GARDEN_SITE.x, z - GARDEN_SITE.z) / 3.8, 2))
   const flatFactor = Math.max(0, 1 - Math.min(1, padFlatten))
 
   const outerHills = (outerHillMask * 1.15 + backHillMask * 1.05) * (0.65 + 0.35 * Math.sin(x * 0.16 + 1.1))
-  return riverCarve + (gentleRoll + outerHills * riverClearance) * flatFactor
+  // Recess the coarse riverbed behind the lip so its triangles cannot cut through the cascade.
+  const bedX = x - (1 - THREE.MathUtils.smoothstep(bankRatio, 0.72, 1.05))
+  return riverCarve + (gentleRoll + outerHills * riverClearance) * flatFactor + riverRise(bedX, z)
 }
 
 /**

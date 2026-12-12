@@ -35,6 +35,7 @@ export type CafeSessionState = {
 
 export type CafeSessionAction =
   | { type: 'customer-ready' }
+  | { type: 'queue-delivery'; recipe: Recipe }
   | { type: 'start-recipe' }
   | { type: 'complete-step'; score: number; pantryMatch?: boolean }
   | { type: 'tick-patience'; seconds: number }
@@ -63,6 +64,9 @@ export function cafeSessionReducer(
   action: CafeSessionAction,
 ): CafeSessionState {
   switch (action.type) {
+    case 'queue-delivery':
+      if (state.phase !== 'entering' && state.phase !== 'ready') return state
+      return { ...state, recipe: action.recipe }
     case 'customer-ready':
       if (state.phase !== 'entering') return state
       return { ...state, phase: 'ready' }

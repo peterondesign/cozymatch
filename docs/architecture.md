@@ -8,10 +8,11 @@ Playable routes are composed from visual-system scenes and the shared game shell
 
 | Route | Visual component | Game responsibility |
 |---|---|---|
-| `/park` | `visual-system/park/ParkPage.tsx` | movement, portals, time, sit/wave state |
-| `/garden` | `visual-system/garden/GardenPage.tsx` | growth timers, maintenance, harvest, pantry |
-| `/cafe` | `visual-system/cafe/CafePage.tsx` | recipe/session progression and rewards |
-| `/grocer` | `visual-system/grocer/GrocerPage.tsx` with playable grocer composition | cart, stock, checkout, pantry |
+| `/` | redirects / mounts `/cafe` | player starts at the café counter |
+| `/park` | `visual-system/park/ParkPage.tsx` | movement, cycling, portals, 4-stall market, swing, bike delivery, time, sit/wave state |
+| `/garden` | `visual-system/garden/GardenPage.tsx` | POV watering, growth timers, maintenance, PRO/rewarded boosts, harvest, pantry |
+| `/cafe` | `visual-system/cafe/CafePage.tsx` | recipe/session progression, fruit slicing, liquid craft, customer handoff, 10-drink counter cleaning, delivery tickets, rewards |
+| `/grocer` | `visual-system/grocer/GrocerPage.tsx` with playable grocer composition | cart, 6-unit shelf stock, checkout, 100-unit pantry |
 
 `/visual-system/*` remains a playground and never mounts the global game overlay. Playable routes mount the loader and `GameOverlay`.
 

@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import type * as THREE from 'three'
 import { lerpAngle, type AnimationState } from '../characters/character-animations'
 import { Character } from '../characters/character-props'
+import { Bicycle } from '../park/Bicycle'
 import type { CharacterProfile } from '../characters/character-profiles'
 
 /** Where a character is and what it is doing, written by a simulation every frame. */
@@ -59,6 +60,7 @@ export function InteractingCharacter({
   return (
     <group ref={groupRef}>
       <Character profile={profile} animationState={animation} scale={scale} pace={pace} />
+      {animation === 'cycle' && <Bicycle speed={pace} />}
       {children}
     </group>
   )

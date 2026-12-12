@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { lathe } from './geometry'
 import { LIQUID, Mat, useLook } from './look'
 import { currentDrink, currentStep, nowSeconds, type PrepState } from './prepState'
-import { STATION, liquidRadius, liquidSurface, vesselOffset } from './vessels'
+import { STATION, carryVessel, liquidRadius, liquidSurface, vesselOffset } from './vessels'
 
 /** Base of the bowl, sitting on the mat. */
 export const BOWL = STATION
@@ -363,7 +363,7 @@ export function WhiskStation({ prep, active }: { prep: PrepState; active: boolea
     vesselOffset(drink, scratch.offset)
     if (vesselGroup.current) {
       vesselGroup.current.visible = isBowl
-      vesselGroup.current.position.copy(BOWL).add(scratch.offset)
+      carryVessel(vesselGroup.current, prep, scratch.offset)
     }
 
     // Liquid: level and width follow the drink; colours ease towards it
@@ -406,10 +406,12 @@ export function WhiskStation({ prep, active }: { prep: PrepState; active: boolea
     s.swirl += s.energy * dt * 2
 
     uniforms.uTime.value = t
-    uniforms.uEnergy.value = s.energy
+    const pouring = isBowl && step?.action === 'pour' ? prep.flow : 0
+    uniforms.uEnergy.value = s.energy + pouring * 0.85
     uniforms.uSwirl.value = s.swirl
-    uniforms.uDip.value = isBowl ? k : 0
-    uniforms.uWhisk.value.set(s.x / LIQUID_R, -s.z / LIQUID_R)
+    uniforms.uDip.value = isBowl ? k + pouring * 0.56 : 0
+    if (pouring) uniforms.uWhisk.value.set(0.35, 0)
+    else uniforms.uWhisk.value.set(s.x / LIQUID_R, -s.z / LIQUID_R)
 
     if (whiskGroup.current) {
       const base = scratch.use.set(BOWL.x + s.x, BOWL.y + surface - 0.04, BOWL.z + s.z).add(scratch.offset)
@@ -431,7 +433,11 @@ export function WhiskStation({ prep, active }: { prep: PrepState; active: boolea
     if (steam.current) {
       steam.current.visible = s.steam > 0.02
       steam.current.quaternion.copy(state.camera.quaternion)
-      steam.current.position.set(BOWL.x, BOWL.y + surface + 0.85, BOWL.z - 0.05).add(scratch.offset)
+      if (vesselGroup.current) {
+        steam.current.scale.copy(vesselGroup.current.scale)
+        steam.current.position.copy(vesselGroup.current.position)
+        steam.current.position.y += (surface + 0.85) * vesselGroup.current.scale.y
+      }
       steamMaterial.uniforms.uTime.value = t
       steamMaterial.uniforms.uStrength.value = s.steam * THREE.MathUtils.lerp(1, 0.6, k)
     }

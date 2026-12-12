@@ -36,6 +36,7 @@ import {
 import {
   buildTerrainPathRibbon,
   createRollingParkTerrainGeometry,
+  GARDEN_SITE, GROCER_SITE, MARKET_STALLS, SWING_SITE,
   getBridgeLayout,
   sampleParkTerrainY,
 } from './park-geometry'
@@ -43,6 +44,10 @@ import { ForecourtDecor } from '../cafe/decor/decor'
 import { LookContext as StallLookContext } from '../cafe/stall/look'
 import { CAFE_GROUND_Y, CAFE_IN_PARK, PARK_SCALE, PARK_YAW, STALL_GROUND } from '../cafe/stall/world'
 import { ParkAdBoard3D } from '../ads/ParkAdBoard3D'
+import { Riverside } from './Riverside'
+import { HillTrain } from './HillTrain'
+import { useGameStore } from '../../game/gameStore'
+import { marketOpen } from '../../game/riverside'
 import { getGrassTexture, getPathTexture, ParkLanternLightsContext, ParkLookContext, ParkMat, useParkLook, type ParkLook } from './park-look'
 import {
   computeParkContext,
@@ -309,6 +314,8 @@ function ParkAmbientLife({ timeState }: { timeState: ParkTimeState }) {
 // ── Playable Character Controller & Click-to-Walk Ripple ────────────────────
 
 export interface ParkSceneControls {
+  toggleBike: () => boolean
+  isRiding: () => boolean
   /** Waves; if someone is close enough, starts a conversation and returns their name */
   wave: () => string | null
   interact: () => ParkContextInfo
@@ -345,12 +352,14 @@ function ClickRipple({ clickRef }: { clickRef: RefObject<{ x: number; y: number;
 }
 
 function PlayerSimController({
+  onCross,
   movementRef,
   simRef,
   actorStateRef,
   focusRef,
   onContextChange,
 }: {
+  onCross?: () => void
   movementRef: RefObject<Movement>
   simRef: RefObject<ParkPlayerSim>
   actorStateRef: RefObject<PlayableOwnerState>
@@ -380,6 +389,10 @@ function PlayerSimController({
       sim.animationState = playerAnimationFor(choreographyInput(clock(choreographyKey(), frameClock.elapsedTime)))
     } else {
       stepPlayerSim(sim, move, dt)
+      if (sim.crossedByBike) {
+        sim.crossedByBike = false
+        onCross?.()
+      }
     }
     actor.x = sim.x
     actor.y = sim.y
@@ -389,7 +402,7 @@ function PlayerSimController({
     actor.walkSpeed = sim.walkSpeed
 
     const ctx = computeParkContext(sim)
-    const key = `${ctx.action ?? ''}:${ctx.portalId ?? ''}:${ctx.benchIndex ?? ''}`
+    const key = `${ctx.action ?? ''}:${ctx.portalId ?? ''}:${ctx.benchIndex ?? ''}:${ctx.stall?.name ?? ''}`
     if (key !== lastCtxKey.current) {
       lastCtxKey.current = key
       onContextChange(ctx)
@@ -421,9 +434,9 @@ function FollowOwnerCamera({
     if (conversation || !controls.enabled) return
 
     // Follow 88% of the owner's position so they remain nearly centered while keeping park landmarks readable
-    const tx = THREE.MathUtils.clamp(actor.x * 0.88, -16, 16)
+    const tx = THREE.MathUtils.clamp(actor.x * 0.9, -22, 21)
     const ty = actor.y + 0.85
-    const tz = THREE.MathUtils.clamp(actor.z * 0.88, -11, 9.5)
+    const tz = THREE.MathUtils.clamp(actor.z * 0.88, -13, 14)
     desiredTarget.current.set(tx, ty, tz)
 
     const k = 1 - Math.exp(-Math.min(dt, 0.05) * 4.2)
@@ -479,8 +492,9 @@ function CafeForecourt({ decor, look }: { decor: readonly string[]; look: ParkLo
 
 /** Scenery the conversation camera must not end up inside */
 const CAMERA_BLOCKERS: { x: number; z: number; r: number }[] = [
-  { x: -3.6, z: -9.8, r: 2.6 }, { x: 4.2, z: -9.2, r: 2.8 }, { x: -16.2, z: -0.8, r: 2.8 }, { x: 15.6, z: 5.2, r: 2.9 },
-  { x: 11.4, z: 9.6, r: 2.6 }, { x: -16.2, z: -10.4, r: 3 }, { x: 1.2, z: -13.6, r: 2.2 },
+  { x: -3.6, z: -9.8, r: 2.6 }, { x: 4.2, z: -9.2, r: 2.8 }, { x: -16.2, z: -0.8, r: 2.8 }, { x: 21, z: -9, r: 2.9 },
+  { x: -10, z: 10.6, r: 2.6 }, { x: -20, z: -12, r: 3 }, { x: 1.2, z: -13.6, r: 2.2 },
+  ...MARKET_STALLS.map(({x,z}) => ({ x,z,r: 2 })),
   { x: -4.6, z: -4.4, r: 0.7 }, { x: 5.4, z: -3.8, r: 0.7 }, { x: 0.25, z: 1.95, r: 0.7 }, { x: -7.6, z: 0.9, r: 0.7 }, { x: -6.8, z: 5.1, r: 0.7 },
   // Benches
   { x: 1.4, z: -2.9, r: 1.4 }, { x: 11.5, z: 3.8, r: 1.4 },
@@ -546,6 +560,7 @@ function PlayerSpeech({ actorRef, focusRef }: { actorRef: RefObject<PlayableOwne
 }
 
 export function ParkScene({
+  onCross,
   look,
   timeState,
   movementRef,
@@ -556,6 +571,7 @@ export function ParkScene({
   windowView = false,
   onWaveTargetChange,
 }: {
+  onCross?: () => void
   look: ParkLook
   timeState: ParkTimeState
   movementRef: RefObject<Movement>
@@ -571,7 +587,11 @@ export function ParkScene({
   const terrainGeom = useMemo(() => withMeadowColour(createRollingParkTerrainGeometry(112, 92, 128, 108)), [])
   const bridge = useMemo(() => getBridgeLayout(), [])
 
-  const simRef = useRef<ParkPlayerSim>(createInitialPlayerSim())
+  const isPro = useGameStore(s => s.isPro)
+  const delivery = useGameStore(s => s.isPro && s.riverside.ticket?.stage === 'packed')
+  const open = useGameStore(s => marketOpen(s.inGameMinutes))
+  const [initialPlayer] = useState(() => createInitialPlayerSim(windowView ? 'tea' : null))
+  const simRef = useRef(initialPlayer)
   const actorStateRef = useRef<PlayableOwnerState>({
     x: simRef.current.x,
     y: simRef.current.y,
@@ -617,7 +637,20 @@ export function ParkScene({
   })
 
   // Wire up imperative Sit / Wave / Interact controls for HUD & keyboard shortcuts
+  const leaveSeat = () => {
+    const sim = simRef.current
+    if (sim.swinging) sim.z = SWING_SITE.z - 1
+    sim.swinging = false
+    sim.sittingBench = null
+  }
   controlsRef.current = {
+    toggleBike: () => {
+      leaveSeat()
+      simRef.current.riding = !simRef.current.riding
+      simRef.current.bridgeEntry = 0
+      return simRef.current.riding
+    },
+    isRiding: () => simRef.current.riding,
     wave: () => {
       const sim = simRef.current
       const conversation = useConversationStore.getState()
@@ -626,6 +659,8 @@ export function ParkScene({
       const target = visitorsRef.current?.waveTarget()
       if (!target || !visitorsRef.current?.engage(target.id)) return null
       const profile = GUEST_PROFILES[target.profileIndex]
+      leaveSeat()
+      sim.riding = false
       sim.clickTarget = null
       sim.sittingBench = null
       conversation.begin(target.id, profile.id, profile.name)
@@ -633,6 +668,8 @@ export function ParkScene({
     },
     toggleSit: () => {
       const sim = simRef.current
+      sim.riding = false
+      if (sim.swinging) return leaveSeat()
       if (sim.sittingBench !== null) {
         sim.sittingBench = null
         return
@@ -653,9 +690,17 @@ export function ParkScene({
     interact: () => {
       const sim = simRef.current
       const ctx = computeParkContext(sim)
+      if (ctx.action === 'swing') {
+        sim.riding = false
+        sim.clickTarget = null
+        sim.swinging = true
+        sim.x = SWING_SITE.x
+        sim.yaw = Math.PI
+      }
       if (ctx.action === 'stand') {
-        sim.sittingBench = null
+        leaveSeat()
       } else if (ctx.action === 'sit' && ctx.benchIndex !== undefined) {
+        sim.riding = false
         sim.clickTarget = null
         sim.sittingBench = ctx.benchIndex
       }
@@ -669,13 +714,13 @@ export function ParkScene({
     e.stopPropagation()
     const pt = e.point
     if (!isParkPointWalkable(pt.x, pt.z)) return
-    simRef.current.sittingBench = null
+    leaveSeat()
     simRef.current.clickTarget = { x: pt.x, z: pt.z }
     clickMarkerRef.current = { x: pt.x, y: pt.y, z: pt.z, time: clockNowRef.current }
   }
 
   // Spacious 2x wider winding stone pathways connecting Grocer, Central Meadow, Matcha Cart & BOTH bridge ends flush!
-  const { centralLoop, grocerSpur, leftEntrance, kioskSpur, westBridgeSpur, eastBridgePath } = useMemo(() => {
+  const { centralLoop, grocerSpur, leftEntrance, kioskSpur, westBridgeSpur, eastBridgePath, marketPath } = useMemo(() => {
     const loop = buildTerrainPathRibbon(
       [
         new THREE.Vector3(-0.6, 0, -4.45),
@@ -692,7 +737,7 @@ export function ParkScene({
 
     const grocer = buildTerrainPathRibbon(
       [
-        new THREE.Vector3(-10.4, 0, -4.8),
+        new THREE.Vector3(-13, 0, -7.4),
         new THREE.Vector3(-8.2, 0, -3.4),
         new THREE.Vector3(-5.7, 0, -2.35),
       ],
@@ -718,7 +763,7 @@ export function ParkScene({
       [
         new THREE.Vector3(4.25, 0, -2.25),
         new THREE.Vector3(7.45, 0, -3.15),
-        new THREE.Vector3(10.65, 0, -4.35),
+        new THREE.Vector3(13.8, 0, -6),
       ],
       1.70,
       false,
@@ -748,7 +793,8 @@ export function ParkScene({
         eastLead,
         new THREE.Vector3(8.6, 0, 6.4),
         new THREE.Vector3(13.8, 0, 6.5),
-        new THREE.Vector3(19.5, 0, 5.2),
+        new THREE.Vector3(18, 0, 5.8),
+        new THREE.Vector3(21.7, 0, 6.7),
       ],
       1.85,
       false,
@@ -762,6 +808,14 @@ export function ParkScene({
       kioskSpur: kiosk,
       westBridgeSpur: westSpur,
       eastBridgePath: eastPath,
+      marketPath: buildTerrainPathRibbon([
+        new THREE.Vector3(8.6, 0, 6.4),
+        new THREE.Vector3(13.9, 0, 8.4),
+        new THREE.Vector3(14.2, 0, 11.6),
+        new THREE.Vector3(11.5, 0, 12.5),
+        new THREE.Vector3(7.1, 0, 12),
+        new THREE.Vector3(2.7, 0, 12.5),
+      ], 1.35, false, 28),
     }
   }, [bridge])
 
@@ -833,6 +887,7 @@ export function ParkScene({
 
         {/* Soft Layered Distant Horizon Hills matching Park_v2.webp */}
         <DistantHorizonHills />
+        {!windowView && <HillTrain glow={timeState.lanternGlow} />}
 
         {/* Terrain-Conforming Softly Beveled Stone Pathways & Forecourts */}
         <group onClick={handleGroundClick}>
@@ -842,6 +897,7 @@ export function ParkScene({
           <mesh geometry={kioskSpur} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
           <mesh geometry={westBridgeSpur} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
           <mesh geometry={eastBridgePath} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
+          <mesh geometry={marketPath} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
 
           {/* Grocer rounded stone forecourt */}
           <mesh position={atGround(-10.4, -5.8, 0.04)} rotation={[-Math.PI / 2, 0, 0.24]} receiveShadow>
@@ -867,6 +923,7 @@ export function ParkScene({
         {!windowView && <>
           <FollowOwnerCamera actorRef={actorStateRef} controlsRef={orbitRef} active={!windowView} />
           <PlayerSimController
+            onCross={onCross}
             movementRef={movementRef}
             simRef={simRef}
             actorStateRef={actorStateRef}
@@ -874,6 +931,7 @@ export function ParkScene({
             onContextChange={onContextChange}
           />
           <MatchaOwnerCharacter actorRef={actorStateRef} scale={0.96} hideStar={phase !== 'idle'} />
+          <Riverside player={simRef} open={open} delivery={delivery} pro={isPro} />
           <PlayerSpeech actorRef={actorStateRef} focusRef={focusRef} />
         </>}
 
@@ -881,17 +939,17 @@ export function ParkScene({
         <ParkWater timeState={timeState} />
 
         {/* Fixed Landmark: Cozy Barrel-Vault Grocer Building (wide, low-slung horizontal pavilion matching Park_v2.webp) */}
-        <group position={atGround(-11.2, -7.8)} scale={[1.48, 1.12, 1.25]}>
+        <group position={atGround(GROCER_SITE.x, GROCER_SITE.z)} scale={[1.48, 1.12, 1.25]}>
           <GrocerBuilding position={[0, 0, 0]} rotationY={0.24} lanternGlow={timeState.lanternGlow} />
         </group>
 
         {/* Interchangeable Matcha Cart Slot (upper-right, swappable component!) */}
         {/* From inside the café the player stands in this cart, so it is not drawn */}
-        {!windowView && <group position={atGround(11.4, -6.2)} scale={[1.32, 1.10, 1.18]}>
+        {!windowView && <group position={atGround(CAFE_IN_PARK.x, CAFE_IN_PARK.z)} scale={[1.32, 1.10, 1.18]}>
           <MatchaCartSlot
             CartComponent={CartComponent}
             position={[0, 0, 0]}
-            rotationY={-0.36}
+            rotationY={CAFE_IN_PARK.yaw}
             lanternGlow={timeState.lanternGlow}
             size={equippedUpgrades?.size ?? 'size_small'}
             decor={equippedUpgrades?.decor ?? EMPTY_DECOR}
@@ -910,7 +968,7 @@ export function ParkScene({
         />
 
         {/* Raised Garden Bed (lower-left meadow) */}
-        <RaisedGardenBed position={atGround(-11.8, 2.8)} />
+        <RaisedGardenBed position={atGround(GARDEN_SITE.x, GARDEN_SITE.z)} />
 
         {/* Park Benches (central meadow & south-east meadow) */}
         <ParkBench position={atGround(1.4, -2.9)} rotationY={-0.25} />
@@ -927,11 +985,11 @@ export function ParkScene({
         <StylizedTree position={atGround(-3.6, -9.8)} scale={1.12} variant="main" phase={0.0} />
         <StylizedTree position={atGround(4.2, -9.2)} scale={1.22} variant="blossom" phase={1.4} />
         {/* 3D Clay Community Noticeboard nestled between the Grocer and Café near the trees */}
-        <ParkAdBoard3D position={atGround(0.25, -7.65)} rotationY={-0.06} lanternGlow={timeState.lanternGlow} scale={1.08} />
+        {!isPro && <ParkAdBoard3D position={atGround(0.25, -7.65)} rotationY={-0.06} lanternGlow={timeState.lanternGlow} scale={1.08} />}
         <StylizedTree position={atGround(-16.2, -0.8)} scale={1.22} variant="light" phase={2.7} />
-        <StylizedTree position={atGround(15.6, 5.2)} scale={1.26} variant="blossom" phase={3.9} />
-        <StylizedTree position={atGround(11.4, 9.6)} scale={1.14} variant="main" phase={5.1} />
-        <StylizedTree position={atGround(-16.2, -10.4)} scale={1.34} variant="light" phase={0.9} />
+        <StylizedTree position={atGround(21, -9)} scale={1.26} variant="blossom" phase={3.9} />
+        <StylizedTree position={atGround(-10, 10.6)} scale={1.14} variant="main" phase={5.1} />
+        <StylizedTree position={atGround(-20, -12)} scale={1.34} variant="light" phase={0.9} />
         <StylizedTree position={atGround(1.2, -13.6)} scale={0.94} variant="light" phase={4.4} />
 
         {/* Smooth Multi-Puff Moss Bushes & Rounded Asymmetric Boulders */}
@@ -941,8 +999,8 @@ export function ParkScene({
         <MossBush position={atGround(6.4, 8.2)} scale={0.96} />
 
         <OrganicBoulder position={atGround(-0.9, -0.4)} scale={0.95} rotationY={0.4} />
-        <OrganicBoulder position={atGround(8.2, 2.6)} scale={0.82} rotationY={1.7} />
-        <OrganicBoulder position={atGround(-14.2, 5.2)} scale={0.88} rotationY={2.5} />
+        <OrganicBoulder position={atGround(10.1, 2.6)} scale={0.82} rotationY={1.7} />
+        <OrganicBoulder position={atGround(-18.5, 4.8)} scale={0.88} rotationY={2.5} />
 
         {/* Scattered Flower Clusters & Soft Grass Tufts */}
         {[

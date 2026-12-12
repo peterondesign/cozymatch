@@ -51,6 +51,7 @@ export interface CharacterProps {
   scale?: number
   /** Walk cadence multiplier for faster movers */
   pace?: number
+  drinkGrip?: { left: React.RefObject<THREE.Group | null>; right: React.RefObject<THREE.Group | null>; reach: number; lift: number }
 }
 
 // Memoized shared geometry cache so multiple characters/turnaround views reuse GPU buffers
@@ -163,6 +164,7 @@ export function Character({
   staticPose = false,
   scale = 1,
   pace = 1,
+  drinkGrip,
 }: CharacterProps) {
   const geom = useMemo(() => getSharedGeometries(), [])
 
@@ -191,6 +193,20 @@ export function Character({
     if (elder) {
       target.torsoPitch += 0.07
       target.headPitch -= 0.05
+    }
+    if (drinkGrip && drinkGrip.reach > 0) {
+      const { reach, lift } = drinkGrip
+      target.torsoPitch += reach * (0.22 - lift * 0.19)
+      target.headPitch += reach * (0.18 - lift * 0.26)
+      target.headRoll += Math.sin(lift * Math.PI) * 0.08
+      for (const side of ['left', 'right'] as const) {
+        const sign = side === 'left' ? 1 : -1
+        const blend = (from: number, to: number) => THREE.MathUtils.lerp(from, to, reach)
+        target[`${side}ShoulderX`] = blend(target[`${side}ShoulderX`], -1.29 + lift * 0.48)
+        target[`${side}ShoulderZ`] = blend(target[`${side}ShoulderZ`], -sign * 0.025)
+        target[`${side}ElbowX`] = blend(target[`${side}ElbowX`], -0.38 - lift * 1.23)
+        target[`${side}ElbowZ`] = blend(target[`${side}ElbowZ`], -sign * 0.045)
+      }
     }
     const alpha = staticPose ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 12)
     lerpPose(currentPoseRef.current, target, alpha)
@@ -239,7 +255,7 @@ export function Character({
     if (rightAnkleRef.current) {
       rightAnkleRef.current.rotation.x = p.rightAnkleX
     }
-  })
+  }, drinkGrip ? -1 : 0)
 
   const expression = expressionFor(animationState)
   const browLift = expression === 'beam' ? 0.056 : expression === 'puzzled' ? 0.058 : 0.048
@@ -303,7 +319,7 @@ export function Character({
           <mesh geometry={bareArms ? geom.bareForearm : geom.forearmSleeve} castShadow receiveShadow>
             <Mat role={bareArms ? 'skin' : 'top'} />
           </mesh>
-          <group position={[0, -0.186, 0.002]} scale={1.15}>
+          <group ref={side === -1 ? drinkGrip?.right : drinkGrip?.left} position={[0, -0.186, 0.002]} scale={1.15}>
             <mesh geometry={hand.palm} castShadow receiveShadow>
               <Mat role="skin" />
             </mesh>

@@ -4,10 +4,11 @@ import { isNight, saveNight } from '../sceneLifecycle'
 import { playSfx, setSfxVolume, unlockSfxAudio } from '../sfx'
 import { resumeCozyAudioIfActive, startCozyAudio, suspendCozyAudio, updateCozyAudioLevels } from './ambientAudio'
 import { sceneFromPath } from './gameData'
-import { useGameStore } from './gameStore'
+import { applySyncResponse, useGameStore } from './gameStore'
 import { OnboardingModal, RecoveryCodeModal } from './OnboardingModal'
 import { PauseMenu } from './PauseMenu'
-import { isSupabaseConfigured, syncSaveToCloud } from './supabaseSync'
+import { isSupabaseConfigured, playerHasPro, syncSaveToCloud } from './supabaseSync'
+import { isIosNative, proStore } from '../native/iosBridge'
 import './menu.css'
 import { GeneralToastViewport } from './GeneralToast'
 import { TallyContactModal } from './TallyContactModal'
@@ -40,10 +41,32 @@ export function GameOverlay() {
   const markRecoveryCodeModalSeen = useGameStore(s => s.markRecoveryCodeModalSeen)
   const markSynced = useGameStore(s => s.markSynced)
   const setSyncStatus = useGameStore(s => s.setSyncStatus)
-  const applyRestoredSnapshot = useGameStore(s => s.applyRestoredSnapshot)
 
   const syncInFlightRef = useRef(false)
   const lastSyncSigRef = useRef('')
+
+  useEffect(() => {
+    if (!onboarded) return
+    let cancelled = false
+    const refresh = async () => {
+      if (document.hidden) return
+      try {
+        const owned = (isIosNative() && (await proStore.ownership()).owned === true)
+          || (isSupabaseConfigured() && await playerHasPro(recoveryCode))
+        if (!cancelled) useGameStore.setState({ isPro: owned })
+      } catch (error) {
+        console.warn('Could not refresh PRO ownership', error)
+      }
+    }
+    void refresh()
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('cozy-pro-changed', refresh)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('cozy-pro-changed', refresh)
+    }
+  }, [onboarded, recoveryCode])
 
   // CrazyGames lifecycle is isolated from iOS native builds and is a no-op elsewhere.
   useEffect(() => {
@@ -171,11 +194,14 @@ export function GameOverlay() {
       const res = await syncSaveToCloud(recoveryCode, snap, { keepalive })
       syncInFlightRef.current = false
       if (res.ok) {
-        lastSyncSigRef.current = sig
         if (res.snapshot) {
-          applyRestoredSnapshot(recoveryCode, res.snapshot)
+          if (applySyncResponse(recoveryCode, snap, res.snapshot)) {
+            lastSyncSigRef.current = JSON.stringify(useGameStore.getState().exportSnapshot())
+          }
+        } else if (useGameStore.getState().recoveryCode === recoveryCode) {
+          lastSyncSigRef.current = sig
+          markSynced()
         }
-        markSynced()
       } else if (!keepalive) {
         setSyncStatus('error', res.error)
       }
@@ -203,7 +229,7 @@ export function GameOverlay() {
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', onPageHide)
     }
-  }, [onboarded, recoveryCode, markSynced, setSyncStatus, applyRestoredSnapshot])
+  }, [onboarded, recoveryCode, markSynced, setSyncStatus])
 
   return (
     <>
@@ -221,7 +247,7 @@ export function GameOverlay() {
         <div className="cozy-levelup-toast" role="status" aria-live="polite">
           <span className="cozy-levelup-ico" aria-hidden="true">🎉</span>
           <div>
-            <strong>Level {levelUpToast.level} Complete!</strong>
+            <strong>{levelUpToast.level === 15 ? 'Riverside Tea House · All 15 levels complete!' : `Level ${levelUpToast.level} Complete!`}</strong>
             <small>Earned ✦ +{levelUpToast.rewardGold} gold bonus</small>
           </div>
         </div>

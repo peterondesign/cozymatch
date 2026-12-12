@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
 import { StatusBar, Style } from '@capacitor/status-bar'
@@ -50,34 +50,12 @@ export function initIosLifecycle(): () => void {
   }
 }
 
-export type IapResult = { ok: true } | { ok: false; message: string }
-
-/**
- * StoreKit IAP hook for iOS App Store builds.
- * Connects to a registered native StoreKit / RevenueCat bridge on `window.__cozyStoreKit`
- * when present in the iOS shell.
- */
-export async function purchasePremiumIos(productId = 'cozy_matcha_premium'): Promise<IapResult> {
-  if (!isIosNative()) return { ok: false, message: 'StoreKit is only available on iOS.' }
-  const bridge = (window as unknown as {
-    __cozyStoreKit?: { purchase?: (id: string) => Promise<IapResult> }
-  }).__cozyStoreKit
-  if (!bridge?.purchase) {
-    return { ok: false, message: 'In-App Purchase is not configured in this Xcode build yet.' }
-  }
-  return bridge.purchase(productId)
-}
-
-export async function restorePurchasesIos(): Promise<IapResult> {
-  if (!isIosNative()) return { ok: false, message: 'Restore Purchases is only available on iOS.' }
-  const bridge = (window as unknown as {
-    __cozyStoreKit?: { restore?: () => Promise<IapResult> }
-  }).__cozyStoreKit
-  if (!bridge?.restore) {
-    return { ok: false, message: 'Restore Purchases is not configured in this Xcode build yet.' }
-  }
-  return bridge.restore()
-}
+export const proStore = registerPlugin<{
+  product(): Promise<{ price: string }>
+  ownership(): Promise<{ owned: boolean }>
+  purchase(): Promise<{ owned: boolean }>
+  restore(): Promise<{ owned: boolean }>
+}>('CozyPro')
 
 /**
  * Game Center hook for iOS native builds.

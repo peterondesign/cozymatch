@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { isParkPointWalkable } from './park-sim'
+import { grocerCatalog } from '../../grocerCatalog'
+import { FALLS_X, MARKET_STALLS, SWING_SITE, getBridgeLayout, riverRise } from './park-geometry'
+import { createInitialPlayerSim, isParkPointWalkable, isPointOnBridge } from './park-sim'
 import { lineIsWalkable, ParkVisitorSim, VISITOR_EDGES, VISITOR_PLANS, visitorNodes } from './park-visitors'
 
 function seeded(seed: number) {
@@ -56,5 +58,36 @@ describe('park visitors', () => {
     }
     expect(waved && arrived).toBe(true)
     expect(Math.hypot(v.actor.x - player.x, v.actor.z - player.z)).toBeCloseTo(1.35, 1)
+  })
+
+  it('categorizes every grocer ingredient across the four Farmer’s Market stalls exactly once', () => {
+    expect(MARKET_STALLS).toHaveLength(4)
+    const listed = MARKET_STALLS.flatMap(stall => stall.items)
+    const catalogIds = grocerCatalog.map(item => item.id).sort()
+    expect(listed.length).toBe(catalogIds.length)
+    expect([...new Set(listed)].sort()).toEqual(catalogIds)
+  })
+
+  it('keeps portal spawns, relocated bridge, market stalls, and swing walkable with localized waterfall rise', () => {
+    for (const portal of ['grocer', 'tea', 'garden', null] as const) {
+      const sim = createInitialPlayerSim(portal)
+      expect(isParkPointWalkable(sim.x, sim.z), `spawn ${portal}`).toBe(true)
+    }
+
+    const bridge = getBridgeLayout()
+    expect(isPointOnBridge(bridge.center.x, bridge.center.z).onBridge).toBe(true)
+    expect(isParkPointWalkable(bridge.westEnd.x, bridge.westEnd.z)).toBe(true)
+    expect(isParkPointWalkable(bridge.center.x, bridge.center.z)).toBe(true)
+    expect(isParkPointWalkable(bridge.eastEnd.x, bridge.eastEnd.z)).toBe(true)
+
+    for (const stall of MARKET_STALLS) {
+      expect(isParkPointWalkable(stall.x, stall.z - 1.5), `approach ${stall.name}`).toBe(true)
+    }
+    expect(isParkPointWalkable(SWING_SITE.x, SWING_SITE.z - 1.2)).toBe(true)
+
+    // Waterfall elevates the upper river channel east of FALLS_X without lifting the village
+    expect(riverRise(FALLS_X + 4, -3)).toBeGreaterThan(3)
+    expect(riverRise(FALLS_X - 2, -3)).toBe(0)
+    expect(riverRise(FALLS_X + 4, 14)).toBe(0)
   })
 })

@@ -128,17 +128,22 @@ function FloatingStageItem({
   x,
   clay,
   scale = 1.18,
+  watering = false,
 }: {
   ingredientId: string
   stage: 0 | 1 | 2
   x: number
   clay: boolean
   scale?: number
+  watering?: boolean
 }) {
   const ref = useRef<THREE.Group>(null)
+  const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   useFrame(({ clock }) => {
-    if (!ref.current) return
+    if (!ref.current || reduced) return
     const t = clock.elapsedTime
+    ref.current.scale.y = scale * (watering ? 1 + Math.sin(t * 15) * 0.06 : 1)
+    ref.current.rotation.z = watering ? Math.sin(t * 12) * 0.055 : 0
     ref.current.position.y = 0.98 + Math.sin(t * 2.0 + stage * 1.1) * 0.035
     ref.current.rotation.y = Math.sin(t * 0.8 + stage) * 0.18
   })
@@ -150,19 +155,24 @@ function FloatingStageItem({
 }
 
 /** Animated 3D watering can that swoops in, tilts over the planter, and pours water droplets. */
-function WateringCanAnimation({ trigger, look }: { trigger: number; look: ParkLook }) {
+function WateringCanAnimation({ trigger, look, onWatered }: { trigger: number; look: ParkLook; onWatered?: () => void }) {
   const groupRef = useRef<THREE.Group>(null)
   const dropsRef = useRef<THREE.Group>(null)
   const animRef = useRef({ active: false, t: 0, lastTrigger: 0 })
+  const home = useMemo(() => new THREE.Vector3(), [])
+  const close = useMemo(() => new THREE.Vector3(0.4, 3.35, 3.65), [])
+  const wet = useRef<THREE.Mesh>(null)
+  const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const isClay = look === 'clay'
 
-  useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 0.05)
+  useFrame(({ camera }, rawDt) => {
+    const dt = Math.min(rawDt, 0.12)
     const st = animRef.current
     if (trigger > st.lastTrigger) {
       st.lastTrigger = trigger
       st.active = true
       st.t = 0
+      home.copy(camera.position)
     }
     const g = groupRef.current
     if (!g) return
@@ -172,9 +182,13 @@ function WateringCanAnimation({ trigger, look }: { trigger: number; look: ParkLo
     }
     st.t += dt
     const dur = 1.9
-    if (st.t >= dur) {
+    if (!trigger || st.t >= dur) {
       st.active = false
       g.visible = false
+      camera.position.copy(home)
+      camera.lookAt(0, 0.95, 0)
+      if (trigger) onWatered?.()
+      else if (wet.current) wet.current.visible = false
       return
     }
     g.visible = true
@@ -184,10 +198,18 @@ function WateringCanAnimation({ trigger, look }: { trigger: number; look: ParkLo
     const exit = p > 0.8 ? 1 - (p - 0.8) / 0.2 : 1
     const vis = Math.min(enter, exit)
     const ease = vis * vis * (3 - 2 * vis)
+    if (!reduced) {
+      camera.position.lerpVectors(home, close, ease)
+      camera.lookAt(0.22 * ease, 0.95 + 0.65 * ease, 0)
+    }
+    if (wet.current) {
+      wet.current.visible = p > 0.3
+      wet.current.scale.setScalar(Math.min(1, Math.max(0, (p - 0.3) * 2)))
+    }
     const pouring = p >= 0.18 && p <= 0.82
     const tilt = pouring ? 0.58 + Math.sin(st.t * 10) * 0.05 : 0
 
-    g.position.set(THREE.MathUtils.lerp(2.4, 1.05, ease), THREE.MathUtils.lerp(3.2, 2.35, ease), 0.15)
+    g.position.set(THREE.MathUtils.lerp(2.4, 1.05, ease), THREE.MathUtils.lerp(3.2, 2.13, ease), 0.44)
     g.rotation.set(0, -0.15, tilt)
     g.scale.setScalar(0.85 * ease + 0.15)
 
@@ -196,8 +218,8 @@ function WateringCanAnimation({ trigger, look }: { trigger: number; look: ParkLo
       dropsRef.current.children.forEach((child, idx) => {
         const phase = ((st.t * 2.4 + idx * 0.17) % 1)
         child.position.set(
-          -0.68 - phase * 0.35 + (idx % 3 - 1) * 0.06,
-          -0.12 - phase * 1.15,
+          -0.64 - phase * 0.95 + (idx % 3 - 1) * 0.06,
+          0.24 - phase * 0.57,
           ((idx % 2) - 0.5) * 0.12,
         )
         const s = Math.sin(phase * Math.PI)
@@ -207,14 +229,29 @@ function WateringCanAnimation({ trigger, look }: { trigger: number; look: ParkLo
   })
 
   return (
+    <>
+    <mesh ref={wet} position={[0.08, 1.039, 0.13]} rotation={[-Math.PI/2, 0, 0]} visible={false}>
+      <circleGeometry args={[0.38, 28]} />
+      <meshStandardMaterial color="#35261a" transparent opacity={0.65} roughness={0.28} />
+    </mesh>
     <group ref={groupRef} visible={false}>
+      <group position={[0.47, 0, 0.04]} rotation={[0, -0.6, -1.15]}>
+        <mesh position={[0.43, -0.04, 0.12]} rotation={[0,0,1.55]}>
+          <capsuleGeometry args={[0.15, 0.52, 6, 16]} />
+          <meshStandardMaterial color="#fff0cf" />
+        </mesh>
+        <mesh><sphereGeometry args={[0.155, 18, 14]} /><meshStandardMaterial color="#ce8862" /></mesh>
+        {[-1,0,1,2].map(i => <mesh key={i} position={[-0.08, i*0.064, 0.085]} rotation={[0.2,0,1.6]}>
+          <capsuleGeometry args={[0.04,0.115,5,10]} /><meshStandardMaterial color="#e4a079" />
+        </mesh>)}
+      </group>
       {/* Can body */}
       <mesh castShadow>
         <cylinderGeometry args={[0.26, 0.30, 0.52, 20]} />
         <meshStandardMaterial color={isClay ? '#a8a8a8' : '#6ca862'} roughness={0.42} metalness={0.12} />
       </mesh>
       {/* Top rim */}
-      <mesh position={[0, 0.26, 0]} castShadow>
+      <mesh position={[0, 0.26, 0]} rotation={[Math.PI/2,0,0]} castShadow>
         <torusGeometry args={[0.26, 0.03, 10, 24]} />
         <meshStandardMaterial color={isClay ? '#8f8f8f' : '#e8c468'} roughness={0.35} metalness={0.35} />
       </mesh>
@@ -243,10 +280,12 @@ function WateringCanAnimation({ trigger, look }: { trigger: number; look: ParkLo
         ))}
       </group>
     </group>
+    </>
   )
 }
 
-export function GardenScene({ look, ingredientId, stage, wateringKey = 0 }: {
+export function GardenScene({ look, ingredientId, stage, wateringKey = 0, onWatered }: {
+  onWatered?: () => void
   look: ParkLook
   ingredientId: string
   /** Show just this growth stage, centred (the playable garden); otherwise all three side by side */
@@ -279,6 +318,7 @@ export function GardenScene({ look, ingredientId, stage, wateringKey = 0 }: {
       </directionalLight>
 
       <OrbitControls
+        enabled={!wateringKey}
         makeDefault
         target={[0, 0.95, 0]}
         minDistance={3.5}
@@ -296,7 +336,7 @@ export function GardenScene({ look, ingredientId, stage, wateringKey = 0 }: {
       {/* Handcrafted Wooden Planter Box + Soil + Small Shovel + Watering Can */}
       <PlanterBox look={look} />
       <SmallGardenShovel look={look} />
-      <WateringCanAnimation trigger={wateringKey} look={look} />
+      <WateringCanAnimation trigger={wateringKey} look={look} onWatered={onWatered} />
 
       {stage === undefined ? (
         <>
@@ -306,7 +346,7 @@ export function GardenScene({ look, ingredientId, stage, wateringKey = 0 }: {
           <FloatingStageItem ingredientId={ingredientId} stage={2} x={1.45} clay={isClay} />
         </>
       ) : (
-        <FloatingStageItem key={`${ingredientId}-${stage}`} ingredientId={ingredientId} stage={stage} x={0} clay={isClay} scale={1.75} />
+        <FloatingStageItem key={`${ingredientId}-${stage}`} ingredientId={ingredientId} stage={stage} x={0} clay={isClay} scale={1.75} watering={!!wateringKey} />
       )}
 
       {!isMobileViewport() && <EffectComposer multisampling={0} enableNormalPass={false}>

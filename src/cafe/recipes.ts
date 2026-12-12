@@ -201,7 +201,7 @@ export const RECIPES: Recipe[] = [
     basePay: 108,
     patienceSec: 90,
     steps: [
-      step({ id: 'fruit', action: 'fruit', label: 'Add strawberries', hint: 'Tap to drop each berry in the glass', fruit: 'strawberry', count: 4, color: C.strawberry, ingredientId: 'strawberry', icon: 'strawberry' }),
+      step({ id: 'fruit', action: 'fruit', label: 'Halve strawberries', hint: 'Swipe through the berry or tap on green', fruit: 'strawberry', count: 4, color: C.strawberry, ingredientId: 'strawberry', icon: 'strawberry' }),
       step({ id: 'muddle', action: 'muddle', label: 'Muddle', hint: 'Tap on the beat to press the berries', color: C.strawberry, ingredientId: 'sugar' }),
       step({ id: 'ice', action: 'ice', label: 'Add ice', hint: 'Tap when the tongs are over the glass', count: 3, ingredientId: 'ice' }),
       step({ id: 'milk', action: 'pour', label: 'Pour milk', hint: 'Hold to pour, let go on the line', liquid: 'milk', level: 0.58, color: C.milk, layer: 'top', ingredientId: 'milk', icon: 'milk' }),
@@ -219,7 +219,7 @@ export const RECIPES: Recipe[] = [
     basePay: 66,
     patienceSec: 75,
     steps: [
-      step({ id: 'fruit', action: 'fruit', label: 'Add peach slices', hint: 'Tap to drop each slice in the cup', fruit: 'peach', count: 3, color: C.peach, ingredientId: 'peach', icon: 'strawberry' }),
+      step({ id: 'fruit', action: 'fruit', label: 'Slice peach', hint: 'Swipe through the peach or tap on green', fruit: 'peach', count: 3, color: C.peach, ingredientId: 'peach', icon: 'strawberry' }),
       step({ id: 'water', action: 'pour', label: 'Pour hot water', hint: 'Hold to pour, let go on the line', liquid: 'water', level: 0.7, color: C.hotWater, ingredientId: 'water' }),
       step({ id: 'steep', action: 'steep', label: 'Steep', hint: 'Hold to steep, let go at golden amber', color: '#e0954e', ingredientId: 'tea' }),
       step({ id: 'serve', action: 'serve', label: 'Present', hint: 'Tap as the ring meets the centre' }),
@@ -236,7 +236,7 @@ export const RECIPES: Recipe[] = [
     basePay: 72,
     patienceSec: 80,
     steps: [
-      step({ id: 'fruit', action: 'fruit', label: 'Add peach', hint: 'Tap to drop each slice in the glass', fruit: 'peach', count: 3, color: C.peach, ingredientId: 'peach', icon: 'strawberry' }),
+      step({ id: 'fruit', action: 'fruit', label: 'Slice peach', hint: 'Swipe through the peach or tap on green', fruit: 'peach', count: 3, color: C.peach, ingredientId: 'peach', icon: 'strawberry' }),
       step({ id: 'muddle', action: 'muddle', label: 'Muddle', hint: 'Tap on the beat to press the peach', color: C.peach }),
       step({ id: 'ice', action: 'ice', label: 'Add ice', hint: 'Tap when the tongs are over the glass', count: 4, ingredientId: 'ice' }),
       step({ id: 'tea', action: 'pour', label: 'Pour cold tea', hint: 'Hold to pour, let go on the line', liquid: 'tea', level: 0.85, color: C.blackTea, layer: 'top', ingredientId: 'tea', icon: 'pour' }),
@@ -254,7 +254,7 @@ export const RECIPES: Recipe[] = [
     basePay: 78,
     patienceSec: 80,
     steps: [
-      step({ id: 'fruit', action: 'fruit', label: 'Add mango', hint: 'Tap to drop each cube in the glass', fruit: 'mango', count: 4, color: C.mango, ingredientId: 'mango', icon: 'strawberry' }),
+      step({ id: 'fruit', action: 'fruit', label: 'Dice mango', hint: 'Swipe through the mango or tap on green', fruit: 'mango', count: 4, color: C.mango, ingredientId: 'mango', icon: 'strawberry' }),
       step({ id: 'muddle', action: 'muddle', label: 'Muddle', hint: 'Tap on the beat to press the mango', color: C.mango }),
       step({ id: 'tea', action: 'pour', label: 'Pour cold tea', hint: 'Hold to pour, let go on the line', liquid: 'tea', level: 0.7, color: C.blackTea, layer: 'top', ingredientId: 'tea', icon: 'pour' }),
       step({ id: 'ice', action: 'ice', label: 'Top with ice', hint: 'Tap when the tongs are over the glass', count: 3, ingredientId: 'ice' }),
@@ -271,7 +271,7 @@ export const RECIPES: Recipe[] = [
     basePay: 86,
     patienceSec: 80,
     steps: [
-      step({ id: 'fruit', action: 'fruit', label: 'Add watermelon', hint: 'Tap to drop each cube in the glass', fruit: 'watermelon', count: 4, color: C.watermelon, ingredientId: 'watermelon', icon: 'strawberry' }),
+      step({ id: 'fruit', action: 'fruit', label: 'Cut melon wedges', hint: 'Swipe through the melon or tap on green', fruit: 'watermelon', count: 4, color: C.watermelon, ingredientId: 'watermelon', icon: 'strawberry' }),
       step({ id: 'muddle', action: 'muddle', label: 'Muddle', hint: 'Tap on the beat to press the melon', color: C.watermelon }),
       step({ id: 'honey', action: 'honey', label: 'Sweeten with honey', hint: 'Hold to drizzle — honey is slow', color: C.honey, level: 0.24, ingredientId: 'honey' }),
       step({ id: 'ice', action: 'ice', label: 'Add ice', hint: 'Tap when the tongs are over the glass', count: 4, ingredientId: 'ice' }),
@@ -290,8 +290,8 @@ export const RECIPES: Recipe[] = [
     basePay: 104,
     patienceSec: 95,
     steps: [
-      step({ id: 'berries', action: 'fruit', label: 'Add blueberries', hint: 'Tap to drop the berries in the glass', fruit: 'blueberry', count: 4, color: C.blueberry, ingredientId: 'blueberry', icon: 'blueberry' }),
-      step({ id: 'banana', action: 'fruit', label: 'Add banana', hint: 'Tap to drop each slice in the glass', fruit: 'banana', count: 3, color: C.banana, ingredientId: 'banana', icon: 'strawberry' }),
+      step({ id: 'berries', action: 'fruit', label: 'Halve blueberries', hint: 'Swipe through the berry or tap on green', fruit: 'blueberry', count: 4, color: C.blueberry, ingredientId: 'blueberry', icon: 'blueberry' }),
+      step({ id: 'banana', action: 'fruit', label: 'Slice banana rounds', hint: 'Swipe through the banana or tap on green', fruit: 'banana', count: 3, color: C.banana, ingredientId: 'banana', icon: 'strawberry' }),
       step({ id: 'muddle', action: 'muddle', label: 'Muddle', hint: 'Tap on the beat to mash the fruit', color: '#7a5a9a' }),
       step({ id: 'milk', action: 'pour', label: 'Pour milk', hint: 'Hold to pour, let go on the line', liquid: 'milk', level: 0.6, color: C.milk, layer: 'top', ingredientId: 'milk', icon: 'milk' }),
       step({ id: 'matcha', action: 'pour', label: 'Float matcha', hint: 'Pour slowly to float the green layer', liquid: 'matcha', level: 0.88, color: C.matchaShot, layer: 'top', ingredientId: 'matcha', icon: 'pour' }),

@@ -28,6 +28,7 @@
 
 .vs-park--playable .vs-park-bar {
   position: absolute;
+  backdrop-filter: none;
   inset: 0 0 auto;
   padding: max(12px, calc(env(safe-area-inset-top) + 10px)) max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
   background: transparent;
@@ -269,6 +270,28 @@
 
 /* ── On-screen Gameplay Controls (8-Way D-Pad, Sit/Wave/Portal Buttons & Notice) ── */
 
+.river-invite {
+  padding: 7px 12px; border-radius: 16px; background: #fff1cc; color: #57351b; box-shadow: 0 3px 9px #49261345;
+  font: bold 12px/1.25 ui-rounded, system-ui, sans-serif; border: 2px solid #c48240;
+}
+.river-invite, .vs-park .vs-park-notice {
+  position: absolute; top: calc(90px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 9;
+  display:flex; gap:8px; align-items:center; width:max-content; max-width:90%; text-align:center;
+}
+.river-invite:empty {display:none}
+.river-invite button { color:inherit; font:inherit; border:none; background:none; cursor:pointer; padding:5px; }
+.river-screen { position:fixed; inset:0; z-index:50; display:grid; place-items:center; background:#34271265; }
+.river-screen section { width:min(94vw,640px); max-height:86dvh; overflow:auto; padding:18px; box-sizing:border-box; background:#fff6e0; color:#523620; border-radius:24px; text-align:center; }
+.river-screen header { display:flex; justify-content:space-between; align-items:center; }
+.river-screen .cozy-park-return { position:static; cursor:pointer; }
+.river-screen h2 { margin-bottom:0; }
+.river-screen p { font-size:14px; }
+.river-screen [role=status] { position:sticky; top:0; padding:10px; background:#365e4b; color:white; border-radius:16px; }
+.river-stock { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
+.river-stock button { display:grid; gap:4px; justify-items:center; padding:10px; background:#fffdf4; color:inherit; border:2px solid #d9ba87; border-radius:14px; }
+.river-stock button:not(:disabled) { cursor:pointer; border-color:#73a079; }
+.river-stock img { object-fit: contain; }
+.river-stock b { color:#32644f; }
 .vs-park-notice {
   position: absolute;
   top: 14px;

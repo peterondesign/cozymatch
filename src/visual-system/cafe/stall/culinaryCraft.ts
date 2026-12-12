@@ -114,20 +114,22 @@ export function createFruitGeometry(kind: FruitKind, variant: 'whole' | 'slice')
         [0, -0.14], [0.036, -0.13], [0.078, -0.105], [0.112, -0.055],
         [0.132, 0.0], [0.138, 0.05], [0.12, 0.1], [0.08, 0.13], [0, 0.132],
       ]
-      const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 18)
+      const curve = new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y)))
+      const g = new THREE.LatheGeometry(curve.getPoints(64), 88)
       if (variant === 'slice') {
         g.scale(1.0, 0.92, 0.36)
         g.computeVertexNormals()
         return colorize(g, p => {
           const core = Math.hypot(p.x * 1.1, p.y * 0.85) / 0.13
-          const seed = Math.sin(p.x * 95) * Math.sin(p.y * 95) > 0.78 && core > 0.55
+          const seed = Math.sin(p.x * 118) * Math.sin(p.y * 88) > 0.87 && core > 0.8
           if (seed) return col('#ffd970')
-          return mix(col('#ffd9d6'), col('#d8242e'), Math.min(1, Math.pow(core, 0.75)))
+          const fibre = 0.06 * Math.sin(Math.atan2(p.y, p.x) * 23 + core * 4)
+          return mix(col('#ffd9d6'), col('#b20d20'), Math.pow(core, 0.72) + fibre)
         })
       }
       g.computeVertexNormals()
       return colorize(g, p => {
-        const seed = Math.sin(Math.atan2(p.z, p.x + 1e-4) * 9 + p.y * 45) * Math.cos(p.y * 70) > 0.82
+        const seed = Math.sin(Math.atan2(p.z, p.x + 1e-4) * 9 + p.y * 45) * Math.cos(p.y * 70) > 0.79
         if (seed) return col('#ffda75')
         return mix(col('#b8101b'), col('#e32d33'), (p.y + 0.14) / 0.28)
       })

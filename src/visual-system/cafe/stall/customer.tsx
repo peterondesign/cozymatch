@@ -1,11 +1,12 @@
 import { useFrame } from '@react-three/fiber'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Character } from '../../characters/character-props'
 import { CharacterLookContext } from '../../characters/character-look'
 import { GUEST_PROFILES } from '../../characters/character-profiles'
 import type { AnimationState } from '../../characters/character-animations'
 import { ARRIVAL_PATH, CUSTOMER_SCALE } from './world'
+import type { PrepState } from './prepState'
 
 export type CustomerReaction = 'none' | 'happy' | 'sad'
 
@@ -21,16 +22,14 @@ export function CafeCustomer({
   present,
   profileIndex,
   reaction,
-  drinkColor,
-  drinkVessel,
+  prep,
   onArrive,
   onDeparted,
 }: {
   present: boolean
   profileIndex: number
   reaction: CustomerReaction
-  drinkColor?: string
-  drinkVessel?: 'bowl' | 'glass' | 'cup'
+  prep: PrepState
   onArrive?: () => void
   onDeparted?: () => void
 }) {
@@ -42,7 +41,10 @@ export function CafeCustomer({
   departRef.current = onDeparted
   const [animation, setAnimation] = useState<AnimationState>('walk')
   const [shown, setShown] = useState(false)
-  const [holdingDrink, setHoldingDrink] = useState(false)
+  const left = useRef<THREE.Group>(null)
+  const right = useRef<THREE.Group>(null)
+  const grip = useMemo(() => ({ left, right, reach: 0, lift: 0 }), [])
+  const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const [lockedProfile, setLockedProfile] = useState(profileIndex)
 
   const legs = ARRIVAL_PATH.slice(1).map((point, i) => point.distanceTo(ARRIVAL_PATH[i]))
@@ -51,7 +53,7 @@ export function CafeCustomer({
   useFrame((state, rawDt) => {
     const g = root.current
     if (!g) return
-    const dt = Math.min(rawDt, 0.05)
+    const dt = Math.min(rawDt, 0.2)
     const s = sim.current
     const t = state.clock.elapsedTime
 
@@ -61,7 +63,7 @@ export function CafeCustomer({
       s.departing = false
       s.reactedAt = -1
       setLockedProfile(profileIndex)
-      setHoldingDrink(false)
+      grip.reach = grip.lift = prep.pickup = 0
       setShown(true)
     }
     if (!present && s.wasPresent) {
@@ -104,61 +106,41 @@ export function CafeCustomer({
     }
     if (reaction !== 'none' && s.reactedAt < 0) {
       s.reactedAt = t
-      if (reaction === 'happy') setHoldingDrink(true)
+    }
+    if (reaction === 'happy' && shown) {
+      const age = reduced ? 2 : t - s.reactedAt
+      grip.reach = THREE.MathUtils.smoothstep(age, 0, 0.5)
+      grip.lift = THREE.MathUtils.smoothstep(age, 0.78, 1.46)
+      prep.pickup = THREE.MathUtils.smoothstep(age, 0.32, 0.85)
     }
     if (reaction === 'none' && !s.departing) s.reactedAt = -1
 
-    const next: AnimationState = moving ? 'walk' : reaction === 'happy' && t - s.reactedAt < 2.4 ? 'wave' : 'idle'
+    const next: AnimationState = moving ? 'walk' : 'idle'
     if (next !== animation) setAnimation(next)
     if (!present && !moving && shown) {
       setShown(false)
-      setHoldingDrink(false)
+      grip.reach = grip.lift = prep.pickup = 0
       if (s.departing) {
         s.departing = false
         departRef.current?.()
       }
     }
-  })
+  }, -2)
+
+  // Measure both palms after the rig moves (-1) and before the vessel renders (0).
+  useFrame(() => {
+    if (!prep.pickup || !left.current || !right.current) return
+    left.current.getWorldPosition(prep.handPosition)
+    right.current.getWorldPosition(scratch)
+    prep.gripWidth = prep.handPosition.distanceTo(scratch)
+    prep.handPosition.lerp(scratch, 0.5)
+  }, -0.5)
 
   return (
     <group ref={root} visible={shown} scale={CUSTOMER_SCALE} position={ARRIVAL_PATH[0]}>
       <CharacterLookContext.Provider value="colour">
-        <Character profile={GUEST_PROFILES[lockedProfile % GUEST_PROFILES.length]} animationState={animation} />
+        <Character profile={GUEST_PROFILES[lockedProfile % GUEST_PROFILES.length]} animationState={animation} drinkGrip={grip} />
       </CharacterLookContext.Provider>
-      {/* Customer physically takes and holds the finished drink in their hand as they react and walk away */}
-      {holdingDrink && (
-        <group position={[-0.22, 0.94, 0.24]} rotation={[0.08, 0, -0.06]}>
-          {drinkVessel === 'bowl' ? (
-            <>
-              <mesh castShadow>
-                <cylinderGeometry args={[0.11, 0.065, 0.11, 20]} />
-                <meshStandardMaterial color="#f0e6d2" roughness={0.65} />
-              </mesh>
-              <mesh position={[0, 0.045, 0]}>
-                <cylinderGeometry args={[0.095, 0.095, 0.02, 18]} />
-                <meshStandardMaterial color={drinkColor ?? '#7fa83a'} roughness={0.3} />
-              </mesh>
-            </>
-          ) : (
-            <>
-              <mesh castShadow>
-                <cylinderGeometry args={[0.082, 0.068, drinkVessel === 'cup' ? 0.14 : 0.22, 20]} />
-                <meshPhysicalMaterial
-                  color={drinkVessel === 'cup' ? '#f6efe2' : '#f4fbff'}
-                  transparent={drinkVessel !== 'cup'}
-                  opacity={drinkVessel === 'cup' ? 1 : 0.42}
-                  roughness={drinkVessel === 'cup' ? 0.45 : 0.06}
-                  clearcoat={1}
-                />
-              </mesh>
-              <mesh position={[0, -0.01, 0]}>
-                <cylinderGeometry args={[0.072, 0.06, drinkVessel === 'cup' ? 0.11 : 0.18, 18]} />
-                <meshStandardMaterial color={drinkColor ?? '#7fa83a'} roughness={0.22} />
-              </mesh>
-            </>
-          )}
-        </group>
-      )}
     </group>
   )
 }

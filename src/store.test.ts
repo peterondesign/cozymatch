@@ -70,9 +70,14 @@ describe('grocer cart', () => {
     expect(store.addToCart(grocerCatalog[0])).toEqual({ ok: false, message: 'Matcha Powder is sold out.' })
     store.removeFromCart(0)
     expect(useGrocerStore.getState().stock.matcha).toBe(1)
+    const coins = useGrocerStore.getState().coins
+    expect(store.checkout().ok).toBe(false)
+    expect(useGrocerStore.getState()).toMatchObject({ coins, pantry: { matcha: 99 } })
+    while (useGrocerStore.getState().cart.length > 1) store.removeFromCart(0)
     expect(store.checkout().ok).toBe(true)
-    expect(useGrocerStore.getState().stock.matcha).toBe(1)
-    expect(useGrocerStore.getState().pantry.matcha).toBe(99 + SHELF_CAPACITY - 1)
+    expect(useGrocerStore.getState().stock.matcha).toBe(SHELF_CAPACITY - 1)
+    expect(useGrocerStore.getState().pantry.matcha).toBe(100)
+    expect(store.addToPantry('matcha', 1).ok).toBe(false)
   })
 
   it('restocks shelves on re-entry without changing the saved cart, coins or pantry', () => {

@@ -4,6 +4,7 @@ import {
   type SceneId,
 } from "./gameData";
 import { getMarketingInfo } from "./marketingInfo";
+import { hasNewerTransactions, mergeRiverside } from "./riverside";
 import type {
   CloudSaveSnapshot,
   EquippedUpgrades,
@@ -52,6 +53,15 @@ async function callRpc<T>(
       error: err instanceof Error ? err.message : "Network error",
     };
   }
+}
+
+export async function playerHasPro(recoveryCode: string) {
+  const result = await callRpc<boolean>("player_has_pro", {
+    p_code_hash: await hashRecoveryCode(recoveryCode),
+  });
+  if (!result.ok) throw new Error(result.error);
+  if (typeof result.data !== "boolean") throw new Error("Unexpected PRO ownership response.");
+  return result.data;
 }
 
 export async function syncSaveToCloud(
@@ -201,11 +211,7 @@ function mergeEquippedUpgrades(
   preferred: EquippedUpgrades | undefined,
 ): EquippedUpgrades {
   const base = preferred ?? local ?? remote;
-  const decor = mergeStringList(
-    local?.decor,
-    remote?.decor,
-    preferred?.decor,
-  );
+  const decor = base?.decor ?? local?.decor ?? remote?.decor ?? [];
   return {
     size:
       preferred?.size ||
@@ -347,13 +353,13 @@ export function mergeSaveSnapshots(
   const localRank = saveProgressRank(local);
   const localSync = finiteNumber(local.syncUpdatedAt);
   const remoteSync = finiteNumber(remoteSnapshot?.syncUpdatedAt);
-  const remoteWins =
-    meta.preferRemote === true ||
-    remoteRank > localRank ||
+  // A stale ticket or market snapshot must not undo the corresponding payout or debit.
+  const localAhead = hasNewerTransactions(local.riverside, remoteSnapshot?.riverside);
+  const remoteAhead = hasNewerTransactions(remoteSnapshot?.riverside, local.riverside);
+  const remoteWins = remoteAhead !== localAhead ? remoteAhead :
+    meta.preferRemote === true || remoteRank > localRank ||
     (remoteRank === localRank && remoteSync > localSync);
-  const preferred = remoteWins ? remoteSnapshot : remote
-    ? local
-    : local;
+  const preferred = remoteWins ? remoteSnapshot : local;
   const base = remoteWins
     ? ({ ...local, ...remoteSnapshot } as CloudSaveSnapshot)
     : local;
@@ -413,6 +419,7 @@ export function mergeSaveSnapshots(
   return {
     ...base,
     onboarded: local.onboarded || remoteSnapshot?.onboarded === true,
+    riverside: mergeRiverside(base.riverside, remoteWins ? local.riverside : remoteSnapshot?.riverside),
     playerName: remoteSnapshot?.playerName ?? preferred?.playerName ?? local.playerName,
     avatarId: remoteSnapshot?.avatarId ?? preferred?.avatarId ?? local.avatarId,
     recoveryCodeModalSeen:

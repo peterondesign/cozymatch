@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { AnimationState } from '../characters/character-animations'
 import { Character } from '../characters/character-props'
+import { Bicycle } from './Bicycle'
 import { CHARACTER_PROFILES } from '../characters/character-profiles'
 
 /**
@@ -93,7 +94,7 @@ export function MatchaOwnerCharacter({
     const actor = actorRef.current
     if (!actor) return
     if (actor.animationState !== animation) setAnimation(actor.animationState)
-    const nextPace = actor.walkSpeed > 0 ? Math.round((actor.walkSpeed / 1.05) * 4) / 4 : 1
+    const nextPace = actor.walkSpeed > 0 ? Math.round((actor.walkSpeed / 1.05) * 4) / 4 : actor.animationState === 'cycle' ? 0 : 1
     if (nextPace !== pace) setPace(nextPace)
     if (rootRef.current) {
       rootRef.current.position.set(actor.x, actor.y, actor.z)
@@ -115,8 +116,9 @@ export function MatchaOwnerCharacter({
           <meshBasicMaterial map={assets.shadow} transparent depthWrite={false} />
         </mesh>
         <Character profile={OWNER} animationState={animation} scale={scale} pace={pace} />
+        {animation === 'cycle' && <Bicycle speed={pace} />}
       </group>
-      <group ref={starRef} visible={!hideStar}>
+      <group ref={starRef} visible={!hideStar} scale={0.85}>
         <sprite scale={[1.15, 1.15, 1.15]}>
           <spriteMaterial map={assets.halo} transparent depthWrite={false} toneMapped={false} fog={false} />
         </sprite>

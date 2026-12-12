@@ -4,12 +4,12 @@ This document describes the authoritative behavior of the existing Cozy Matcha C
 
 ## 1. Core gameplay loop
 
-1. The player completes onboarding and chooses a player name/avatar.
-2. The player navigates among Park, Grocer, Garden, Café, and management menus.
-3. The player prepares matcha drinks to serve customers and earns coins.
-4. The player spends coins in the Grocer to restock pantry ingredients.
-5. The player tends Garden plants and harvests ingredients.
-6. The player completes level objectives, unlocks levels/upgrades, and progresses the café.
+1. The player starts in the Café (`/` routes directly to `/cafe`), completes onboarding, and chooses a player name/avatar.
+2. The player navigates among Café, Park, Grocer, Garden, and management menus using the prominent top-left Back HUD button and park portals.
+3. The player prepares matcha and fruit drinks to serve customers, wipes down the counter after every 10 served drinks, and earns coins.
+4. The player spends coins in the Grocer (or the timed PRO Farmer’s Market) to restock pantry ingredients up to 100 units per item.
+5. The player tends Garden plants with first-person watering and harvests ingredients into the pantry.
+6. The player explores the riverside park on foot or by bicycle, completes 15 free level milestones, equips café décor, and can optionally unlock the one-time PRO upgrade.
 
 The café counter is the central earnings activity. Park, Garden, and Grocer support preparation, restocking, and progression.
 
@@ -19,18 +19,19 @@ The café counter is the central earnings activity. Park, Garden, and Grocer sup
 
 The park is a 3D exploration scene with player movement and nearby NPCs.
 
-- The player moves with WASD-style input or the scene D-pad at a relaxed 3.2 m/s, easing into the stride; the walk cadence follows the speed.
+- The player moves with WASD-style input or the scene D-pad at a relaxed 3.2 m/s on foot, or mounts a bicycle (`B` key, HUD button, or bike rack) to ride faster across paths and the bridge; park visitors also cycle along the loops. Cycling is free for all players.
 - Movement supports the four cardinals and diagonals.
 - Ground collision prevents walking through obstacles and sealed river zones.
-- The bridge provides a walkable crossing elevated by `groundElevation`.
+- A full river with an upstream eastern waterfall runs across the entire park for all players, crossed by an elevated wooden bridge (`groundElevation`), with a scenic hillside viaduct and recurring steam train passing behind the village.
+- Expanded riverside landmarks include a scenic windmill/farm on the west meadow, an interactive swing set on the east bank, four categorized Farmer’s Market stalls across the bridge (Berry Patch, Tea Garden, Sun Orchard, and Dairy & Ice), and unobstructed sightlines to the Matcha Café.
 - The player can click walk to a destination or bench.
 - A bench click seats the player and removes bench occupancy from other characters.
 - Manual movement stands the player up from a bench.
-- At most two visitors are in the park at once, each on a purposeful walk: to the café, out of the grocer and over the bridge, a turn of the loop then into the grocer, or a rest on a bench. They arrive and leave at the park's edges and doorways, keep to the paths, step around the player and give a conversation a wide berth.
+- At most two visitors are in the park at once, each on a purposeful walk or bike ride: to the café, out of the grocer and over the bridge, a turn of the loop then into the grocer, or a rest on a bench. They arrive and leave at the park's edges and doorways, keep to the paths, step around the player and give a conversation a wide berth.
 - Waving to someone within 5.2 m with a clear line between you starts a conversation (see Park conversations); otherwise it is just a friendly wave.
 - Gold portal markers indicate Grocer, Matcha Café, and Garden entrances.
-- Interactable context should switch between portal, sit, and stand actions.
-- The in-game clock continues to drive day/night state.
+- Interactable context switches between portal, market stall, swing, bike rack, delivery handoff, sit, and stand actions.
+- The in-game clock continues to drive day/night state and Farmer’s Market hours (8:00 AM–6:00 PM).
 
 ### Park conversations
 
@@ -62,44 +63,48 @@ Rules (`src/game/conversation/`):
 - Visitors won over walk off towards the café and become the next guest at the counter ("met you in the park").
 - Every finished conversation records `converse`; positive outcomes and respectful disengagement also record `good_conversation`.
 
-### Grocer
+### Grocer & Farmer’s Market
 
 - 13 purchasable ingredient types exist in `grocerCatalog`.
 - Each item has a price, visual shape, shelf position, and optional GLB asset.
-- Shelf stock has a capacity of two per item.
+- Grocer shelf stock has a capacity of 6 per item (`SHELF_CAPACITY = 6`), and pantry storage holds up to 100 units per ingredient (`STOCK_CAPACITY = 100`).
 - The cart can hold at most 13 items.
-- Adding an item is blocked when stock is sold out or the cart total would exceed coins.
+- Adding an item is blocked when stock is sold out, pantry capacity would be exceeded, or the cart total would exceed coins.
 - Removing a cart item restores one unit to shelf stock.
-- Checkout rejects empty carts or insufficient coin totals.
+- Checkout rejects empty carts, pantry overflow, or insufficient coin totals.
 - Checkout deducts coins and adds one pantry unit for each checked-out cart item.
 - Shelves can be restocked to capacity.
+- The four riverside Farmer’s Market stalls (Berry Patch, Tea Garden, Sun Orchard, and Dairy & Ice) partition all 13 ingredients, open from 8:00 AM to 6:00 PM (`inGameMinutes` in `[480, 1080)`), discount prices to `max(1, ceil(price / 2))`, and stock up to 8 units per ingredient per in-game day (`MARKET_STOCK = 8`). Browsing is open to everyone; purchasing requires PRO.
 
 ### Garden
 
 - Six plant definitions exist: strawberry, matcha, honey, blueberry, peach, and tea.
-- The garden lists every crop with its growth, stage, what it needs and when, a rewarded ad, harvest, and a folded activity history; the planter shows the selected crop at its real stage.
+- The garden lists every crop with its growth, stage, what it needs and when, a rewarded boost (ad-free for PRO), harvest, and a folded activity history; the planter shows the selected crop at its real stage.
+- Tending a plant plays a first-person watering can POV animation pouring droplets onto the soil before applying maintenance.
 - Every plant has growth from 0 to 100 in 0.5% increments.
-- Plants also grow on their own: +0.5% every 10 minutes. Left alone a crop ripens in about 33 hours, so the garden moves between sessions, while caring for it every window and using the daily ads brings a harvest within a day.
+- Plants also grow on their own: +0.5% every 10 minutes. Left alone a crop ripens in about 33 hours, so the garden moves between sessions, while caring for it every window and using the daily boosts brings a harvest within a day.
 - Initial growth is zero and the first maintenance window opens immediately.
 - Maintenance adds 5 growth.
 - After maintenance, the next window opens after two in-game real-time hours.
 - A missed window has a two-hour grace period.
 - Missing the grace period adds a one-time growth penalty of 2.5%.
-- Harvest yields five pantry units and is only allowed at 100% growth.
+- Harvest yields five pantry units (clamped to the 100-unit pantry cap) and is only allowed at 100% growth.
 - Growth can be restarted after harvest.
-- Ads add 25 growth and are limited to three watches per plant per day.
-- Daily ad reset follows local calendar date.
+- Boosts add 25 growth and are limited to three uses per plant per day (30-second rewarded ad for free players; instant and ad-free for PRO players).
+- Daily boost reset follows local calendar date.
 - Activity history is retained for 12 recent entries.
-- Caring for a plant records `maintain_garden`; harvesting records `harvest_garden` and adds the yield to the pantry.
+- Caring for a plant records `maintain_garden` and `water_crop`; harvesting records `harvest_garden`, records the harvested ingredient for fresh-drink objectives, and adds the yield to the pantry.
 - Garden timers and action availability use `Date.now()` plus an optional clock offset.
 
 ### Café
 
 - The café stall stands where the Matcha Cart is in the park; the park seen past the counter is the real park, anchored and scaled to the stall (`stall/world.ts`).
-- A guest walks up the kiosk path, stops at the centre of the counter, faces the barista and orders. The order bubble appears only once they arrive.
+- A guest walks up the kiosk path, stops at the centre of the counter, faces the barista and orders. The order bubble appears only once they arrive. On completion, the guest physically reaches out, takes the prepared vessel (bowl, cup, or glass) in both hands, and carries it away.
 - Recipes contain vessel (bowl, cup or glass), hot/iced, colours, base pay, patience, and ordered preparation steps.
-- Every step is one of ten reusable preparation actions (sift, pour, steep, honey, ice, fruit, muddle, whisk, foam, serve), each with a short interaction of about four seconds or less: tap in the arc, hold and release on the line, tap to drop on target, tap on four beats, or tap as the ring closes.
+- Every step is one of ten reusable preparation actions (sift, pour, steep, honey, ice, fruit, muddle, whisk, foam, serve), including interactive swipe/drag fruit slicing with split halves, juice splash, and crisp liquid pour/ripple/meniscus shaders.
 - The drink is composed from the completed steps (`cafe/drink.ts`), so every ingredient visibly changes the level, layers, colour, foam, ice, fruit and steam as it goes in.
+- Every 10 served drinks (`CLEAN_AFTER = 10`), the counter becomes sticky and requires an interactive wiping-hand cleaning mini-game (`CounterClean.tsx`) before the next order starts.
+- PRO players can accept a café bike delivery ticket, pack the matching drink, and pedal it to the east-bank swing recipient for +75 gold (`DELIVERY_FEE = 75`, multiplied by active park conversation boost).
 - Each step grade contributes to overall quality.
 - Ruined steps are tracked and can cause a low-quality or failed order.
 - Patience decreases in timed play.
@@ -110,17 +115,18 @@ Rules (`src/game/conversation/`):
 - Pantry checks consume the relevant ingredient for completed steps.
 - Stock warnings can reduce or adjust reward logic.
 
-### Management
+### Management & PRO
 
 - The player can open a pause/game menu.
-- The menu supports main navigation, levels, inventory, upgrades, leaderboard, settings, and account/recovery.
-- Ten levels, each teaching one system; the Levels screen is a journey of milestones with the current lesson, its objectives, the reward and a shortcut to the right scene.
+- The menu supports main navigation, levels, inventory, upgrades, PRO showcase, leaderboard, settings, and account/recovery.
+- Fifteen free levels teach each system; the Levels screen is a journey of milestones with the current lesson, its objectives, the reward and a shortcut to the right scene.
 - The leaderboard ranks real players only, by gold earned in the last 24 hours or 7 days from the cloud ledger. It shows loading, empty and error states and never invents rivals.
-- Café upgrades are grouped into size, interior and exterior. Decorations stack: any number can be shown at once (`equippedUpgrades.decor`).
+- Café upgrades are grouped into size, interior and exterior. Decorations stack: any number can be shown at once (`equippedUpgrades.decor`). Six exclusive riverside pieces are marked PRO and included at zero gold for PRO players.
 - Every decoration has a 3D component in `visual-system/cafe/decor/`. Stall-mounted items appear behind the counter; forecourt items stand in the park, so they show from the park and through the café window. Shop thumbnails are renders of those components (`scripts/render-decor-thumbnails.mjs`).
+- One-time PRO upgrade (`players.is_pro` in Supabase + StoreKit 2 `cozy_matcha_premium` on iOS 16+) unlocks exactly four benefits: Farmer’s Market shopping, bike deliveries, six exclusive riverside décor items, and ad-free play (instant garden boosts and no park noticeboard ad). Purchases remain gated on native iOS behind `VITE_IOS_PRO_ENABLED=true` and a live StoreKit product price until App Store Connect and server-side receipt fulfillment are enabled.
 - Audio settings control music, SFX, and ambient levels.
 - Profile name and avatar can be persisted.
-- Progression and game state support local persistence and optional Supabase cloud save.
+- Progression and game state support local persistence and optional Supabase cloud save with monotonic transaction merge (`hasNewerTransactions`), stale-autosave rejection (`applySyncResponse`), and cross-account isolation on recovery-code restore.
 
 ## 3. Authoritative state
 
@@ -147,6 +153,11 @@ Rules (`src/game/conversation/`):
 8. Matcha Connoisseur: 3 excellent drinks, care for plants 3 times, 2 good conversations.
 9. Sakura Season: buy 8 items, earn 450, serve 10.
 10. Grand Matcha Master: buy an upgrade, 5 excellent drinks, earn 700.
+11. Fresh Cuts: serve 2 fruit drinks, serve 1 drink with clean cuts.
+12. From the Garden: water a crop, harvest a crop, serve a drink with your harvest.
+13. Along the River: cycle across the bridge, take a turn on the swing.
+14. Closing Sparkle: serve 3 drinks, wipe down the counter.
+15. Riverside Tea House: serve 1 excellent fruit drink, chat with a park visitor, use your harvest in a drink.
 
 ## 5. Existing recipes
 

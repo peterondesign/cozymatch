@@ -19,6 +19,7 @@ import { REWARDED_AD_SECONDS } from '../ads/adCatalog'
 import { GardenCropCard } from './GardenCropCard'
 import { GameHudBar } from '../../game/GameHudBar'
 import { useGameStore } from '../../game/gameStore'
+import { STOCK_CAPACITY } from '../../game/gameData'
 
 const LOOKS: { id: ParkLook; label: string }[] = [
   { id: 'colour', label: 'Colour' },
@@ -61,6 +62,8 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [adPlant, setAdPlant] = useState<GardenPlantDef | null>(null)
   const [wateringKey, setWateringKey] = useState(0)
+  const [watering, setWatering] = useState<GardenPlantDef | null>(null)
+  const isPro = useGameStore(s => s.isPro)
   const [harvestCelebration, setHarvestCelebration] = useState<{
     id: number
     icon: string
@@ -115,31 +118,27 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
     const result = useGardenStore.getState().maintain(def.id, actionId)
     if (!result.ok) return say(result.reason)
     playSfx('addToCart')
-    setWateringKey(k => k + 1)
+    if (actionId === 'water') useGameStore.getState().recordEvent('water_crop')
     useGameStore.getState().recordEvent('maintain_garden', 1)
     say(`${def.maintenance.find(a => a.id === actionId)?.done ?? 'Tended'}: ${def.name} are growing happily.`)
   }, [say])
 
-  const watchAd = useCallback((def: GardenPlantDef) => {
-    if (adPlant) return
-    playSfx('menuSelect')
-    setAdPlant(def)
-  }, [adPlant])
-
-  const completeAd = useCallback(() => {
-    if (!adPlant) return
-    const target = adPlant
+  const completeAd = useCallback((target: GardenPlantDef) => {
     setAdPlant(null)
     const result = useGardenStore.getState().watchAd(target.id)
     if (!result.ok) return say(result.reason)
     playSfx('addToCart')
     say(`${target.name} got a +${GARDEN_RULES.adReward}% growth boost!`)
-  }, [adPlant, say])
+  }, [say])
 
   const harvest = useCallback((def: GardenPlantDef) => {
+    const room = STOCK_CAPACITY - (useGrocerStore.getState().pantry[def.pantryId] ?? 0)
+    if (room < def.harvestYield) return say(`Use ${def.harvestYield - room} ${def.rewardName} first. Your crop will wait.`)
     const result = useGardenStore.getState().harvest(def.id)
     if (!result.ok) return say(result.reason)
-    addToPantry(def.pantryId, def.harvestYield)
+    const added = addToPantry(def.pantryId, def.harvestYield)
+    if (!added.ok) return say(added.message)
+    useGameStore.getState().markHarvest(def.pantryId)
     const total = useGrocerStore.getState().pantry[def.pantryId] ?? def.harvestYield
     playSfx('levelUp')
     useGameStore.getState().recordEvent('harvest_garden', 1)
@@ -162,7 +161,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
   }, [say])
 
   const cropList = (
-    <aside className="vs-garden-crops" aria-label="Your crops">
+    <aside className="vs-garden-crops" aria-label="Your crops" inert={!!watering}>
       <h2>Your garden</h2>
       {GARDEN_PLANTS.map(def => (
         <GardenCropCard
@@ -173,9 +172,15 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
           now={now}
           selected={selected === def.id}
           adBusy={adPlant !== null}
+          adFree={isPro}
           onSelect={() => setSelected(def.id)}
-          onCare={actionId => { setSelected(def.id); care(def, actionId) }}
-          onAd={() => { setSelected(def.id); watchAd(def) }}
+          onCare={actionId => {
+            setSelected(def.id)
+            if (actionId !== 'water') return care(def, actionId)
+            setWatering(def)
+            setWateringKey(k => k + 1)
+          }}
+          onAd={() => { setSelected(def.id); if (isPro) completeAd(def); else setAdPlant(def) }}
           onHarvest={() => { setSelected(def.id); harvest(def) }}
           onGrowAgain={() => { setSelected(def.id); growAgain(def) }}
         />
@@ -258,10 +263,15 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
               look={activeLook}
               ingredientId={playable ? CROP_INGREDIENT[selected] : current.id}
               stage={playable ? visualStage(selectedPlant.growth, selectedPlant.harvested) : undefined}
-              wateringKey={wateringKey}
+              wateringKey={watering ? wateringKey : 0}
+              onWatered={() => {
+                if (watering) care(watering, 'water')
+                setWatering(null)
+              }}
             />
           </Canvas>
 
+          {watering && <button className="garden-pour-cancel" onClick={() => setWatering(null)}>Watering {watering.name} · Cancel</button>}
           {harvestCelebration && (
             <div key={harvestCelebration.id} className="vs-garden-harvest-banner" role="status" aria-live="polite">
               <div className="vs-garden-harvest-burst" aria-hidden="true">✨ {harvestCelebration.icon} ✨</div>
@@ -272,7 +282,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
                   <div className="vs-garden-pantry-track">
                     <div
                       className="vs-garden-pantry-fill"
-                      style={{ width: `${Math.min(100, Math.round((harvestCelebration.total / 30) * 100))}%` }}
+                      style={{ width: `${Math.min(100, Math.round((harvestCelebration.total / STOCK_CAPACITY) * 100))}%` }}
                     />
                   </div>
                   <b>{harvestCelebration.total}</b>
@@ -314,10 +324,10 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
       </footer>}
 
       <RewardedAdModal
-        open={adPlant !== null}
+        open={!isPro && adPlant !== null}
         durationSeconds={REWARDED_AD_SECONDS}
         rewardLabel={`Claim +${GARDEN_RULES.adReward}% growth`}
-        onComplete={completeAd}
+        onComplete={() => { if (adPlant) completeAd(adPlant) }}
         onPremiumClick={playable ? () => {
           setAdPlant(null)
           useGameStore.getState().openMenu('premium')
