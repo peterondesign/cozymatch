@@ -4,9 +4,8 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { FruitKind, LiquidKind, PrepActionKind } from '../../../cafe/recipes'
+import { createPovHandMaterials, createPovHandRigGeometries } from '../../povHand'
 import {
-  createBaristaSleeveGeometry,
-  createCurvedFingerGeometries,
   createFruitGeometry,
   createOrganicIceGeometry,
   createSiftedPowderConeGeometry,
@@ -208,10 +207,8 @@ function useVesselGeometry() {
     piece: new THREE.IcosahedronGeometry(1, 1),
     mound: createSiftedPowderConeGeometry(),
     board: new RoundedBoxGeometry(1.16, 0.075, 0.72, 4, 0.025),
-    leftFingers: createCurvedFingerGeometries('claw'),
-    rightFingers: createCurvedFingerGeometries('knife'),
-    leftSleeve: createBaristaSleeveGeometry(-1),
-    rightSleeve: createBaristaSleeveGeometry(1),
+    leftHand: createPovHandRigGeometries(-1, 'claw', 1.05),
+    rightHand: createPovHandRigGeometries(1, 'knife', 1.05),
     wholeFruits: {
       strawberry: createFruitGeometry('strawberry', 'whole'),
       peach: createFruitGeometry('peach', 'whole'),
@@ -303,19 +300,11 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
     () => new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 0.65, clearcoatRoughness: 0.18 }),
     [],
   )
-  const skinMaterial = useMemo(
-    () => new THREE.MeshPhysicalMaterial({ color: '#fbc29a', roughness: 0.56, sheen: 0.5, sheenColor: new THREE.Color('#ffd9c0'), sheenRoughness: 0.6 }),
-    [],
-  )
-  const sleeveMaterial = useMemo(() => new THREE.MeshStandardMaterial({ color: '#fffaf0', roughness: 0.88 }), [])
-  const cuffMaterial = useMemo(() => new THREE.MeshStandardMaterial({ color: '#eee6d6', roughness: 0.85 }), [])
+  const handMaterials = useMemo(() => createPovHandMaterials(false), [])
   const leafMaterial = useMemo(
     () => new THREE.MeshStandardMaterial({ color: '#4d7a2d', roughness: 0.55, side: THREE.DoubleSide }),
     [],
   )
-  const splashMaterial = useMemo(() => new THREE.MeshPhysicalMaterial({
-    clearcoat: 1, transparent: true, roughness: 0.05, depthWrite: false,
-  }), [])
   const streamTime = useMemo(() => ({ value: 0 }), [])
   const streamMaterial = useMemo(() => {
     const material = new THREE.MeshPhysicalMaterial({
@@ -353,6 +342,7 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
   const liquid = useRef<THREE.Mesh>(null)
   const mound = useRef<THREE.Mesh>(null)
   const ice = useRef<THREE.InstancedMesh>(null)
+  const spilledIce = useRef<THREE.InstancedMesh>(null)
   const fruit = useRef<THREE.Group>(null)
   const dew = useRef<THREE.InstancedMesh>(null)
   const steam = useRef<THREE.Group>(null)
@@ -364,7 +354,6 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
   const pourTool = useRef<THREE.Group>(null)
   const spout = useRef<THREE.Group>(null)
   const stream = useRef<THREE.Mesh>(null)
-  const pourSplash = useRef<THREE.Group>(null)
   const infuser = useRef<THREE.Group>(null)
   const muddler = useRef<THREE.Group>(null)
   const tongs = useRef<THREE.Group>(null)
@@ -490,36 +479,66 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
     syncPieces(s.fruit, Math.min(MAX_FRUIT, fruitPieces.length), prep, now)
     const dropY = top + 0.75
 
-    if (ice.current) {
+    if (ice.current || spilledIce.current) {
       for (let i = 0; i < MAX_ICE; i++) {
         const piece = s.ice[i]
-        if (!piece) {
-          scratch.dummy.scale.setScalar(0)
-        } else {
-          const [rx, rz] = spot(i + 3)
-          const stack = spec.floor + 0.1 + Math.floor(i / 3) * 0.165
-          const floatY = drink.fill > 0.05 ? surface - 0.015 - Math.floor(i / 3) * 0.145 + Math.sin(t * 1.8 + i) * 0.012 : stack
-          const restY = piece.spilled ? -0.05 + 0.095 : Math.min(top - 0.13, Math.max(stack, floatY))
-          const [cx, cz] = piece.spilled ? [piece.fromX * 1.35, 0.35] : clampInsideVessel(vessel, rx, rz, restY, 0.115)
-          const k = Math.min(1, (now - piece.t0) / FALL_TIME)
-          scratch.dummy.position.set(
-            THREE.MathUtils.lerp(piece.fromX, cx, k),
-            THREE.MathUtils.lerp(dropY, restY, k * k),
-            THREE.MathUtils.lerp(0, cz, k),
-          )
-          const drift = drink.fill > 0.05 ? 0.12 * Math.sin(t*1.3+i) : 0
-          scratch.dummy.rotation.set(i * 0.7 + (1 - k) * 3 + drift, i * 1.3 + drift, i * 0.4)
-          // Subtle per-cube organic irregularity so ice never reads like uniform blocks
-          scratch.dummy.scale.set(
-            0.9 + ((i * 37) % 10) * 0.024,
-            0.88 + ((i * 53) % 10) * 0.025,
-            0.9 + ((i * 19) % 10) * 0.024,
-          )
+        const inCup = !!piece && !piece.spilled
+        const onTable = !!piece && piece.spilled
+
+        if (ice.current) {
+          if (!inCup) {
+            scratch.dummy.scale.setScalar(0)
+          } else {
+            const [rx, rz] = spot(i + 3)
+            const stack = spec.floor + 0.1 + Math.floor(i / 3) * 0.165
+            const floatY = drink.fill > 0.05 ? surface - 0.015 - Math.floor(i / 3) * 0.145 + Math.sin(t * 1.8 + i) * 0.012 : stack
+            const restY = Math.min(top - 0.13, Math.max(stack, floatY))
+            const [cx, cz] = clampInsideVessel(vessel, rx, rz, restY, 0.115)
+            const k = Math.min(1, (now - piece.t0) / FALL_TIME)
+            scratch.dummy.position.set(
+              THREE.MathUtils.lerp(piece.fromX, cx, k),
+              THREE.MathUtils.lerp(dropY, restY, k * k),
+              THREE.MathUtils.lerp(0, cz, k),
+            )
+            const drift = drink.fill > 0.05 ? 0.12 * Math.sin(t * 1.3 + i) : 0
+            scratch.dummy.rotation.set(i * 0.7 + (1 - k) * 3 + drift, i * 1.3 + drift, i * 0.4)
+            scratch.dummy.scale.set(
+              0.9 + ((i * 37) % 10) * 0.024,
+              0.88 + ((i * 53) % 10) * 0.025,
+              0.9 + ((i * 19) % 10) * 0.024,
+            )
+          }
+          scratch.dummy.updateMatrix()
+          ice.current.setMatrixAt(i, scratch.dummy.matrix)
         }
-        scratch.dummy.updateMatrix()
-        ice.current.setMatrixAt(i, scratch.dummy.matrix)
+
+        if (spilledIce.current) {
+          if (!onTable) {
+            scratch.dummy.scale.setScalar(0)
+          } else {
+            // Spilled ice stays anchored on the wooden counter even when the customer lifts the cup!
+            const restY = -0.05 + 0.095
+            const cx = piece.fromX * 1.35 + ((i % 3) - 1) * 0.05
+            const cz = 0.35 + (i % 2) * 0.06
+            const k = Math.min(1, (now - piece.t0) / FALL_TIME)
+            scratch.dummy.position.set(
+              THREE.MathUtils.lerp(piece.fromX, cx, k),
+              THREE.MathUtils.lerp(dropY, restY, k * k),
+              THREE.MathUtils.lerp(0, cz, k),
+            )
+            scratch.dummy.rotation.set(i * 0.7 + (1 - k) * 3, i * 1.3, i * 0.4)
+            scratch.dummy.scale.set(
+              0.9 + ((i * 37) % 10) * 0.024,
+              0.88 + ((i * 53) % 10) * 0.025,
+              0.9 + ((i * 19) % 10) * 0.024,
+            )
+          }
+          scratch.dummy.updateMatrix()
+          spilledIce.current.setMatrixAt(i, scratch.dummy.matrix)
+        }
       }
-      ice.current.instanceMatrix.needsUpdate = true
+      if (ice.current) ice.current.instanceMatrix.needsUpdate = true
+      if (spilledIce.current) spilledIce.current.instanceMatrix.needsUpdate = true
     }
 
     if (fruit.current) {
@@ -602,8 +621,6 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
       const water = pourStep.liquid === 'water'
       streamMaterial.color.set(water ? '#b5e9fc' : pourStep.action === 'honey' ? '#e8a62a' : pourStep.color ?? '#ffffff')
       streamMaterial.opacity = water ? 0.42 : pourStep.liquid === 'milk' ? 0.98 : 0.86
-      splashMaterial.color.copy(streamMaterial.color)
-      splashMaterial.opacity = water ? 0.63 : streamMaterial.opacity
       streamMaterial.roughness = water ? 0.025 : pourStep.action === 'honey' ? 0.08 : 0.15
       streamMaterial.emissive.set(pourStep.action === 'honey' ? '#8c4e06' : '#000000')
       streamMaterial.emissiveIntensity = pourStep.action === 'honey' ? 0.22 : 0
@@ -625,16 +642,6 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
       const wobble = 1 + Math.sin(t * (isHoney ? 14 : 30)) * (isHoney ? 0.16 : 0.08)
       stream.current.position.copy(scratch.spout)
       stream.current.scale.set(width * wobble, length, width * wobble)
-      if (pourSplash.current) {
-        pourSplash.current.visible = s.stream > 0.5 && !isHoney
-        pourSplash.current.position.set(scratch.spout.x - width * 1.45, end + 0.024, scratch.spout.z)
-        pourSplash.current.children.forEach((child, i) => {
-          const phase = (t * 3.25 + i * 0.37) % 1
-          const arc = Math.sin(phase * Math.PI)
-          child.position.set(Math.cos(i * 2.4) * phase * 0.09, arc * (0.04 + 0.024 * (i % 4)), Math.sin(i * 2.4) * phase * 0.1)
-          child.scale.setScalar(arc * (0.009 + (i % 3) * 0.005))
-        })
-      }
     }
 
     const steeping = toolWanted(prep, active, ['steep'])
@@ -725,7 +732,13 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
   const metal = <meshStandardMaterial color="#cfc8bb" metalness={0.75} roughness={0.32} />
 
   return (
-    <group ref={vesselGroup} position={STATION}>
+    <group>
+      {/* Spilled counter ice anchored to the wooden table so it never lifts with the customer's cup */}
+      <group position={STATION}>
+        <instancedMesh ref={spilledIce} args={[geo.ice, iceMaterial, MAX_ICE]} frustumCulled={false} renderOrder={2} />
+      </group>
+
+      <group ref={vesselGroup} position={STATION}>
       <mesh ref={liquid} geometry={geo.column} material={column.material} renderOrder={1} />
       <mesh ref={glass} geometry={geo.glass} material={glassMaterial} renderOrder={3} castShadow>
         {/* A bright lip where the light catches the rim makes the glass read as glass */}
@@ -796,11 +809,6 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
         </group>
       </group>
       <mesh ref={stream} geometry={geo.stream} material={streamMaterial} visible={false} renderOrder={2} />
-      <group ref={pourSplash} visible={false}>
-        {Array.from({length: 9}, (_, i) => <mesh key={i} material={splashMaterial} renderOrder={2}>
-          <sphereGeometry args={[1,8,6]} />
-        </mesh>)}
-      </group>
 
       {/* Tea infuser that dunks while held */}
       <group ref={infuser} visible={false}>
@@ -855,21 +863,12 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
           <Mat role="woodDark" />
         </mesh>
 
-        {/* Left barista hand + 4 curled claw-grip fingers + thumb + tapered sleeve extending to body */}
+        {/* Anatomically sculpted left barista hand + claw-grip fingers + thumb + tapered sleeve */}
         <group ref={chopLeftHand} position={[-0.18, 0.145, 0.12]} rotation={[0.08, 0.26, -0.05]}>
-          <mesh geometry={geo.leftSleeve} material={sleeveMaterial} castShadow />
-          <mesh position={[0, 0, 0.08]} rotation={[Math.PI / 2, 0, 0]} material={cuffMaterial} castShadow>
-            <cylinderGeometry args={[0.072, 0.07, 0.05, 16]} />
-          </mesh>
-          <mesh position={[0, 0, 0.02]} scale={[1.15, 0.62, 1.1]} material={skinMaterial} castShadow>
-            <sphereGeometry args={[0.075, 18, 12]} />
-          </mesh>
-          {geo.leftFingers.map((fg, i) => (
-            <mesh key={i} geometry={fg} material={skinMaterial} castShadow />
-          ))}
-          <mesh position={[0.075, -0.015, -0.035]} rotation={[0.4, 0.2, -0.65]} material={skinMaterial} castShadow>
-            <capsuleGeometry args={[0.017, 0.055, 6, 10]} />
-          </mesh>
+          <mesh geometry={geo.leftHand.sleeve} material={handMaterials.sleeve} castShadow />
+          <mesh geometry={geo.leftHand.cuff} material={handMaterials.cuff} castShadow />
+          <mesh geometry={geo.leftHand.skin} material={handMaterials.skin} castShadow />
+          <mesh geometry={geo.leftHand.nails} material={handMaterials.nail} />
         </group>
 
         {/* Realistic sculpted whole fruit resting on the chopping board */}
@@ -932,23 +931,15 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
               <meshStandardMaterial color="#d8a94a" metalness={0.8} roughness={0.25} />
             </mesh>
           ))}
-          {/* Right hand gripping knife handle + curled fingers + thumb + tapered sleeve extending back to body */}
+          {/* Anatomically sculpted right hand gripping knife handle + tapered sleeve */}
           <group position={[0.02, -0.01, 0.17]} rotation={[0.05, -0.12, 0.06]}>
-            <mesh geometry={geo.rightSleeve} material={sleeveMaterial} castShadow />
-            <mesh position={[0, 0, 0.08]} rotation={[Math.PI / 2, 0, 0]} material={cuffMaterial} castShadow>
-              <cylinderGeometry args={[0.072, 0.07, 0.05, 16]} />
-            </mesh>
-            <mesh position={[0, 0, 0.01]} scale={[1.1, 0.72, 1.1]} material={skinMaterial} castShadow>
-              <sphereGeometry args={[0.072, 18, 12]} />
-            </mesh>
-            {geo.rightFingers.map((fg, i) => (
-              <mesh key={i} geometry={fg} material={skinMaterial} castShadow />
-            ))}
-            <mesh position={[-0.068, -0.02, -0.03]} rotation={[0.35, -0.25, 0.7]} material={skinMaterial} castShadow>
-              <capsuleGeometry args={[0.017, 0.052, 6, 10]} />
-            </mesh>
+            <mesh geometry={geo.rightHand.sleeve} material={handMaterials.sleeve} castShadow />
+            <mesh geometry={geo.rightHand.cuff} material={handMaterials.cuff} castShadow />
+            <mesh geometry={geo.rightHand.skin} material={handMaterials.skin} castShadow />
+            <mesh geometry={geo.rightHand.nails} material={handMaterials.nail} />
           </group>
         </group>
+      </group>
       </group>
     </group>
   )

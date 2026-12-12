@@ -21,14 +21,21 @@ export interface ParkBenchSpot {
 }
 
 export interface ParkContextInfo {
-  action: 'portal' | 'sit' | 'stand' | 'market' | 'swing' | 'rack' | null
+  action: 'portal' | 'sit' | 'stand' | 'market' | 'swing' | 'bike' | null
   portalId?: ParkPortalId
   stall?: MarketStall
   benchIndex?: number
+  /** True only when the player is standing right beside the parked bicycle. */
+  nearBike: boolean
   label: string
 }
 
-export const IDLE_PARK_CONTEXT: ParkContextInfo = { action: null, label: '' }
+export const IDLE_PARK_CONTEXT: ParkContextInfo = { action: null, nearBike: false, label: '' }
+
+export const DEFAULT_BIKE_SPOT = { x: 7, z: -3.2, yaw: 1.2 }
+export const BIKE_INTERACT_RADIUS = 2.45
+export const BENCH_INTERACT_RADIUS = 2.15
+const BIKE_SPOT_STORAGE_KEY = 'cozy-park-bike-spot'
 
 export const PARK_PORTALS: ParkPortalSpot[] = [
   { id: 'grocer', x: -13, z: -7.4, radius: 2.8, label: '🛒 Enter Grocer' },
@@ -83,6 +90,10 @@ export interface ParkPlayerSim {
   swinging: boolean
   bridgeEntry: number
   crossedByBike: boolean
+  /** World coordinates where the bicycle is currently parked when not being ridden. */
+  bikeX: number
+  bikeZ: number
+  bikeYaw: number
   x: number
   y: number
   z: number
@@ -95,6 +106,103 @@ export interface ParkPlayerSim {
   clickPath: { x: number; z: number }[]
   /** When non-null (third-person bike chase camera), WASD/D-pad steers relative to this heading. */
   steerCameraYaw: number | null
+}
+
+function loadSavedBikeSpot(): { x: number; z: number; yaw: number } {
+  if (typeof window === 'undefined') return { ...DEFAULT_BIKE_SPOT }
+  try {
+    const raw = window.sessionStorage.getItem(BIKE_SPOT_STORAGE_KEY)
+    if (!raw) return { ...DEFAULT_BIKE_SPOT }
+    const parsed = JSON.parse(raw)
+    if (
+      typeof parsed?.x === 'number' &&
+      typeof parsed?.z === 'number' &&
+      typeof parsed?.yaw === 'number' &&
+      Number.isFinite(parsed.x) &&
+      Number.isFinite(parsed.z) &&
+      Number.isFinite(parsed.yaw) &&
+      isParkPointWalkable(parsed.x, parsed.z)
+    ) {
+      return { x: parsed.x, z: parsed.z, yaw: parsed.yaw }
+    }
+  } catch {
+    // ignore corrupted sessionStorage
+  }
+  return { ...DEFAULT_BIKE_SPOT }
+}
+
+function persistBikeSpot(x: number, z: number, yaw: number): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.setItem(BIKE_SPOT_STORAGE_KEY, JSON.stringify({ x, z, yaw }))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+/**
+ * Mounts or dismounts the park bicycle anywhere in the world.
+ * Mounting requires standing within `BIKE_INTERACT_RADIUS` of the parked bike (unless `force` is true,
+ * e.g. exiting the Café on a packed delivery). Dismounting parks the bicycle right at the player's
+ * current spot and steps the player slightly aside onto walkable ground.
+ */
+export function mountOrDismountBike(
+  sim: ParkPlayerSim,
+  nextRiding: boolean,
+  force = false,
+): boolean {
+  if (nextRiding) {
+    if (sim.riding) return true
+    const dist = Math.hypot(sim.x - sim.bikeX, sim.z - sim.bikeZ)
+    if (!force && dist > BIKE_INTERACT_RADIUS) return false
+    sim.swinging = false
+    sim.sittingBench = null
+    sim.clickTarget = null
+    sim.clickPath = []
+    if (!force) {
+      sim.x = sim.bikeX
+      sim.z = sim.bikeZ
+      sim.yaw = sim.bikeYaw
+      sim.y = isPointOnBridge(sim.x, sim.z).y
+    } else {
+      sim.bikeX = sim.x
+      sim.bikeZ = sim.z
+      sim.bikeYaw = sim.yaw
+    }
+    sim.riding = true
+    sim.bridgeEntry = 0
+    return true
+  }
+
+  if (!sim.riding) return false
+  // Park the bicycle right where the player stops!
+  sim.bikeX = sim.x
+  sim.bikeZ = sim.z
+  sim.bikeYaw = sim.yaw
+  persistBikeSpot(sim.bikeX, sim.bikeZ, sim.bikeYaw)
+  sim.riding = false
+  sim.bridgeEntry = 0
+
+  // Step gently aside so the player stands beside the parked frame rather than overlapping it
+  const rightX = Math.cos(sim.yaw)
+  const rightZ = -Math.sin(sim.yaw)
+  const fwdX = Math.sin(sim.yaw)
+  const fwdZ = Math.cos(sim.yaw)
+  const candidates = [
+    { x: sim.x + rightX * 0.82, z: sim.z + rightZ * 0.82 },
+    { x: sim.x - rightX * 0.82, z: sim.z - rightZ * 0.82 },
+    { x: sim.x - fwdX * 0.9, z: sim.z - fwdZ * 0.9 },
+    { x: sim.x + fwdX * 0.9, z: sim.z + fwdZ * 0.9 },
+  ]
+  for (const spot of candidates) {
+    if (isParkPointWalkable(spot.x, spot.z)) {
+      sim.x = spot.x
+      sim.z = spot.z
+      sim.y = isPointOnBridge(spot.x, spot.z).y
+      break
+    }
+  }
+  return false
 }
 
 const PORTAL_EXIT_SPAWNS: Record<ParkPortalId, { x: number; z: number; yaw: number }> = {
@@ -123,8 +231,12 @@ export function createInitialPlayerSim(fromPortal?: ParkPortalId | null): ParkPl
     }
   }
   const spawn = entry ? PORTAL_EXIT_SPAWNS[entry] : { x: -2.4, z: 0.4, yaw: 0.2 }
+  const savedBike = autoBike ? { x: spawn.x, z: spawn.z, yaw: spawn.yaw } : loadSavedBikeSpot()
   return {
     riding: autoBike, swinging: false, bridgeEntry: 0, crossedByBike: false,
+    bikeX: savedBike.x,
+    bikeZ: savedBike.z,
+    bikeYaw: savedBike.yaw,
     x: spawn.x,
     y: sampleParkTerrainY(spawn.x, spawn.z) + 0.04,
     z: spawn.z,
@@ -420,28 +532,38 @@ export function findParkPath(
 }
 
 export function computeParkContext(sim: ParkPlayerSim): ParkContextInfo {
-  if (sim.swinging) return { action: 'stand', label: 'Hop off' }
+  const nearBike =
+    !sim.riding &&
+    !sim.swinging &&
+    sim.sittingBench === null &&
+    Math.hypot(sim.x - sim.bikeX, sim.z - sim.bikeZ) <= BIKE_INTERACT_RADIUS
+
+  if (sim.swinging) return { action: 'stand', nearBike: false, label: 'Hop off' }
   const stall = MARKET_STALLS.find(s => {
-    const frontX = s.x + Math.sin(s.yaw) * 1.15
-    const frontZ = s.z + Math.cos(s.yaw) * 1.15
+    const frontX = s.x + Math.sin(s.yaw) * 1.38
+    const frontZ = s.z + Math.cos(s.yaw) * 1.38
     return Math.hypot(sim.x - frontX, sim.z - frontZ) < 2.25
   })
-  if (stall) return { action: 'market', stall, label: `Shop · ${stall.name}` }
-  if (Math.hypot(sim.x - SWING_SITE.x, sim.z - SWING_SITE.z + 0.4) < 2.35) return { action: 'swing', label: 'Ride swing' }
-  if (Math.hypot(sim.x - 7, sim.z + 3.2) < 1.9) return { action: 'rack', label: 'Bike deliveries' }
+  if (stall) return { action: 'market', stall, nearBike, label: `Shop · ${stall.name}` }
+  if (Math.hypot(sim.x - SWING_SITE.x, sim.z - SWING_SITE.z) < 2.35) {
+    return { action: 'swing', nearBike, label: 'Ride swing' }
+  }
   if (sim.sittingBench !== null) {
-    return { action: 'stand', benchIndex: sim.sittingBench, label: '🧍 Stand Up' }
+    return { action: 'stand', benchIndex: sim.sittingBench, nearBike: false, label: '🧍 Stand Up' }
   }
   for (const portal of PARK_PORTALS) {
     if (Math.hypot(sim.x - portal.x, sim.z - portal.z) <= portal.radius) {
-      return { action: 'portal', portalId: portal.id, label: portal.label }
+      return { action: 'portal', portalId: portal.id, nearBike, label: portal.label }
     }
   }
   for (let i = 0; i < PARK_BENCHES.length; i++) {
     const b = PARK_BENCHES[i]
-    if (Math.hypot(sim.x - b.x, sim.z - b.z) <= 2.3) {
-      return { action: 'sit', benchIndex: i, label: '🪑 Sit on Bench' }
+    if (Math.hypot(sim.x - b.x, sim.z - b.z) <= BENCH_INTERACT_RADIUS) {
+      return { action: 'sit', benchIndex: i, nearBike, label: '🪑 Sit on Bench' }
     }
+  }
+  if (nearBike) {
+    return { action: 'bike', nearBike: true, label: '🚲 Ride bike' }
   }
   return IDLE_PARK_CONTEXT
 }

@@ -188,7 +188,17 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   const ticket = isPro ? world.ticket : null
   const [outcome, setOutcome] = useState<OrderOutcome | null>(null)
   const [earnedPop, setEarnedPop] = useState<{ amount: number; key: number } | null>(null)
+  const [cleanProgress, setCleanProgress] = useState({ cleaned: 0, total: 7, ratio: 0, done: false })
+  const [cleanWipeSignal, setCleanWipeSignal] = useState(0)
   const outcomeAt = useRef(0)
+  const cleaningActive = playable && !remaining && !outcome && !menuOpen
+  const sceneMode: Mode = cleaningActive ? 'clean' : mode
+  const handleCleanComplete = useCallback(() => {
+    useGameStore.getState().cleanCounter()
+  }, [])
+  const handleWipeNext = useCallback(() => {
+    setCleanWipeSignal(s => s + 1)
+  }, [])
   const deliveryDest = useMemo(() => deliveryDestinationFor(ticket?.dest), [ticket?.dest])
   const recipe = session.recipe
   useEffect(() => {
@@ -423,7 +433,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
 
   // Space takes the order and calls the next guest, like the buttons
   useEffect(() => {
-    if (mode !== 'stall') return
+    if (sceneMode !== 'stall') return
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== 'Space' || event.repeat) return
       if ((event.target as HTMLElement)?.tagName === 'BUTTON') return
@@ -437,7 +447,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mode, outcome, startOrder, nextGuest])
+  }, [sceneMode, outcome, startOrder, nextGuest])
 
   const ordering = mode === 'stall' && session.phase === 'ready' && !outcome && remaining > 0
   const patienceLow = session.patience < 0.3
@@ -467,7 +477,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
         </div>
       </header>
 
-      <div className={`vs-cafe-stage is-${mode}`}>
+      <div className={`vs-cafe-stage is-${sceneMode}`}>
         {playable && (
           <img
             ref={clarityMirrorRef}
@@ -501,21 +511,24 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
           />
           <StallScene
             look={activeLook}
-            mode={mode}
+            mode={sceneMode}
             prep={prep}
             equipped={equippedUpgrades}
             parkWindow={playable}
-            customerVisible={customerVisible}
+            customerVisible={customerVisible && !cleaningActive}
             customerIndex={guestIndex}
             customerReaction={reaction}
             onCustomerArrive={onCustomerArrive}
             onCustomerDepart={onCustomerDepart}
             playable={playable}
             cameraReset={cameraReset}
+            cleanWipeSignal={cleanWipeSignal}
+            onCleanProgress={setCleanProgress}
+            onCleanComplete={handleCleanComplete}
           />
         </Canvas>
 
-        {playable && !remaining && !outcome && !menuOpen && <CounterClean onComplete={useGameStore.getState().cleanCounter} />}
+        {cleaningActive && <CounterClean progress={cleanProgress} onWipeNext={handleWipeNext} />}
         {playable && ordering && <button className="river-dispatch" onClick={() => {
           const game = useGameStore.getState()
           if (!isPro) game.openMenu('premium')

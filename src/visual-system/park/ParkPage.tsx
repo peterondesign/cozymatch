@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 import { Market } from './Market'
 import type { MarketStall } from './park-geometry'
 import { marketOpen } from '../../game/riverside'
-import { navigateToScene } from '../../navigation'
 import { DPad, emptyMovement, type Movement } from '../../Hud'
 import { GameHudBar } from '../../game/GameHudBar'
 import { markSceneReady } from '../../sceneLifecycle'
@@ -78,7 +77,6 @@ export function ParkPage({
   const ticket = useGameStore(state => state.riverside.ticket)
   const packed = playable && isPro && ticket?.stage === 'packed'
   const activeDest = useMemo(() => deliveryDestinationFor(ticket?.dest), [ticket?.dest])
-  const toggleBike = useCallback(() => setRiding(controlsRef.current?.toggleBike() ?? false), [])
   const onboarded = useGameStore(state => state.onboarded)
   const inGameMinutes = useGameStore(state => state.inGameMinutes)
   const equippedUpgrades = useVisibleUpgrades()
@@ -101,6 +99,25 @@ export function ParkPage({
     setNotice(msg)
     if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current)
     noticeTimerRef.current = window.setTimeout(() => setNotice(null), 2600)
+  }, [])
+
+  const toggleBike = useCallback(() => {
+    const ctrl = controlsRef.current
+    if (!ctrl) return
+    const wasRiding = ctrl.isRiding()
+    const next = ctrl.toggleBike()
+    setRiding(next)
+    if (wasRiding && !next) {
+      showNotice('🚲 Bike parked right here')
+    } else if (!wasRiding && !next) {
+      showNotice('Walk closer to your parked bike to ride')
+    } else if (!wasRiding && next && packed) {
+      showNotice(`Follow the golden arrow to ${activeDest.name}!`)
+    }
+  }, [activeDest.name, packed, showNotice])
+
+  const handleWalkToBike = useCallback(() => {
+    controlsRef.current?.walkToBike()
   }, [])
 
   const handleCompleteDelivery = useCallback(() => {
@@ -129,14 +146,12 @@ export function ParkPage({
     const game = useGameStore.getState()
     if (ctx.action === 'market' && ctx.stall) {
       handleOpenMarketStall(ctx.stall)
-    } else if (ctx.action === 'rack') {
-      if (!playable) return showNotice('Bike deliveries')
-      if (!game.isPro) game.openMenu('premium')
-      else if (packed) {
-        controlsRef.current?.setBike(true)
-        setRiding(true)
+    } else if (ctx.action === 'bike') {
+      const next = controlsRef.current?.isRiding() ?? false
+      setRiding(next)
+      if (next && packed) {
         showNotice(`Follow the golden arrow to ${activeDest.name}!`)
-      } else navigateToScene('/cafe')
+      }
     } else if (ctx.action === 'swing') {
       setRiding(false)
       if (playable) game.recordEvent('use_swing')
@@ -165,11 +180,6 @@ export function ParkPage({
       showNotice('👋 Waving hello to the park!')
     }
   }, [showNotice])
-
-  const handleSitToggle = useCallback(() => {
-    controlsRef.current?.toggleSit()
-    setRiding(false)
-  }, [])
 
   // Keyboard controls: WASD / Arrows (8-directional), F = Wave, E/Space = Interact/Sit
   useEffect(() => {
@@ -348,8 +358,12 @@ export function ParkPage({
                 Hand over drink
               </button>
             ) : !riding ? (
-              <button type="button" className="vs-delivery-tracker-deliver" onClick={toggleBike}>
-                Hop on bike
+              <button
+                type="button"
+                className="vs-delivery-tracker-deliver"
+                onClick={context.nearBike ? toggleBike : handleWalkToBike}
+              >
+                {context.nearBike ? 'Hop on bike' : 'Walk to bike'}
               </button>
             ) : null}
           </div>
@@ -374,23 +388,29 @@ export function ParkPage({
             <DPad movement={movementRef} horizontalVerb="Move" diagonals />
           </div>
 
-          {/* Actions: greet someone nearby, enter a place, sit or stand */}
+          {/* Proximity-driven actions: only show Ride Bike or Sit when actually close to the bike or bench */}
           <div className="vs-park-actions">
             {packed && deliveryTelemetry?.readyToDeliver && (
               <button type="button" className="vs-park-action-btn vs-park-action-btn--primary" onClick={handleCompleteDelivery}>
                 🍵 Hand over drink
               </button>
             )}
-            <button type="button" className="vs-park-action-btn" onClick={toggleBike}>{riding ? 'Dismount' : '🚲 Ride bike'}</button>
+            {riding && (
+              <button type="button" className="vs-park-action-btn" onClick={toggleBike}>
+                🚲 Park bike here
+              </button>
+            )}
+            {!riding && context.nearBike && context.action !== 'bike' && (
+              <button type="button" className="vs-park-action-btn" onClick={toggleBike}>
+                🚲 Ride bike
+              </button>
+            )}
             <WaveInteraction targetName={waveTarget?.name ?? null} onWave={handleWave} />
             {context.action && (
               <button type="button" className="vs-park-action-btn vs-park-action-btn--primary" onClick={handleInteract}>
                 {context.label}
               </button>
             )}
-            <button type="button" className="vs-park-action-btn" onClick={handleSitToggle}>
-              {context.action === 'stand' ? '🧍 Stand' : '🪑 Sit'}
-            </button>
             {!waveTarget && (
               <button type="button" className="vs-park-action-btn" onClick={handleWave}>
                 👋 Wave

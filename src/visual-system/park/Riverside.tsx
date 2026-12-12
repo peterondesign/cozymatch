@@ -8,12 +8,14 @@ import {
   MARKET_STALLS,
   MILL_SITE,
   SWING_SITE,
+  SWING_YAW,
   deliveryDestinationFor,
   sampleParkTerrainY,
   type DeliveryDestId,
   type MarketStall,
 } from './park-geometry'
-import type { ParkPlayerSim } from './park-sim'
+import { PortalRing } from './park-architecture'
+import { BIKE_INTERACT_RADIUS, isPointOnBridge, type ParkPlayerSim } from './park-sim'
 import { Bicycle } from './Bicycle'
 
 type Point = [number, number, number]
@@ -365,6 +367,7 @@ export function Riverside({
   pro,
   onSelectStall,
   onSelectDelivery,
+  onSelectBike,
 }: {
   player: RefObject<ParkPlayerSim>
   open: boolean
@@ -374,28 +377,60 @@ export function Riverside({
   pro: boolean
   onSelectStall?: (stall: MarketStall) => void
   onSelectDelivery?: () => void
+  onSelectBike?: () => void
 }) {
   const swing = useRef<Group>(null)
   const parked = useRef<Group>(null)
+  const bikeRing = useRef<Group>(null)
   const dest = deliveryDestinationFor(deliveryDest)
   useFrame(({ clock }) => {
-    if (!swing.current) return
     const sim = player.current
-    if (parked.current) parked.current.visible = !sim.riding
-    const angle = Math.sin(clock.elapsedTime * 2.5) * (sim.swinging ? 0.52 : 0.06)
+    if (parked.current) {
+      parked.current.visible = !sim.riding
+      if (!sim.riding) {
+        const bikeY = isPointOnBridge(sim.bikeX, sim.bikeZ).y - 0.04
+        parked.current.position.set(sim.bikeX, bikeY, sim.bikeZ)
+        parked.current.rotation.set(0, sim.bikeYaw, 0)
+        if (bikeRing.current) {
+          const dist = Math.hypot(sim.x - sim.bikeX, sim.z - sim.bikeZ)
+          bikeRing.current.visible = !sim.swinging && sim.sittingBench === null && dist <= BIKE_INTERACT_RADIUS
+        }
+      }
+    }
+    if (!swing.current) return
+    const angle = Math.sin(clock.elapsedTime * 2.5) * (sim.swinging ? 0.54 : 0.06)
     swing.current.rotation.x = angle
     if (sim.swinging) {
-      sim.z = SWING_SITE.z - Math.sin(angle) * 1.75
+      const localDz = -Math.sin(angle) * 1.75
+      sim.x = SWING_SITE.x + localDz * Math.sin(SWING_YAW)
+      sim.z = SWING_SITE.z + localDz * Math.cos(SWING_YAW)
       sim.y = sampleParkTerrainY(SWING_SITE.x, SWING_SITE.z) + 2.07 - 1.75 * Math.cos(angle)
+      sim.yaw = Math.PI + SWING_YAW
     }
   })
   return <>
     <Farm />
     <MarketEntranceArch />
-    <group ref={parked} position={[7, sampleParkTerrainY(7,-3.2), -3.2]} rotation={[0,1.2,0]}>
+    <group
+      ref={parked}
+      position={[player.current.bikeX, sampleParkTerrainY(player.current.bikeX, player.current.bikeZ), player.current.bikeZ]}
+      rotation={[0, player.current.bikeYaw, 0]}
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        if (e.delta > 6 || !onSelectBike) return
+        e.stopPropagation()
+        onSelectBike()
+      }}
+    >
       <Bicycle speed={0} />
+      {/* Golden indicator ring lights up ONLY when the player walks close to the parked bicycle */}
+      <group ref={bikeRing} visible={false}>
+        <PortalRing position={[0, 0.08, 0]} scale={0.78} />
+      </group>
     </group>
-    <group position={[SWING_SITE.x, sampleParkTerrainY(SWING_SITE.x,SWING_SITE.z),SWING_SITE.z]}>
+    <group
+      position={[SWING_SITE.x, sampleParkTerrainY(SWING_SITE.x, SWING_SITE.z), SWING_SITE.z]}
+      rotation={[0, SWING_YAW, 0]}
+    >
       {[-1,1].flatMap(x => [-1,1].map(d => <Timber key={`${x}-${d}`} at={[x,1.22,d*0.4]} size={[0.14,2.58,0.14]} turn={-d*0.32} />))}
       <Timber at={[0,2.44,0]} size={[2.5,0.18,0.18]} color="#b04b3b" />
       <group ref={swing} position={[0,2.4,0]}>
@@ -425,6 +460,8 @@ export function Riverside({
             onSelectStall(stall)
           }}
         >
+          {/* Pulsing golden indicator ring at the front counter of each Farmer's Market stall */}
+          <PortalRing position={[0, 0.08, 1.38]} scale={0.94} dimmed={!open} />
           {/* Tiered wooden Grocer-style counter & rear shelf */}
           <Timber at={[0, 0.42, 0.36]} size={[3.6, 0.84, 0.78]} color="#9d633b" />
           <Timber at={[0, 0.85, 0.36]} size={[3.72, 0.08, 0.86]} color="#c98e54" />

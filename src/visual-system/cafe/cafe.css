@@ -768,33 +768,79 @@
   .vs-prep-qte { justify-content: flex-end; padding-right: 12px; }
   .vs-prep-qte-widget { max-width: 28vw; }
 }
-.counter-clean {
-  position: absolute; inset: 86px 0 0; display: grid; place-content: center; justify-items: center;
-  text-align: center; color: #fff9e0; background: #30210c66; backdrop-filter: blur(5px); z-index: 9;
+.vs-cafe-stage.is-clean canvas {
+  cursor: grabbing;
+  touch-action: none;
 }
-.counter-clean h2, .counter-clean small { margin: 8px; text-shadow: 0 2px 5px #38210a; }
-.counter-clean button {
-  position: relative; overflow: hidden; touch-action: none; width: min(88vw,640px); height: min(42dvh,340px);
-  background: repeating-linear-gradient(1deg,#ffda8726 0 2px,transparent 3px 7px),repeating-linear-gradient(#d6a26b,#e6b677 24%,#af6c40 25%);
-  border: 7px solid #ffe7b2; border-radius: 28px; box-shadow: 0 12px 0 #73452b,0 15px 30px #35231070; cursor: grab;
+.counter-clean-hud {
+  position: absolute;
+  inset: auto 0 max(18px, calc(env(safe-area-inset-bottom) + 12px));
+  display: flex;
+  justify-content: center;
+  padding: 0 14px;
+  pointer-events: none;
+  z-index: 9;
 }
-.counter-clean i,.counter-clean button span { position: absolute; transform: translate(-50%,-50%); pointer-events: none; }
-.counter-clean .spill { width: 16%; aspect-ratio: 1.5; border-radius: 50%; border: 6px solid #647022ad; box-shadow: -8px 3px 0 -4px #737a30ad, 27px -13px 0 -16px #717423; }
-.counter-clean .spill:nth-child(even) { background: #bd464488; border: none; border-radius: 70% 24% 60% 30%; transform: translate(-50%,-50%) rotate(26deg); }
-.counter-clean .sparkle { color: white; font: 44px/1 system-ui; text-shadow: 0 0 14px #fff; }
-.counter-clean .wipe-cloth {
-  width: clamp(78px, 26%, 135px); aspect-ratio: 1.3; border-radius: 18%; border: 3px solid #e3f5d5;
-  background: repeating-linear-gradient(90deg,#95cea8 0 5px,#b6dfba 5px 9px);
-  box-shadow: inset 0 -5px 6px #54896859, 0 6px #588365, 0 10px 16px #44312270;
-  transform: translate(-50%,-50%) rotate(-18deg);
+.counter-clean-pill {
+  pointer-events: auto;
+  width: min(92vw, 440px);
+  padding: 12px 16px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255, 250, 236, 0.94), rgba(246, 235, 206, 0.94));
+  border: 2px solid #dfbe84;
+  box-shadow: 0 10px 26px rgba(58, 36, 16, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  color: #4f301d;
+  text-align: center;
+  backdrop-filter: blur(8px);
 }
-.wipe-cloth svg { width: 84%; position: absolute; left: 8%; top: 3%; filter: drop-shadow(1px 4px 3px #60341b66); }
-.counter-clean button:active { cursor: grabbing; }
-@media (prefers-reduced-motion:no-preference) {
-  .counter-clean .sparkle { animation: spill-glint .54s ease-out; }
-  .wipe-cloth { transition: left 65ms linear, top 65ms linear; }
-  @keyframes spill-glint { from { scale: .4; opacity: 0; } 60% { scale: 1.35; } }
+.counter-clean-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
-.counter-clean .is-clean::after { content:""; position:absolute; inset:0; background:linear-gradient(105deg,transparent 35%,#fff9 50%,transparent 65%); animation: counter-shine .85s both; }
-@keyframes counter-shine { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
-@media (prefers-reduced-motion:reduce) { .counter-clean .is-clean::after { animation:none; } }
+.counter-clean-pill h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #4a2e1b;
+}
+.counter-clean-assist {
+  border: 1.5px solid #96be78;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #eff8e3, #d9ecbf);
+  color: #315422;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.counter-clean-assist:hover {
+  background: #d2e8b4;
+}
+.counter-clean-meter {
+  height: 9px;
+  border-radius: 999px;
+  background: #e3d2b0;
+  overflow: hidden;
+  margin: 8px 0 6px;
+  box-shadow: inset 0 1px 3px rgba(72, 44, 18, 0.22);
+}
+.counter-clean-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7db954, #f4c84b);
+  transition: width 180ms ease-out;
+}
+.counter-clean-pill small {
+  display: block;
+  font-size: 12px;
+  color: #775538;
+}
+.counter-clean-hud.is-clean .counter-clean-pill {
+  border-color: #f0c248;
+  box-shadow: 0 10px 28px rgba(240, 194, 72, 0.42);
+}

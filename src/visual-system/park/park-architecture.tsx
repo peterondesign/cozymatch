@@ -1069,26 +1069,47 @@ export function GrassTuft({ position, scale = 1 }: { position: [number, number, 
   )
 }
 
-/** Pulsing golden ground ring highlighting interactive portals (Grocer, Matcha Café, Garden). */
-export function PortalRing({ position }: { position: [number, number, number] }) {
+/** Pulsing golden ground ring highlighting interactive portals, market stalls, and nearby bike. */
+export function PortalRing({
+  position,
+  scale = 1,
+  dimmed = false,
+}: {
+  position: [number, number, number]
+  scale?: number
+  dimmed?: boolean
+}) {
   const pulseRef = useRef<THREE.Mesh>(null)
   useFrame(({ clock }) => {
     if (!pulseRef.current) return
     const p = (clock.elapsedTime * 0.65) % 1
     pulseRef.current.scale.setScalar(0.88 + p * 0.55)
-    ;(pulseRef.current.material as THREE.MeshBasicMaterial).opacity = Math.sin(p * Math.PI) * 0.65
+    ;(pulseRef.current.material as THREE.MeshBasicMaterial).opacity =
+      Math.sin(p * Math.PI) * (dimmed ? 0.28 : 0.65)
   })
   return (
-    <group position={position}>
+    <group position={position} scale={scale}>
       {/* Steady glowing golden ring */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[1.05, 1.24, 36]} />
-        <meshBasicMaterial color="#ffd966" transparent opacity={0.72} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial
+          color="#ffd966"
+          transparent
+          opacity={dimmed ? 0.34 : 0.72}
+          depthWrite={false}
+          toneMapped={false}
+        />
       </mesh>
       {/* Expanding golden pulse halo */}
       <mesh ref={pulseRef} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[1.05, 1.26, 36]} />
-        <meshBasicMaterial color="#ffe794" transparent opacity={0.45} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial
+          color="#ffe794"
+          transparent
+          opacity={dimmed ? 0.2 : 0.45}
+          depthWrite={false}
+          toneMapped={false}
+        />
       </mesh>
     </group>
   )

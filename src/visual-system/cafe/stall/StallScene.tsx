@@ -20,6 +20,7 @@ import { CafeCustomer, type CustomerReaction } from './customer'
 import { STATION } from './vessels'
 import { PARK_ORIGIN, PARK_SCALE, PARK_YAW, STALL_GROUND } from './world'
 import { currentStep, type Mode, type PrepState } from './prepState'
+import { CounterCleanStation, type CounterCleanProgress } from './CounterClean3D'
 
 // Stall view: a long lens from slightly above, close to the flat framing of the reference render
 const STALL_LOOK = new THREE.Vector3(0, 1.45, 0)
@@ -54,6 +55,12 @@ const PREP_VIEWS = {
     look: new THREE.Vector3(STATION.x - 0.8, STATION.y + 0.18, STATION.z + 0.32),
     offset: new THREE.Vector3(0.12, 4.6, 2.3),
     halfHeight: 0.76,
+  },
+  // Over-the-counter scrubbing view framing the full real wooden café counter surface
+  clean: {
+    look: new THREE.Vector3(0, 0.04, 0.12),
+    offset: new THREE.Vector3(0, 4.45, 4.35),
+    halfHeight: 1.55,
   },
 }
 const FOCUS: [number, number, number] = [STATION.x, STATION.y + 0.66, STATION.z]
@@ -156,10 +163,18 @@ function CameraRig({ mode, prep, resetSignal }: { mode: Mode; prep: PrepState; r
     const aspect = state.size.width / state.size.height
     const stallFov = fovFor(Math.max(2.75, 4.9 / aspect), STALL_DISTANCE)
     const activeStep = mode === 'prep' ? currentStep(prep) : null
-    const viewKey = mode === 'pickup' ? 'pickup' : activeStep?.action === 'fruit' ? 'chop' : prep.recipe.vessel === 'glass' ? 'glass' : 'open'
+    const viewKey = mode === 'clean'
+      ? 'clean'
+      : mode === 'pickup'
+        ? 'pickup'
+        : activeStep?.action === 'fruit'
+          ? 'chop'
+          : prep.recipe.vessel === 'glass'
+            ? 'glass'
+            : 'open'
     const view = PREP_VIEWS[viewKey]
     const presenting = activeStep?.action === 'serve'
-    const halfWidth = viewKey === 'chop' ? 0.66 : presenting ? 0.68 : 1.02
+    const halfWidth = viewKey === 'clean' ? 2.55 : viewKey === 'chop' ? 0.66 : presenting ? 0.68 : 1.02
     const prepFov = fovFor(Math.max(presenting ? 1.25 : view.halfHeight, halfWidth / aspect), view.offset.length())
     const toPrep = anim.target !== 'stall'
     anim.goalPosition.copy(toPrep ? view.look : STALL_POSITION)
@@ -248,6 +263,9 @@ export type StallSceneProps = {
   onCustomerDepart?: () => void
   playable?: boolean
   cameraReset?: number
+  cleanWipeSignal?: number
+  onCleanProgress?: (p: CounterCleanProgress) => void
+  onCleanComplete?: () => void
 }
 
 /** Memoised so HUD updates (patience, scores) never re-render the 3D tree. */
@@ -264,10 +282,14 @@ export const StallScene = memo(function StallScene({
   onCustomerDepart,
   playable = false,
   cameraReset = 0,
+  cleanWipeSignal = 0,
+  onCleanProgress,
+  onCleanComplete,
 }: StallSceneProps) {
   const rig = RIG[look]
   const cove = useMemo(() => coveGeometry(-1.06), [])
   const preparing = mode === 'prep'
+  const cleaning = mode === 'clean'
 
   return (
     <LookContext.Provider value={look}>
@@ -307,8 +329,18 @@ export const StallScene = memo(function StallScene({
       )}
       <StallProps size={equipped?.size} decor={equipped?.decor} />
       <StallDecor decor={equipped?.decor ?? []} />
-      <WhiskStation prep={prep} active={preparing} />
-      <PrepStation prep={prep} active={preparing} />
+      {!cleaning && (
+        <>
+          <WhiskStation prep={prep} active={preparing} />
+          <PrepStation prep={prep} active={preparing} />
+        </>
+      )}
+      <CounterCleanStation
+        active={cleaning}
+        wipeNextSignal={cleanWipeSignal}
+        onProgress={onCleanProgress}
+        onComplete={onCleanComplete}
+      />
       <Effects look={look} mode={mode} playable={playable} />
     </LookContext.Provider>
   )

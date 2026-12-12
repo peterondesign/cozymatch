@@ -2,7 +2,7 @@ import type { Recipe } from '../../../cafe/recipes'
 import { Vector3 } from 'three'
 import { composeDrink, type DrinkLook } from '../../../cafe/drink'
 
-export type Mode = 'stall' | 'prep' | 'pickup'
+export type Mode = 'stall' | 'prep' | 'pickup' | 'clean'
 
 /**
  * Mutable state shared by the QTE (writer) and the WebGL scene (reader).

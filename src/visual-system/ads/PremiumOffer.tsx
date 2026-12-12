@@ -11,6 +11,8 @@ import deliveryImg from '../ui/assets/pro/bike-delivery.png'
 import boothImg from '../ui/assets/decor/exterior_sakura_arch.png'
 import './ads.css'
 
+export const PRO_CHECKOUT_URL = 'https://checkout.bachs.io/pay/pl_23c5507ee271'
+
 /**
  * Tiny golden Premium pill that sits unobtrusively on the top HUD across all scenes.
  */
@@ -110,11 +112,35 @@ export function PremiumShowcase({ preview = false }: { preview?: boolean }) {
           </>
         ) : (
           <>
-            {price && enabled && <UiButton variant="primary" disabled={busy} onClick={() => transact(false)}>
-              ✦ {PREMIUM_OFFER.ctaLabel} · {price}
-            </UiButton>}
-            {iosNative && !preview && <UiButton variant="tertiary" disabled={busy} onClick={() => transact(true)}>Restore purchases</UiButton>}
-            <p role="status" className="vs-premium-footnote">{iapStatus ?? (price ? 'One purchase. Yours to keep.' : enabled ? 'Checking App Store…' : 'PRO preview · Purchases are unavailable here.')}</p>
+            {enabled ? (
+              <>
+                {price && (
+                  <UiButton variant="primary" disabled={busy} onClick={() => transact(false)}>
+                    ✦ {PREMIUM_OFFER.ctaLabel} · {price}
+                  </UiButton>
+                )}
+                {!preview && (
+                  <UiButton variant="tertiary" disabled={busy} onClick={() => transact(true)}>
+                    Restore purchases
+                  </UiButton>
+                )}
+                <p role="status" className="vs-premium-footnote">
+                  {iapStatus ?? (price ? 'One purchase. Yours to keep.' : 'Checking App Store…')}
+                </p>
+              </>
+            ) : (
+              <>
+                <UiButton
+                  variant="primary"
+                  onClick={() => window.open(PRO_CHECKOUT_URL, '_blank', 'noopener,noreferrer')}
+                >
+                  ✦ {PREMIUM_OFFER.ctaLabel} →
+                </UiButton>
+                <p role="status" className="vs-premium-footnote">
+                  One-time upgrade. Instant access to the full riverside world.
+                </p>
+              </>
+            )}
           </>
         )}
       </div>

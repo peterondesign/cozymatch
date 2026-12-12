@@ -37,7 +37,7 @@ import {
   buildTerrainPathRibbon,
   createRollingParkTerrainGeometry,
   deliveryDestinationFor,
-  GARDEN_SITE, GROCER_SITE, MARKET_CENTER, MARKET_STALLS, MILL_SITE, SWING_SITE,
+  GARDEN_SITE, GROCER_SITE, MARKET_CENTER, MARKET_STALLS, MILL_SITE, SWING_SITE, SWING_YAW,
   getBridgeLayout,
   sampleParkTerrainY,
   type DeliveryDestId,
@@ -53,12 +53,15 @@ import { useGameStore } from '../../game/gameStore'
 import { marketOpen } from '../../game/riverside'
 import { getGrassTexture, getPathTexture, ParkLanternLightsContext, ParkLookContext, ParkMat, useParkLook, type ParkLook } from './park-look'
 import {
+  BENCH_INTERACT_RADIUS,
+  BIKE_INTERACT_RADIUS,
   computeParkContext,
   createInitialPlayerSim,
   findParkPath,
   isParkPointBlocked,
   isParkPointWalkable,
   isPointOnBridge,
+  mountOrDismountBike,
   PARK_BENCHES,
   PARK_PORTALS,
   stepPlayerSim,
@@ -327,7 +330,8 @@ export interface DeliveryTelemetry {
 
 export interface ParkSceneControls {
   toggleBike: () => boolean
-  setBike: (riding: boolean) => boolean
+  setBike: (riding: boolean, force?: boolean) => boolean
+  walkToBike: () => void
   isRiding: () => boolean
   /** Waves; if someone is close enough, starts a conversation and returns their name */
   wave: () => string | null
@@ -611,7 +615,7 @@ function PlayerSimController({
     actor.walkSpeed = sim.walkSpeed
 
     const ctx = computeParkContext(sim)
-    const key = `${ctx.action ?? ''}:${ctx.portalId ?? ''}:${ctx.benchIndex ?? ''}:${ctx.stall?.name ?? ''}`
+    const key = `${ctx.action ?? ''}:${ctx.portalId ?? ''}:${ctx.benchIndex ?? ''}:${ctx.stall?.name ?? ''}:${ctx.nearBike ? 1 : 0}`
     if (key !== lastCtxKey.current) {
       lastCtxKey.current = key
       onContextChange(ctx)
@@ -622,9 +626,9 @@ function PlayerSimController({
 }
 
 /**
- * Overview tracker + exhilarating Third-Person Bike Chase Camera during packed deliveries.
- * Smoothly blends behind the cyclist when riding with an active delivery (switching steering
- * to camera-relative), and glides cleanly back to the cozy overview camera when done.
+ * Overview tracker + Third-Person Bike Chase Camera + Scenic Swing Overlook Camera.
+ * Smoothly blends behind the cyclist during deliveries, frames the panoramic river/bridge/waterfall/café
+ * vista while riding the Riverside Swing, and glides cleanly back to the cozy overview camera when done.
  */
 function FollowOwnerCamera({
   actorRef,
@@ -644,6 +648,7 @@ function FollowOwnerCamera({
   const delta = useRef(new THREE.Vector3())
   const savedOffset = useRef<THREE.Vector3 | null>(null)
   const wasChasing = useRef(false)
+  const wasSwinging = useRef(false)
   const chaseYaw = useRef(0)
   const restoring = useRef(false)
 
@@ -660,6 +665,44 @@ function FollowOwnerCamera({
     }
 
     const clampedDt = Math.min(dt, 0.05)
+
+    // Scenic Swing Overlook: glides gently behind the swing to frame the river, lantern bridge, waterfall & café
+    if (sim.swinging) {
+      sim.steerCameraYaw = null
+      if (!wasSwinging.current) {
+        if (!wasChasing.current) savedOffset.current = camera.position.clone().sub(controls.target)
+        wasSwinging.current = true
+        wasChasing.current = false
+        restoring.current = false
+      }
+      const fwdX = -Math.sin(SWING_YAW)
+      const fwdZ = -Math.cos(SWING_YAW)
+      const rightX = Math.cos(SWING_YAW)
+      const rightZ = -Math.sin(SWING_YAW)
+      const baseGround = sampleParkTerrainY(SWING_SITE.x, SWING_SITE.z)
+      // Gently breathe with the swing's arc while keeping the full park panorama serene & steady
+      const sway = (actor.z - SWING_SITE.z) * 0.22
+      desiredPos.current.set(
+        SWING_SITE.x - fwdX * (4.35 - sway) + rightX * 1.18,
+        baseGround + 2.55,
+        SWING_SITE.z - fwdZ * (4.35 - sway) + rightZ * 1.18,
+      )
+      desiredTarget.current.set(
+        SWING_SITE.x + fwdX * 11.2,
+        baseGround + 1.55,
+        SWING_SITE.z + fwdZ * 11.2,
+      )
+      const k = 1 - Math.exp(-clampedDt * 3.6)
+      camera.position.lerp(desiredPos.current, k)
+      controls.target.lerp(desiredTarget.current, k)
+      controls.update()
+      return
+    }
+
+    if (wasSwinging.current) {
+      wasSwinging.current = false
+      restoring.current = true
+    }
 
     if (chaseMode) {
       if (!wasChasing.current) {
@@ -887,6 +930,7 @@ export function ParkScene({
   const simRef = useRef(initialPlayer)
   const [ridingState, setRidingState] = useState(initialPlayer.riding)
   const pendingStallRef = useRef<MarketStall | null>(null)
+  const pendingBikeMountRef = useRef(false)
   const actorStateRef = useRef<PlayableOwnerState>({
     x: simRef.current.x,
     y: simRef.current.y,
@@ -933,11 +977,11 @@ export function ParkScene({
 
   useFrame(({ clock }) => {
     clockNowRef.current = clock.elapsedTime
+    const sim = simRef.current
     const pending = pendingStallRef.current
     if (pending) {
-      const sim = simRef.current
-      const frontX = pending.x + Math.sin(pending.yaw) * 1.4
-      const frontZ = pending.z + Math.cos(pending.yaw) * 1.4
+      const frontX = pending.x + Math.sin(pending.yaw) * 1.38
+      const frontZ = pending.z + Math.cos(pending.yaw) * 1.38
       if (Math.hypot(sim.x - frontX, sim.z - frontZ) < 1.95) {
         pendingStallRef.current = null
         sim.clickPath = []
@@ -947,95 +991,27 @@ export function ParkScene({
         pendingStallRef.current = null
       }
     }
+    if (pendingBikeMountRef.current) {
+      if (Math.hypot(sim.x - sim.bikeX, sim.z - sim.bikeZ) <= BIKE_INTERACT_RADIUS) {
+        pendingBikeMountRef.current = false
+        if (mountOrDismountBike(sim, true)) setRidingState(true)
+      } else if (sim.clickPath.length === 0 && !sim.clickTarget) {
+        pendingBikeMountRef.current = false
+      }
+    }
   })
 
-  // Wire up imperative Sit / Wave / Interact controls for HUD & keyboard shortcuts
-  const leaveSeat = () => {
+  // Wire up imperative Sit / Wave / Interact / Bike controls for HUD & keyboard shortcuts
+  const leaveSeat = useCallback(() => {
     const sim = simRef.current
-    if (sim.swinging) sim.z = SWING_SITE.z - 1
+    if (sim.swinging) {
+      sim.x = SWING_SITE.x - Math.sin(SWING_YAW) * 1.35
+      sim.z = SWING_SITE.z - Math.cos(SWING_YAW) * 1.35
+      sim.y = sampleParkTerrainY(sim.x, sim.z) + 0.04
+    }
     sim.swinging = false
     sim.sittingBench = null
-  }
-  controlsRef.current = {
-    toggleBike: () => {
-      leaveSeat()
-      simRef.current.riding = !simRef.current.riding
-      simRef.current.bridgeEntry = 0
-      setRidingState(simRef.current.riding)
-      return simRef.current.riding
-    },
-    setBike: (riding: boolean) => {
-      leaveSeat()
-      simRef.current.riding = riding
-      simRef.current.bridgeEntry = 0
-      setRidingState(riding)
-      return riding
-    },
-    isRiding: () => simRef.current.riding,
-    wave: () => {
-      const sim = simRef.current
-      const conversation = useConversationStore.getState()
-      if (conversation.phase !== 'idle') return null
-      sim.waveTimer = 2.0
-      const target = visitorsRef.current?.waveTarget()
-      if (!target || !visitorsRef.current?.engage(target.id)) return null
-      const profile = GUEST_PROFILES[target.profileIndex]
-      leaveSeat()
-      sim.riding = false
-      setRidingState(false)
-      sim.clickTarget = null
-      sim.clickPath = []
-      sim.sittingBench = null
-      conversation.begin(target.id, profile.id, profile.name)
-      return profile.name
-    },
-    toggleSit: () => {
-      const sim = simRef.current
-      sim.riding = false
-      setRidingState(false)
-      if (sim.swinging) return leaveSeat()
-      if (sim.sittingBench !== null) {
-        sim.sittingBench = null
-        return
-      }
-      // Find nearest bench; if reasonably close, sit directly, else walk to nearest bench
-      let nearest = 0
-      let bestD = Infinity
-      PARK_BENCHES.forEach((b, idx) => {
-        const d = Math.hypot(sim.x - b.x, sim.z - b.z)
-        if (d < bestD) {
-          bestD = d
-          nearest = idx
-        }
-      })
-      sim.clickTarget = null
-      sim.clickPath = []
-      sim.sittingBench = nearest
-    },
-    interact: () => {
-      const sim = simRef.current
-      const ctx = computeParkContext(sim)
-      if (ctx.action === 'swing') {
-        sim.riding = false
-        setRidingState(false)
-        sim.clickTarget = null
-        sim.clickPath = []
-        sim.swinging = true
-        sim.x = SWING_SITE.x
-        sim.yaw = Math.PI
-      }
-      if (ctx.action === 'stand') {
-        leaveSeat()
-      } else if (ctx.action === 'sit' && ctx.benchIndex !== undefined) {
-        sim.riding = false
-        setRidingState(false)
-        sim.clickTarget = null
-        sim.clickPath = []
-        sim.sittingBench = ctx.benchIndex
-      }
-      return ctx
-    },
-  }
+  }, [])
 
   const walkToPoint = useCallback((x: number, z: number) => {
     const sim = simRef.current
@@ -1052,21 +1028,141 @@ export function ParkScene({
       time: clockNowRef.current,
     }
     return true
-  }, [])
+  }, [leaveSeat])
+
+  const handleSelectBike = useCallback(() => {
+    if (useConversationStore.getState().phase !== 'idle') return
+    const sim = simRef.current
+    if (sim.riding) return
+    pendingStallRef.current = null
+    if (Math.hypot(sim.x - sim.bikeX, sim.z - sim.bikeZ) <= BIKE_INTERACT_RADIUS) {
+      leaveSeat()
+      if (mountOrDismountBike(sim, true)) setRidingState(true)
+      return
+    }
+    pendingBikeMountRef.current = true
+    walkToPoint(sim.bikeX, sim.bikeZ)
+  }, [leaveSeat, walkToPoint])
+
+  controlsRef.current = {
+    toggleBike: () => {
+      const sim = simRef.current
+      if (sim.riding) {
+        mountOrDismountBike(sim, false)
+        setRidingState(false)
+        return false
+      }
+      if (Math.hypot(sim.x - sim.bikeX, sim.z - sim.bikeZ) > BIKE_INTERACT_RADIUS) {
+        return false
+      }
+      leaveSeat()
+      const mounted = mountOrDismountBike(sim, true)
+      setRidingState(mounted)
+      return mounted
+    },
+    setBike: (riding: boolean, force = false) => {
+      const sim = simRef.current
+      if (riding) leaveSeat()
+      const next = mountOrDismountBike(sim, riding, force)
+      setRidingState(next)
+      return next
+    },
+    walkToBike: () => {
+      handleSelectBike()
+    },
+    isRiding: () => simRef.current.riding,
+    wave: () => {
+      const sim = simRef.current
+      const conversation = useConversationStore.getState()
+      if (conversation.phase !== 'idle') return null
+      sim.waveTimer = 2.0
+      const target = visitorsRef.current?.waveTarget()
+      if (!target || !visitorsRef.current?.engage(target.id)) return null
+      const profile = GUEST_PROFILES[target.profileIndex]
+      leaveSeat()
+      if (sim.riding) {
+        mountOrDismountBike(sim, false)
+        setRidingState(false)
+      }
+      sim.clickTarget = null
+      sim.clickPath = []
+      sim.sittingBench = null
+      conversation.begin(target.id, profile.id, profile.name)
+      return profile.name
+    },
+    toggleSit: () => {
+      const sim = simRef.current
+      if (sim.swinging) return leaveSeat()
+      if (sim.sittingBench !== null) {
+        sim.sittingBench = null
+        return
+      }
+      // Strictly proximity-gated: only sit when actually beside a park bench
+      let nearest = -1
+      let bestD = Infinity
+      PARK_BENCHES.forEach((b, idx) => {
+        const d = Math.hypot(sim.x - b.x, sim.z - b.z)
+        if (d <= BENCH_INTERACT_RADIUS && d < bestD) {
+          bestD = d
+          nearest = idx
+        }
+      })
+      if (nearest < 0) return
+      if (sim.riding) {
+        mountOrDismountBike(sim, false)
+        setRidingState(false)
+      }
+      sim.clickTarget = null
+      sim.clickPath = []
+      sim.sittingBench = nearest
+    },
+    interact: () => {
+      const sim = simRef.current
+      const ctx = computeParkContext(sim)
+      if (ctx.action === 'bike') {
+        leaveSeat()
+        if (mountOrDismountBike(sim, true)) setRidingState(true)
+      } else if (ctx.action === 'swing') {
+        if (sim.riding) {
+          mountOrDismountBike(sim, false)
+          setRidingState(false)
+        }
+        sim.clickTarget = null
+        sim.clickPath = []
+        sim.swinging = true
+        sim.x = SWING_SITE.x
+        sim.z = SWING_SITE.z
+        sim.yaw = Math.PI + SWING_YAW
+      } else if (ctx.action === 'stand') {
+        leaveSeat()
+      } else if (ctx.action === 'sit' && ctx.benchIndex !== undefined) {
+        if (sim.riding) {
+          mountOrDismountBike(sim, false)
+          setRidingState(false)
+        }
+        sim.clickTarget = null
+        sim.clickPath = []
+        sim.sittingBench = ctx.benchIndex
+      }
+      return ctx
+    },
+  }
 
   const handleGroundClick = (e: ThreeEvent<MouseEvent>) => {
     // Only respond to crisp clicks (not orbit drags), and never mid-conversation
     if (e.delta > 6 || useConversationStore.getState().phase !== 'idle') return
     e.stopPropagation()
     pendingStallRef.current = null
+    pendingBikeMountRef.current = false
     walkToPoint(e.point.x, e.point.z)
   }
 
   const handleSelectStall = useCallback((stall: MarketStall) => {
     if (useConversationStore.getState().phase !== 'idle') return
     const sim = simRef.current
-    const frontX = stall.x + Math.sin(stall.yaw) * 1.45
-    const frontZ = stall.z + Math.cos(stall.yaw) * 1.45
+    const frontX = stall.x + Math.sin(stall.yaw) * 1.38
+    const frontZ = stall.z + Math.cos(stall.yaw) * 1.38
+    pendingBikeMountRef.current = false
     if (Math.hypot(sim.x - frontX, sim.z - frontZ) < 2.2) {
       onOpenMarketStall?.(stall)
       return
@@ -1180,16 +1276,16 @@ export function ParkScene({
       48,
     )
 
-    // East meadow trail curving gently out to the Riverside Swings
+    // Scenic overlook stone spur branching gently from the east riverside path right to the Swing Set
     const swings = buildTerrainPathRibbon(
       [
-        new THREE.Vector3(18.5, 0, 6.0),
-        new THREE.Vector3(22.2, 0, 8.8),
-        new THREE.Vector3(SWING_SITE.x - 1.2, 0, SWING_SITE.z + 0.9),
+        new THREE.Vector3(8.6, 0, 6.4),
+        new THREE.Vector3(8.9, 0, 8.3),
+        new THREE.Vector3(SWING_SITE.x - 0.15, 0, SWING_SITE.z - 0.45),
       ],
-      1.55,
+      1.45,
       false,
-      30,
+      24,
     )
 
     // Scenic distant promenade winding south from the east meadow through the arch into Market Square
@@ -1368,6 +1464,7 @@ export function ParkScene({
             pro={isPro}
             onSelectStall={handleSelectStall}
             onSelectDelivery={handleSelectDelivery}
+            onSelectBike={handleSelectBike}
           />
           <PlayerSpeech actorRef={actorStateRef} focusRef={focusRef} />
         </>}

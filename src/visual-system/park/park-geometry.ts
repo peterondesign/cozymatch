@@ -209,7 +209,9 @@ export const CAFE_SITE = { x: 14.8, z: -8.5, yaw: -0.36 }
 export const GROCER_SITE = { x: -14, z: -10.6 }
 export const GARDEN_SITE = { x: -15, z: 3.3 }
 export const MILL_SITE = { x: -24.5, z: 1.8 }
-export const SWING_SITE = { x: 26.5, z: 11.5 }
+/** Sunlit east-riverside overlook facing directly across the river, arched lantern bridge, waterfall, and Matcha Café. */
+export const SWING_SITE = { x: 9.2, z: 10.6 }
+export const SWING_YAW = 0.08
 export const MARKET_CENTER = { x: 17.0, z: 22.8 }
 export const MARKET_STALLS = [
   { id: 'berry', name: 'Berry Patch', x: 9.2, z: 20.6, yaw: 0.16, stripe: '#d95152', colors: ['#dc4446','#59558d','#cf6380'], items: ['strawberry','blueberry','peach'] },
@@ -228,7 +230,7 @@ export interface DeliveryDestination {
   yaw: number
 }
 export const DELIVERY_DESTINATIONS: readonly DeliveryDestination[] = [
-  { id: 'swings', name: 'Riverside Swings', x: 24.6, z: 12.8, yaw: -0.85 },
+  { id: 'swings', name: 'Riverside Swings', x: 8.1, z: 11.8, yaw: 0.4 },
   { id: 'market', name: 'Market Square', x: 17.0, z: 24.2, yaw: -0.1 },
   { id: 'windmill', name: 'Windmill Farmstead', x: -21.8, z: 5.0, yaw: 1.0 },
   { id: 'waterfall', name: 'Waterfall Overlook', x: 23.4, z: 4.8, yaw: -1.35 },

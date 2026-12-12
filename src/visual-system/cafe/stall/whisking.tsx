@@ -12,7 +12,6 @@ const LIQUID_Y = 0.66
 const LIQUID_R = 0.714
 const WHISK_LENGTH = 1.23
 const WHISK_REST = new THREE.Vector3(1.13, 0.05 + WHISK_LENGTH, 0.32)
-const DROPS = 16
 
 // ── Shaders ─────────────────────────────────────────────────────────────────
 
@@ -315,13 +314,8 @@ export function WhiskStation({ prep, active }: { prep: PrepState; active: boolea
   const liquidMesh = useRef<THREE.Mesh>(null)
   const whiskGroup = useRef<THREE.Group>(null)
   const steam = useRef<THREE.Mesh>(null)
-  const droplets = useRef<THREE.InstancedMesh>(null)
 
-  const sim = useRef({ k: 0, x: 0, z: 0, vx: 0, vz: 0, phase: 0, energy: 0, swirl: 0, lastMiss: -10, steam: 0 })
-  const drops = useMemo(
-    () => Array.from({ length: DROPS }, () => ({ at: new THREE.Vector3(), velocity: new THREE.Vector3(), life: 0, landed: false })),
-    [],
-  )
+  const sim = useRef({ k: 0, x: 0, z: 0, vx: 0, vz: 0, phase: 0, energy: 0, swirl: 0, steam: 0 })
 
   const bowl = useMemo(() => ({
     outer: lathe(p => {
@@ -441,52 +435,6 @@ export function WhiskStation({ prep, active }: { prep: PrepState; active: boolea
       steamMaterial.uniforms.uTime.value = t
       steamMaterial.uniforms.uStrength.value = s.steam * THREE.MathUtils.lerp(1, 0.6, k)
     }
-
-    // A missed beat or a clumsy drop splashes a few droplets out of the vessel
-    if (prep.miss > s.lastMiss) {
-      s.lastMiss = prep.miss
-      if (drink.fill > 0.02 && now - prep.miss < 0.3) {
-        let spawned = 0
-        for (const drop of drops) {
-          if (drop.life > 0 || spawned >= 6) continue
-          const angle = Math.random() * Math.PI * 2
-          const out = 0.9 + Math.random() * 1.1
-          drop.at.set(BOWL.x + s.x, BOWL.y + surface + 0.02, BOWL.z + s.z).add(scratch.offset)
-          drop.velocity.set(Math.cos(angle) * out, 2.9 + Math.random() * 1.2, Math.sin(angle) * out)
-          drop.life = 3
-          drop.landed = false
-          spawned += 1
-        }
-      }
-    }
-    if (droplets.current) {
-      const radius = liquidRadius(vessel, drink.fill)
-      drops.forEach((drop, i) => {
-        let scale = 0
-        if (drop.life > 0) {
-          drop.life -= dt
-          if (!drop.landed) {
-            drop.velocity.y -= 11 * dt
-            drop.at.addScaledVector(drop.velocity, dt)
-            const inVessel = Math.hypot(drop.at.x - BOWL.x, drop.at.z - BOWL.z) < radius
-            const floor = inVessel ? BOWL.y + surface : 0.058
-            if (drop.velocity.y < 0 && drop.at.y <= floor) {
-              if (inVessel) drop.life = 0
-              else {
-                drop.landed = true
-                drop.at.y = floor
-              }
-            }
-          }
-          scale = drop.life > 0 ? Math.min(1, drop.life / 0.6) : 0
-        }
-        scratch.dummy.position.copy(drop.at)
-        scratch.dummy.scale.set(drop.landed ? scale * 1.6 : scale, drop.landed ? scale * 0.35 : scale, drop.landed ? scale * 1.6 : scale)
-        scratch.dummy.updateMatrix()
-        droplets.current!.setMatrixAt(i, scratch.dummy.matrix)
-      })
-      droplets.current.instanceMatrix.needsUpdate = true
-    }
   })
 
   return (
@@ -510,11 +458,6 @@ export function WhiskStation({ prep, active }: { prep: PrepState; active: boolea
       <mesh ref={steam} material={steamMaterial} position={[BOWL.x, BOWL.y + 1.62, BOWL.z - 0.05]} renderOrder={5}>
         <planeGeometry args={[1.1, 1.7]} />
       </mesh>
-
-      <instancedMesh ref={droplets} args={[undefined, undefined, DROPS]} frustumCulled={false} castShadow>
-        <sphereGeometry args={[0.024, 10, 8]} />
-        <Mat role="droplet" />
-      </instancedMesh>
     </group>
   )
 }

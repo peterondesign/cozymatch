@@ -9,7 +9,17 @@ import {
   getBridgeLayout,
   riverRise,
 } from './park-geometry'
-import { createInitialPlayerSim, findParkPath, isParkPointWalkable, isPointOnBridge } from './park-sim'
+import {
+  BENCH_INTERACT_RADIUS,
+  BIKE_INTERACT_RADIUS,
+  PARK_BENCHES,
+  computeParkContext,
+  createInitialPlayerSim,
+  findParkPath,
+  isParkPointWalkable,
+  isPointOnBridge,
+  mountOrDismountBike,
+} from './park-sim'
 import { lineIsWalkable, ParkVisitorSim, VISITOR_EDGES, VISITOR_PLANS, visitorNodes } from './park-visitors'
 
 function seeded(seed: number) {
@@ -133,5 +143,51 @@ describe('park visitors', () => {
       const last = route[route.length - 1]
       expect(Math.hypot(last.x - dest.x, last.z - dest.z), `arrival accuracy ${dest.id}`).toBeLessThan(1.2)
     }
+  })
+
+  it('parks and picks up the bike anywhere and strictly proximity-gates bike and bench actions', () => {
+    const sim = createInitialPlayerSim(null)
+    // Far from parked bike & benches: cannot mount and neither Ride Bike nor Sit is exposed
+    sim.x = -8.0
+    sim.z = 5.0
+    const farCtx = computeParkContext(sim)
+    expect(farCtx.nearBike).toBe(false)
+    expect(farCtx.action).toBeNull()
+    expect(mountOrDismountBike(sim, true)).toBe(false)
+    expect(sim.riding).toBe(false)
+
+    // Walk next to parked bike: nearBike becomes true and mounting succeeds
+    sim.x = sim.bikeX + BIKE_INTERACT_RADIUS * 0.5
+    sim.z = sim.bikeZ
+    const bikeCtx = computeParkContext(sim)
+    expect(bikeCtx.nearBike).toBe(true)
+    expect(bikeCtx.action).toBe('bike')
+    expect(mountOrDismountBike(sim, true)).toBe(true)
+    expect(sim.riding).toBe(true)
+
+    // Ride to the scenic east riverside meadow and dismount anywhere — bike stays parked there!
+    sim.x = 14.5
+    sim.z = 6.5
+    sim.yaw = 0.6
+    expect(mountOrDismountBike(sim, false)).toBe(false)
+    expect(sim.riding).toBe(false)
+    expect(sim.bikeX).toBeCloseTo(14.5, 4)
+    expect(sim.bikeZ).toBeCloseTo(6.5, 4)
+    expect(isParkPointWalkable(sim.x, sim.z)).toBe(true)
+    expect(computeParkContext(sim).nearBike).toBe(true)
+
+    // Walk away from the newly parked bike -> nearBike drops back to false
+    sim.x = 14.5 + BIKE_INTERACT_RADIUS + 2.0
+    sim.z = 6.5
+    expect(computeParkContext(sim).nearBike).toBe(false)
+
+    // Bench sit action only activates within BENCH_INTERACT_RADIUS
+    const bench = PARK_BENCHES[0]
+    sim.x = bench.x
+    sim.z = bench.z + BENCH_INTERACT_RADIUS * 0.6
+    expect(computeParkContext(sim).action).toBe('sit')
+    sim.x = bench.x - 4.0
+    sim.z = bench.z
+    expect(computeParkContext(sim).action).not.toBe('sit')
   })
 })

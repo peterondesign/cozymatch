@@ -3,8 +3,9 @@ import { useFrame } from '@react-three/fiber'
 import { EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { isMobileViewport } from '../../mobilePerf'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { createPovHandMaterials, createPovHandRigGeometries } from '../povHand'
 import { createRoundedBox } from '../park/park-geometry'
 import { getWoodPlankTexture, type ParkLook } from '../park/park-look'
 import { IngredientStageModel, type GardenStage } from './garden-ingredients'
@@ -176,23 +177,37 @@ function FloatingStageItem({
   )
 }
 
-function PovHand({ position, rotation }: { position: [number, number, number]; rotation: [number, number, number] }) {
+function PovHand({
+  position,
+  rotation,
+  clay = false,
+}: {
+  position: [number, number, number]
+  rotation: [number, number, number]
+  clay?: boolean
+}) {
+  const rig = useMemo(() => createPovHandRigGeometries(1, 'tool', 1.15), [])
+  const mats = useMemo(() => createPovHandMaterials(clay), [clay])
+
+  useEffect(() => {
+    return () => {
+      rig.skin.dispose()
+      rig.sleeve.dispose()
+      rig.cuff.dispose()
+      rig.nails.dispose()
+      mats.skin.dispose()
+      mats.nail.dispose()
+      mats.sleeve.dispose()
+      mats.cuff.dispose()
+    }
+  }, [rig, mats])
+
   return (
-    <group position={position} rotation={rotation}>
-      <mesh position={[0.43, -0.04, 0.12]} rotation={[0, 0, 1.55]}>
-        <capsuleGeometry args={[0.15, 0.52, 6, 16]} />
-        <meshStandardMaterial color="#fff0cf" />
-      </mesh>
-      <mesh>
-        <sphereGeometry args={[0.155, 18, 14]} />
-        <meshStandardMaterial color="#ce8862" />
-      </mesh>
-      {[-1, 0, 1, 2].map(i => (
-        <mesh key={i} position={[-0.08, i * 0.064, 0.085]} rotation={[0.2, 0, 1.6]}>
-          <capsuleGeometry args={[0.04, 0.115, 5, 10]} />
-          <meshStandardMaterial color="#e4a079" />
-        </mesh>
-      ))}
+    <group position={position} rotation={rotation} scale={2.05}>
+      <mesh geometry={rig.sleeve} material={mats.sleeve} castShadow />
+      <mesh geometry={rig.cuff} material={mats.cuff} castShadow />
+      <mesh geometry={rig.skin} material={mats.skin} castShadow />
+      <mesh geometry={rig.nails} material={mats.nail} />
     </group>
   )
 }
@@ -403,7 +418,7 @@ function CareToolAnimation({
       </mesh>
 
       <group ref={groupRef} visible={false}>
-        <PovHand position={[0.46, 0, 0.04]} rotation={[0, -0.6, -1.15]} />
+        <PovHand position={[0.42, 0.05, 0.06]} rotation={[0.22, Math.PI / 2 + 0.34, -0.18]} clay={isClay} />
 
         {/* 1. WATERING CAN */}
         {tool === 'water' && (
