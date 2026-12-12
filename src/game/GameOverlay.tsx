@@ -11,6 +11,7 @@ import { isSupabaseConfigured, playerHasPro, syncSaveToCloud } from './supabaseS
 import { isIosNative, proStore } from '../native/iosBridge'
 import './menu.css'
 import { GeneralToastViewport } from './GeneralToast'
+import { CoinFlight } from './CoinFlight'
 import { TallyContactModal } from './TallyContactModal'
 import { initCrazyGames, notifyCrazyGamesHappyTime, setCrazyGamesGameplay } from '../crazyGames'
 
@@ -243,6 +244,7 @@ export function GameOverlay() {
       <PauseMenu />
       <TallyContactModal />
       <GeneralToastViewport />
+      <CoinFlight />
       {levelUpToast && (
         <div className="cozy-levelup-toast" role="status" aria-live="polite">
           <span className="cozy-levelup-ico" aria-hidden="true">🎉</span>

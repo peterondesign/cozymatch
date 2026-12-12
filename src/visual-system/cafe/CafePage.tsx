@@ -28,6 +28,8 @@ import { formatMultiplier, goldMultiplierAt, tipChanceAt } from '../../game/gold
 import { exposeDev } from '../../game/devHooks'
 import { grocerCatalog } from '../../grocerCatalog'
 import { useToastStore } from '../../game/toastStore'
+import { triggerCoinFlight } from '../../game/CoinFlight'
+import { deliveryDestinationFor } from '../park/park-geometry'
 
 /** The park conversation boost at the moment an order is paid out */
 function boostAtPayout() {
@@ -88,7 +90,23 @@ function useCountUp(value: number, active: boolean) {
   return shown
 }
 
-function ResultCard({ outcome, onNext, remaining }: { outcome: OrderOutcome; onNext: () => void; remaining: number }) {
+function launchBikeDelivery() {
+  sessionStorage.setItem('cozy-park-entry-from', 'tea')
+  sessionStorage.setItem('cozy-park-auto-bike', '1')
+  navigateToScene('/park')
+}
+
+function ResultCard({
+  outcome,
+  onNext,
+  remaining,
+  packedDeliveryLabel,
+}: {
+  outcome: OrderOutcome
+  onNext: () => void
+  remaining: number
+  packedDeliveryLabel?: string | null
+}) {
   const total = useCountUp(outcome.totalCoins, true)
   const currentLevel = useGameStore(state => state.currentLevel)
   const objectiveProgress = useGameStore(state => state.objectiveProgress)
@@ -131,9 +149,20 @@ function ResultCard({ outcome, onNext, remaining }: { outcome: OrderOutcome; onN
           </div>
         ))}
       </div>
-      <UiButton variant="primary" onClick={onNext}>
-        <span>{remaining ? 'Next guest' : 'Clean counter'}</span>
-      </UiButton>
+      {packedDeliveryLabel ? (
+        <div style={{ display: 'flex', gap: 8, width: '100%', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <UiButton variant="primary" onClick={launchBikeDelivery}>
+            <span>🚲 Hop on bike → {packedDeliveryLabel}</span>
+          </UiButton>
+          <UiButton variant="secondary" onClick={onNext}>
+            <span>{remaining ? 'Next guest' : 'Clean counter'}</span>
+          </UiButton>
+        </div>
+      ) : (
+        <UiButton variant="primary" onClick={onNext}>
+          <span>{remaining ? 'Next guest' : 'Clean counter'}</span>
+        </UiButton>
+      )}
     </section>
   )
 }
@@ -158,7 +187,9 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   const remaining = playable ? Math.max(0, CLEAN_AFTER - world.served + world.cleaned) : CLEAN_AFTER
   const ticket = isPro ? world.ticket : null
   const [outcome, setOutcome] = useState<OrderOutcome | null>(null)
+  const [earnedPop, setEarnedPop] = useState<{ amount: number; key: number } | null>(null)
   const outcomeAt = useRef(0)
+  const deliveryDest = useMemo(() => deliveryDestinationFor(ticket?.dest), [ticket?.dest])
   const recipe = session.recipe
   useEffect(() => {
     if (!playable || ticket?.stage !== 'accepted' || recipe.id === ticket.recipe) return
@@ -283,6 +314,15 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
       useGameStore.getState().recordGoldEarned(evaluated.totalCoins, 'cafe_order')
       useGameStore.getState().serveDrink(sessionRef.current.recipe, scores, evaluated.kind === 'excellent', prep.missedCut)
       cafeAudio.play(evaluated.kind === 'excellent' ? 'excellentWin' : 'win')
+      if (evaluated.totalCoins > 0) {
+        setEarnedPop({ amount: evaluated.totalCoins, key: Date.now() })
+        triggerCoinFlight({
+          amount: evaluated.totalCoins,
+          originX: 0.5,
+          originY: 0.56,
+          label: evaluated.kind === 'excellent' ? 'Excellent Serve!' : 'Order Served!',
+        })
+      }
     } else {
       cafeAudio.play('loss')
     }
@@ -416,7 +456,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
           <p className="vs-cafe-sub">{recipe.name}</p>
         </div>}
         <div className="vs-cafe-header-right">
-          {playable && <GameHudBar showExitToPark />}
+          {playable && <GameHudBar showExitToPark earnedPop={earnedPop ?? undefined} />}
           {!playable && <div className="vs-cafe-toggle" role="group" aria-label="Surface look">
             {LOOKS.map(option => (
               <button key={option.id} type="button" aria-pressed={look === option.id} onClick={() => setLook(option.id)}>
@@ -479,12 +519,12 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
         {playable && ordering && <button className="river-dispatch" onClick={() => {
           const game = useGameStore.getState()
           if (!isPro) game.openMenu('premium')
-          else if (ticket?.stage === 'packed') navigateToScene('/park')
+          else if (ticket?.stage === 'packed') launchBikeDelivery()
           else if (ticket?.stage === 'accepted') game.cancelDelivery()
           else game.acceptDelivery(recipe.id)
         }}>
-          <b>{ticket?.stage === 'packed' ? 'Packed! Ride to the swing →' : `${isPro ? '' : 'PRO · '}Bike delivery · +${DELIVERY_FEE} gold`}</b>
-          <span>{ticket?.stage === 'accepted' ? 'Brew to pack · Cancel delivery' : ticket?.stage === 'packed' ? 'Across the bridge, by the market' : `${recipe.name} → Riverside swings`}</span>
+          <b>{ticket?.stage === 'packed' ? `🚲 Packed! Hop on bike → ${deliveryDest.name}` : `${isPro ? '' : 'PRO · '}Bike delivery · +${DELIVERY_FEE} gold`}</b>
+          <span>{ticket?.stage === 'accepted' ? `Brew for ${ticket.customer ?? 'Sora'} (${deliveryDest.name}) · Cancel` : ticket?.stage === 'packed' ? `3rd-person ride to ${ticket.customer ?? 'Sora'} · follow the golden arrow` : `${recipe.name} → Park delivery`}</span>
         </button>}
         {ordering && (
           <div className="vs-cafe-order-bubble" role="dialog" aria-label={`${customer.name} orders ${recipe.name}`}>
@@ -538,7 +578,14 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
           </>
         )}
 
-        {outcome && mode === 'stall' && <ResultCard outcome={outcome} onNext={nextGuest} remaining={remaining} />}
+        {outcome && mode === 'stall' && (
+          <ResultCard
+            outcome={outcome}
+            onNext={nextGuest}
+            remaining={remaining}
+            packedDeliveryLabel={playable && ticket?.stage === 'packed' ? deliveryDest.name : null}
+          />
+        )}
 
         {mode === 'stall' && (
           <button

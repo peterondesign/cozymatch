@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { GARDEN_INGREDIENTS } from '../visual-system/garden/garden-ingredients'
+import { resolveCareTool } from '../visual-system/garden/GardenScene'
 import { GARDEN_PLANTS } from './gardenCatalog'
 import {
   GARDEN_RULES, createPlantProgress, formatCountdown, getPlantStatus, growAgain, harvestPlant,
@@ -76,5 +78,22 @@ describe('garden growth rules', () => {
       plant = performMaintenance(strawberry, plant, 'water', start + i * 3 * HOUR).plant
     }
     expect(plant.history).toHaveLength(5)
+  })
+
+  it('provides 5 distinct visual stages for every crop and realistic POV tools for every care action', () => {
+    expect(GARDEN_INGREDIENTS).toHaveLength(13)
+    for (const ing of GARDEN_INGREDIENTS) {
+      expect(ing.stages).toHaveLength(5)
+    }
+    expect(resolveCareTool('matcha', 'water')).toBe('water')
+    expect(resolveCareTool('matcha', 'prune')).toBe('prune')
+    expect(resolveCareTool('strawberry', 'weeds')).toBe('weeds')
+    expect(resolveCareTool('strawberry', 'fertilise')).toBe('fertilise')
+    expect(resolveCareTool('honey', 'inspect')).toBe('smoker')
+    expect(resolveCareTool('honey', 'maintain')).toBe('smoker')
+    expect(resolveCareTool('water', 'water')).toBe('ladle')
+    expect(resolveCareTool('water', 'clean')).toBe('brush')
+    expect(resolveCareTool('ice', 'water')).toBe('ladle')
+    expect(resolveCareTool('ice', 'chill')).toBe('chill')
   })
 })

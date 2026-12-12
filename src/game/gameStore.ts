@@ -16,7 +16,7 @@ import { useGardenStore, type GardenProgress } from '../garden/gardenStore'
 import { INITIAL_GAME_MINUTES, setTotalGameMinutes } from './gameClock'
 import { applyGoldMultiplier, goldMultiplierAt, createGoldBoost, type ConversationOutcomeKind, type GoldBoost } from './goldBoost'
 import { grocerCatalog } from '../grocerCatalog'
-import { CLEAN_AFTER, DELIVERY_FEE, MARKET_STOCK, marketDay, marketOpen, marketPrice, migrateJourney, newRiverside, type Riverside } from './riverside'
+import { CLEAN_AFTER, DELIVERY_FEE, MARKET_STOCK, marketDay, marketOpen, marketPrice, migrateJourney, newRiverside, pickDeliveryStop, type Riverside } from './riverside'
 import type { Recipe } from '../cafe/recipes'
 import {
   mergeSaveSnapshots,
@@ -102,6 +102,7 @@ type GameStore = {
   cleanCounter: () => void
   serveDrink: (recipe: Recipe, scores: number[], excellent: boolean, missedCut?: boolean) => void
   buyMarketItem: (id: string) => string
+  checkoutMarketBasket: (basket: Record<string, number>) => { ok: boolean; purchased: number; totalCost: number; message: string }
   acceptDelivery: (recipe: string) => void
   cancelDelivery: () => void
   deliver: () => number
@@ -307,10 +308,52 @@ export const useGameStore = create<GameStore>()(
         get().recordEvent('purchase_items')
         return `${item.name} added to your pantry for ${price} gold.`
       },
+      checkoutMarketBasket: basket => {
+        const entries = Object.entries(basket).filter(([, qty]) => qty > 0)
+        if (!entries.length) return { ok: false, purchased: 0, totalCost: 0, message: 'Add items to your basket first.' }
+        const { isPro, riverside: w, totalGameMinutes, inGameMinutes } = get()
+        if (!isPro) return { ok: false, purchased: 0, totalCost: 0, message: 'Farmer’s Market shopping requires PRO.' }
+        if (!marketOpen(inGameMinutes)) return { ok: false, purchased: 0, totalCost: 0, message: 'The market opens at 8 AM.' }
+        const day = marketDay(totalGameMinutes)
+        const sold = { ...(day === w.day ? w.sold : {}) }
+        const grocer = useGrocerStore.getState()
+        let totalCost = 0
+        let totalQty = 0
+        for (const [id, qty] of entries) {
+          const item = grocerCatalog.find(i => i.id === id)
+          if (!item) return { ok: false, purchased: 0, totalCost: 0, message: 'Item unavailable.' }
+          const left = MARKET_STOCK - (sold[id] ?? 0)
+          if (qty > left) return { ok: false, purchased: 0, totalCost: 0, message: `Only ${left} ${item.name} left today.` }
+          const currentStock = grocer.pantry[id] ?? 0
+          if (currentStock + qty > 100) return { ok: false, purchased: 0, totalCost: 0, message: `${item.name} pantry limit reached (100 max).` }
+          totalCost += marketPrice(item.price) * qty
+          totalQty += qty
+        }
+        if (grocer.coins < totalCost) {
+          return { ok: false, purchased: 0, totalCost: 0, message: `Need ${totalCost} gold (you have ${grocer.coins}).` }
+        }
+        for (const [id, qty] of entries) {
+          const item = grocerCatalog.find(i => i.id === id)!
+          const cost = marketPrice(item.price) * qty
+          const res = useGrocerStore.getState().addToPantry(id, qty, cost)
+          if (!res.ok) return { ok: false, purchased: 0, totalCost: 0, message: res.message }
+          sold[id] = (sold[id] ?? 0) + qty
+        }
+        set({ riverside: { ...w, day, sold } })
+        get().recordEvent('purchase_items')
+        return {
+          ok: true,
+          purchased: totalQty,
+          totalCost,
+          message: `Checked out ${totalQty} item${totalQty === 1 ? '' : 's'} for ${totalCost} gold!`,
+        }
+      },
       acceptDelivery: recipe => {
         const { isPro, riverside: w } = get()
         if (!isPro || w.ticket?.stage === 'accepted' || w.ticket?.stage === 'packed') return
-        set({ riverside: { ...w, ticket: { number: (w.ticket?.number ?? 0) + 1, recipe, stage: 'accepted' } } })
+        const number = (w.ticket?.number ?? 0) + 1
+        const stop = pickDeliveryStop(number)
+        set({ riverside: { ...w, ticket: { number, recipe, stage: 'accepted', dest: stop.dest, customer: stop.customer } } })
       },
       cancelDelivery: () => {
         const w = get().riverside

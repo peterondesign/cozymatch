@@ -1134,8 +1134,8 @@ export function DistantHorizonHills() {
     }
 
     return {
-      farRidge: buildRidge(62, 6.2, 2.8, 1.1, 0.7),
-      midRidge: buildRidge(52, 3.8, 1.9, 0.8, 2.2),
+      farRidge: buildRidge(84, 7.6, 3.2, 1.3, 0.7),
+      midRidge: buildRidge(68, 4.6, 2.2, 0.95, 2.2),
     }
   }, [])
 

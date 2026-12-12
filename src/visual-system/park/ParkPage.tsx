@@ -24,7 +24,9 @@ import type { MatchaCartSlotProps } from './park-architecture'
 import type { ParkLook } from './park-look'
 import { IDLE_PARK_CONTEXT, type ParkContextInfo } from './park-sim'
 import { evaluateParkTime, formatClockHour, TIME_PRESETS } from './park-time'
-import { ParkScene, type ParkSceneControls } from './ParkScene'
+import { ParkScene, type DeliveryTelemetry, type ParkSceneControls } from './ParkScene'
+import { triggerCoinFlight } from '../../game/CoinFlight'
+import { deliveryDestinationFor } from './park-geometry'
 import type { WaveTargetInfo } from './ParkVisitors'
 import type { ParkPortalId } from './park-sim'
 
@@ -70,10 +72,12 @@ export function ParkPage({
   const menuOpen = useGameStore(state => state.menuOpen)
   const [market, setMarket] = useState<MarketStall | null>(null)
   const [riding, setRiding] = useState(false)
+  const [deliveryTelemetry, setDeliveryTelemetry] = useState<DeliveryTelemetry | null>(null)
   const [intro, setIntro] = useState(() => !localStorage.getItem('cozy-river-intro'))
   const isPro = useGameStore(state => state.isPro)
   const ticket = useGameStore(state => state.riverside.ticket)
   const packed = playable && isPro && ticket?.stage === 'packed'
+  const activeDest = useMemo(() => deliveryDestinationFor(ticket?.dest), [ticket?.dest])
   const toggleBike = useCallback(() => setRiding(controlsRef.current?.toggleBike() ?? false), [])
   const onboarded = useGameStore(state => state.onboarded)
   const inGameMinutes = useGameStore(state => state.inGameMinutes)
@@ -99,19 +103,40 @@ export function ParkPage({
     noticeTimerRef.current = window.setTimeout(() => setNotice(null), 2600)
   }, [])
 
+  const handleCompleteDelivery = useCallback(() => {
+    const paid = useGameStore.getState().deliver()
+    if (!paid) return
+    controlsRef.current?.setBike(false)
+    setRiding(false)
+    setDeliveryTelemetry(null)
+    triggerCoinFlight({ amount: paid, originX: 0.5, originY: 0.48, label: `${activeDest.name} Delivery!` })
+    showNotice(`✦ Delivered to ${ticket?.customer ?? 'Sora'} at ${activeDest.name}! +${paid} gold`)
+  }, [activeDest.name, showNotice, ticket?.customer])
+
+  const handleOpenMarketStall = useCallback((stall: MarketStall) => {
+    if (!playable) return showNotice('Farmer’s Market · 8 AM–6 PM')
+    movementRef.current = emptyMovement()
+    setMarket(stall)
+  }, [playable, showNotice])
+
   const handleInteract = useCallback(() => {
+    if (packed && deliveryTelemetry?.readyToDeliver) {
+      handleCompleteDelivery()
+      return
+    }
     const ctx = controlsRef.current?.interact()
     if (!ctx) return
     const game = useGameStore.getState()
     if (ctx.action === 'market' && ctx.stall) {
-      if (!playable) return showNotice('Farmer’s Market · 8 AM–6 PM')
-      movementRef.current = emptyMovement()
-      setMarket(ctx.stall)
+      handleOpenMarketStall(ctx.stall)
     } else if (ctx.action === 'rack') {
       if (!playable) return showNotice('Bike deliveries')
       if (!game.isPro) game.openMenu('premium')
-      else if (packed) showNotice('Cycle over the bridge to the swings!')
-      else navigateToScene('/cafe')
+      else if (packed) {
+        controlsRef.current?.setBike(true)
+        setRiding(true)
+        showNotice(`Follow the golden arrow to ${activeDest.name}!`)
+      } else navigateToScene('/cafe')
     } else if (ctx.action === 'swing') {
       setRiding(false)
       if (playable) game.recordEvent('use_swing')
@@ -126,7 +151,7 @@ export function ParkPage({
     } else if (ctx.action === 'stand') {
       showNotice('🧍 Ready to explore!')
     }
-  }, [onEnterLocation, showNotice, playable, packed])
+  }, [activeDest.name, deliveryTelemetry?.readyToDeliver, handleCompleteDelivery, handleOpenMarketStall, onEnterLocation, showNotice, playable, packed])
 
   const handleWave = useCallback(() => {
     if (useConversationStore.getState().phase !== 'idle') return
@@ -174,7 +199,7 @@ export function ParkPage({
       } else if (e.code === 'KeyF') {
         handleWave()
       } else if (e.code === 'KeyE' || e.code === 'Space') {
-        if (context.action) {
+        if (context.action || (packed && deliveryTelemetry?.readyToDeliver)) {
           e.preventDefault()
           handleInteract()
         }
@@ -195,7 +220,7 @@ export function ParkPage({
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [context.action, handleInteract, handleWave, menuOpen, onboarded, playable, market, toggleBike])
+  }, [context.action, deliveryTelemetry?.readyToDeliver, handleInteract, handleWave, menuOpen, onboarded, packed, playable, market, toggleBike])
 
   useEffect(() => {
     if (!playing) return
@@ -261,7 +286,7 @@ export function ParkPage({
           frameloop={playable && (menuOpen || market) ? 'never' : 'always'}
           shadows={isMobileViewport() ? true : 'soft'}
           dpr={isMobileViewport() ? Math.min(dpr, 1.25) : dpr}
-          camera={{ fov: isPortraitViewport() ? 44 : 31, near: 0.4, far: 180, position: [0.2, 11.2, 28.5] }}
+          camera={{ fov: isPortraitViewport() ? 44 : 31, near: 0.4, far: 260, position: [0.2, 11.2, 28.5] }}
           gl={{ alpha: !playable, antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           onCreated={({ gl }) => {
             gl.domElement.addEventListener('webglcontextlost', event => {
@@ -285,6 +310,10 @@ export function ParkPage({
             movementRef={movementRef}
             controlsRef={controlsRef}
             onContextChange={setContext}
+            onDeliveryTelemetry={setDeliveryTelemetry}
+            onOpenMarketStall={handleOpenMarketStall}
+            onCompleteDelivery={handleCompleteDelivery}
+            onRidingChange={setRiding}
             onWaveTargetChange={setWaveTarget}
             CartComponent={CartComponent}
             equippedUpgrades={equippedUpgrades}
@@ -298,13 +327,41 @@ export function ParkPage({
           </div>
         )}
 
+        {/* Third-Person Bike Delivery Compass & Distance Tracker */}
+        {packed && deliveryTelemetry && !conversing && !market && !menuOpen && (
+          <div className="vs-delivery-tracker" role="status" aria-live="polite">
+            <span
+              className="vs-delivery-tracker-arrow"
+              style={{ transform: `rotate(${deliveryTelemetry.relativeAngleDeg}deg)` }}
+              aria-hidden="true"
+            >
+              ↑
+            </span>
+            <span>
+              {deliveryTelemetry.customer} · {deliveryTelemetry.destName}
+            </span>
+            <span className="vs-delivery-tracker-dist">
+              {deliveryTelemetry.readyToDeliver ? 'Arrived!' : `${deliveryTelemetry.dist}m`}
+            </span>
+            {deliveryTelemetry.readyToDeliver ? (
+              <button type="button" className="vs-delivery-tracker-deliver" onClick={handleCompleteDelivery}>
+                Hand over drink
+              </button>
+            ) : !riding ? (
+              <button type="button" className="vs-delivery-tracker-deliver" onClick={toggleBike}>
+                Hop on bike
+              </button>
+            ) : null}
+          </div>
+        )}
+
         {market && <Market stall={market} close={() => setMarket(null)} />}
         {playable && onboarded && !conversing && !market && !menuOpen && !notice && (
           <div className="river-invite">
             {packed ? <>
-              <strong>Cross the bridge, then ride right to the swings</strong>
-              <button onClick={() => useGameStore.getState().cancelDelivery()}>Cancel ticket</button>
-            </> : isPro ? <strong>Farmer’s Market · {marketOpen(inGameMinutes) ? 'Open until 6 PM' : 'Opens at 8 AM'} across the bridge</strong>
+              <strong>{riding ? `3rd-person delivery → ${activeDest.name}` : `Hop on your bike to deliver to ${activeDest.name}`}</strong>
+              <button onClick={() => useGameStore.getState().cancelDelivery()}>Cancel</button>
+            </> : isPro ? <strong>Farmer’s Market Square · {marketOpen(inGameMinutes) ? 'Open until 6 PM' : 'Opens at 8 AM'} far across the bridge</strong>
               : intro && <>
                 <button onClick={() => useGameStore.getState().openMenu('premium')}>Explore PRO → Farmer’s Market &amp; bike deliveries</button>
                 <button aria-label="Dismiss introduction" onClick={() => { setIntro(false); localStorage.setItem('cozy-river-intro','1') }}>×</button>
@@ -319,12 +376,12 @@ export function ParkPage({
 
           {/* Actions: greet someone nearby, enter a place, sit or stand */}
           <div className="vs-park-actions">
-            {packed && riding && context.action === 'swing' && <button type="button" className="vs-park-action-btn vs-park-action-btn--primary" onClick={() => {
-              if (!controlsRef.current?.isRiding()) return
-              const paid = useGameStore.getState().deliver()
-              if (paid) showNotice(`✦ Delivered! +${paid} gold`)
-            }}>Hand over drink</button>}
-            <button type="button" className="vs-park-action-btn" onClick={toggleBike}>{riding ? 'Dismount' : 'Ride bike'}</button>
+            {packed && deliveryTelemetry?.readyToDeliver && (
+              <button type="button" className="vs-park-action-btn vs-park-action-btn--primary" onClick={handleCompleteDelivery}>
+                🍵 Hand over drink
+              </button>
+            )}
+            <button type="button" className="vs-park-action-btn" onClick={toggleBike}>{riding ? 'Dismount' : '🚲 Ride bike'}</button>
             <WaveInteraction targetName={waveTarget?.name ?? null} onWave={handleWave} />
             {context.action && (
               <button type="button" className="vs-park-action-btn vs-park-action-btn--primary" onClick={handleInteract}>

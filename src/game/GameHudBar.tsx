@@ -98,14 +98,16 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
       {extraLeft}
 
       {/* Gold pill */}
-      <HudChip variant="cocoa" icon={<CoinIcon size={28} />}>
-        <b id={grocerManaged ? 'coins' : undefined} aria-label="Gold balance">
-          {grocerManaged ? coins : formattedGold}
-        </b>
-        {earnedPop && earnedPop.key > 0 && (
-          <em key={earnedPop.key} className="cozy-gold-pop">+{earnedPop.amount}</em>
-        )}
-      </HudChip>
+      <span className="cozy-coin-target-wrap" data-coin-target="true">
+        <HudChip variant="cocoa" icon={<CoinIcon size={28} />}>
+          <b id={grocerManaged ? 'coins' : undefined} aria-label="Gold balance">
+            {grocerManaged ? coins : formattedGold}
+          </b>
+          {earnedPop && earnedPop.key > 0 && (
+            <em key={earnedPop.key} className="cozy-gold-pop">+{earnedPop.amount}</em>
+          )}
+        </HudChip>
+      </span>
 
       {/* Conversation gold multiplier, counting down beside the balance it boosts */}
       <ActiveGoldBoost />

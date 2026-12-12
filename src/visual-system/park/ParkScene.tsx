@@ -36,9 +36,12 @@ import {
 import {
   buildTerrainPathRibbon,
   createRollingParkTerrainGeometry,
-  GARDEN_SITE, GROCER_SITE, MARKET_STALLS, SWING_SITE,
+  deliveryDestinationFor,
+  GARDEN_SITE, GROCER_SITE, MARKET_CENTER, MARKET_STALLS, MILL_SITE, SWING_SITE,
   getBridgeLayout,
   sampleParkTerrainY,
+  type DeliveryDestId,
+  type MarketStall,
 } from './park-geometry'
 import { ForecourtDecor } from '../cafe/decor/decor'
 import { LookContext as StallLookContext } from '../cafe/stall/look'
@@ -52,6 +55,7 @@ import { getGrassTexture, getPathTexture, ParkLanternLightsContext, ParkLookCont
 import {
   computeParkContext,
   createInitialPlayerSim,
+  findParkPath,
   isParkPointBlocked,
   isParkPointWalkable,
   isPointOnBridge,
@@ -147,7 +151,7 @@ function ParkSkyDome({ timeState }: { timeState: ParkTimeState }) {
     for (let i = 0; i < count; i++) {
       const theta = rand() * Math.PI * 2
       const phi = rand() * Math.PI * 0.42
-      const r = 44
+      const r = 82
       positions[i * 3] = Math.sin(phi) * Math.cos(theta) * r
       positions[i * 3 + 1] = Math.cos(phi) * r
       positions[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r
@@ -173,7 +177,7 @@ function ParkSkyDome({ timeState }: { timeState: ParkTimeState }) {
     }
     if (cloudsRef.current) {
       cloudsRef.current.children.forEach((cloud, i) => {
-        const base = -18 + ((i * 9 + clock.elapsedTime * (0.22 + i * 0.04)) % 36)
+        const base = -34 + ((i * 15 + clock.elapsedTime * (0.22 + i * 0.04)) % 68)
         cloud.position.x = base
       })
     }
@@ -182,24 +186,24 @@ function ParkSkyDome({ timeState }: { timeState: ParkTimeState }) {
   return (
     <group>
       <mesh>
-        <sphereGeometry args={[52, 32, 24]} />
+        <sphereGeometry args={[98, 32, 24]} />
         <shaderMaterial ref={matRef} vertexShader={SKY_VERT} fragmentShader={SKY_FRAG} uniforms={uniforms} side={THREE.BackSide} depthWrite={false} />
       </mesh>
 
       {/* Twinkling starfield at dusk & night */}
       {timeState.nightFactor > 0.08 && (
         <points ref={starsRef} geometry={starGeom}>
-          <pointsMaterial color="#fff8e8" size={0.28} transparent opacity={timeState.nightFactor * 0.9} sizeAttenuation depthWrite={false} />
+          <pointsMaterial color="#fff8e8" size={0.42} transparent opacity={timeState.nightFactor * 0.9} sizeAttenuation depthWrite={false} />
         </points>
       )}
 
       {/* Soft drifting stylized clouds (visible in both Colour and Clay daytime!) */}
       <group ref={cloudsRef} visible={timeState.daylight > 0.15}>
         {[
-          [-14, 12.2, -26, 1.45],
-          [0, 13.8, -28, 1.75],
-          [13, 11.8, -25, 1.35],
-          [-6, 13.0, -32, 1.55],
+          [-24, 17.5, -48, 2.0],
+          [0, 19.2, -52, 2.3],
+          [22, 16.8, -46, 1.9],
+          [-10, 18.2, -56, 2.1],
         ].map(([x, y, z, s], idx) => (
           <group key={idx} position={[x, y, z]} scale={s}>
             <mesh position={[0, 0, 0]}><sphereGeometry args={[1.05, 18, 14]} /><meshStandardMaterial color={look === 'clay' ? '#e6e6e6' : '#fffaf2'} roughness={0.95} transparent opacity={0.86 * timeState.daylight} /></mesh>
@@ -313,8 +317,17 @@ function ParkAmbientLife({ timeState }: { timeState: ParkTimeState }) {
 
 // ── Playable Character Controller & Click-to-Walk Ripple ────────────────────
 
+export interface DeliveryTelemetry {
+  dist: number
+  relativeAngleDeg: number
+  destName: string
+  customer: string
+  readyToDeliver: boolean
+}
+
 export interface ParkSceneControls {
   toggleBike: () => boolean
+  setBike: (riding: boolean) => boolean
   isRiding: () => boolean
   /** Waves; if someone is close enough, starts a conversation and returns their name */
   wave: () => string | null
@@ -322,32 +335,228 @@ export interface ParkSceneControls {
   toggleSit: () => void
 }
 
-function ClickRipple({ clickRef }: { clickRef: RefObject<{ x: number; y: number; z: number; time: number } | null> }) {
+/** Shows both the crisp click ripple and soft golden destination beacon + breadcrumbs along the A* route. */
+function ClickRipple({
+  clickRef,
+  simRef,
+}: {
+  clickRef: RefObject<{ x: number; y: number; z: number; time: number } | null>
+  simRef: RefObject<ParkPlayerSim>
+}) {
   const ringRef = useRef<THREE.Mesh>(null)
+  const beaconRef = useRef<THREE.Mesh>(null)
+  const dotsRef = useRef<THREE.Group>(null)
+
   useFrame(({ clock }) => {
+    const t = clock.elapsedTime
     const mesh = ringRef.current
     const click = clickRef.current
-    if (!mesh) return
-    if (!click) {
-      mesh.visible = false
-      return
+    if (mesh) {
+      if (!click || t - click.time > 0.75) {
+        mesh.visible = false
+      } else {
+        const p = (t - click.time) / 0.75
+        mesh.visible = true
+        mesh.position.set(click.x, click.y + 0.08, click.z)
+        mesh.scale.setScalar(0.35 + p * 1.15)
+        ;(mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.85
+      }
     }
-    const age = clock.elapsedTime - click.time
-    if (age > 0.75) {
-      mesh.visible = false
-      return
+
+    const sim = simRef.current
+    const path = sim?.clickPath
+    const goal = path && path.length > 0 ? path[path.length - 1] : null
+    if (beaconRef.current) {
+      if (!goal) {
+        beaconRef.current.visible = false
+      } else {
+        beaconRef.current.visible = true
+        const gy = isPointOnBridge(goal.x, goal.z).y
+        beaconRef.current.position.set(goal.x, gy + 0.07, goal.z)
+        const pulse = 0.85 + Math.sin(t * 5.2) * 0.18
+        beaconRef.current.scale.setScalar(pulse)
+      }
     }
-    mesh.visible = true
-    mesh.position.set(click.x, click.y + 0.08, click.z)
-    const p = age / 0.75
-    mesh.scale.setScalar(0.35 + p * 1.15)
-    ;(mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.85
+
+    if (dotsRef.current) {
+      const dots = dotsRef.current.children
+      if (!sim || !path || path.length === 0) {
+        for (const d of dots) d.visible = false
+      } else {
+        const poly = [{ x: sim.x, z: sim.z }, ...path]
+        const segLengths: number[] = []
+        let totalLen = 0
+        for (let i = 0; i < poly.length - 1; i++) {
+          const l = Math.hypot(poly[i + 1].x - poly[i].x, poly[i + 1].z - poly[i].z)
+          segLengths.push(l)
+          totalLen += l
+        }
+        const count = Math.min(dots.length, Math.max(0, Math.floor(totalLen / 1.35)))
+        for (let i = 0; i < dots.length; i++) {
+          const dot = dots[i]
+          if (i >= count) {
+            dot.visible = false
+            continue
+          }
+          const targetDist = ((i + 0.7) / (count + 0.4)) * totalLen
+          let acc = 0
+          let px = sim.x
+          let pz = sim.z
+          for (let s = 0; s < segLengths.length; s++) {
+            if (acc + segLengths[s] >= targetDist && segLengths[s] > 0.001) {
+              const frac = (targetDist - acc) / segLengths[s]
+              px = poly[s].x + (poly[s + 1].x - poly[s].x) * frac
+              pz = poly[s].z + (poly[s + 1].z - poly[s].z) * frac
+              break
+            }
+            acc += segLengths[s]
+          }
+          dot.visible = true
+          dot.position.set(px, isPointOnBridge(px, pz).y + 0.08, pz)
+          dot.scale.setScalar(0.85 + Math.sin(t * 4.5 - i * 0.6) * 0.2)
+        }
+      }
+    }
   })
+
   return (
-    <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
-      <ringGeometry args={[0.32, 0.44, 28]} />
-      <meshBasicMaterial color="#ffe488" transparent opacity={0.8} depthWrite={false} toneMapped={false} />
-    </mesh>
+    <group>
+      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.32, 0.44, 28]} />
+        <meshBasicMaterial color="#ffe488" transparent opacity={0.8} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh ref={beaconRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.24, 0.36, 24]} />
+        <meshBasicMaterial color="#ffd55a" transparent opacity={0.78} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <group ref={dotsRef}>
+        {Array.from({ length: 14 }, (_, i) => (
+          <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+            <circleGeometry args={[0.11, 14]} />
+            <meshBasicMaterial color="#ffe89c" transparent opacity={0.62} depthWrite={false} toneMapped={false} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+/** 3D golden guidance arrow floating ahead of the cyclist, routing naturally across the bridge to the delivery customer. */
+function DeliveryGuideArrow({
+  active,
+  simRef,
+  destId,
+  customer,
+  onTelemetry,
+}: {
+  active: boolean
+  simRef: RefObject<ParkPlayerSim>
+  destId?: DeliveryDestId
+  customer: string
+  onTelemetry?: (t: DeliveryTelemetry | null) => void
+}) {
+  const arrowRef = useRef<THREE.Group>(null)
+  const routeRef = useRef<{ x: number; z: number }[]>([])
+  const lastPlanAt = useRef(-10)
+  const lastEmitAt = useRef(-10)
+  const smoothYaw = useRef(0)
+
+  const arrowGeom = useMemo(() => {
+    const shape = new THREE.Shape()
+    shape.moveTo(0, 0.52)
+    shape.lineTo(0.34, -0.14)
+    shape.lineTo(0.14, -0.06)
+    shape.lineTo(0.14, -0.44)
+    shape.lineTo(-0.14, -0.44)
+    shape.lineTo(-0.14, -0.06)
+    shape.lineTo(-0.34, -0.14)
+    shape.closePath()
+    const g = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.1,
+      bevelEnabled: true,
+      bevelThickness: 0.035,
+      bevelSize: 0.025,
+      bevelSegments: 2,
+    })
+    g.center()
+    g.rotateX(Math.PI / 2)
+    return g
+  }, [])
+
+  useEffect(() => {
+    if (!active) onTelemetry?.(null)
+  }, [active, onTelemetry])
+
+  useFrame(({ clock }, dt) => {
+    const group = arrowRef.current
+    const sim = simRef.current
+    if (!active || !sim || !group) {
+      if (group) group.visible = false
+      return
+    }
+    const dest = deliveryDestinationFor(destId)
+    const t = clock.elapsedTime
+    const dist = Math.hypot(dest.x - sim.x, dest.z - sim.z)
+
+    // Recompute river-aware A* guidance ~4x/sec so the arrow always points cleanly toward the bridge when needed
+    if (t - lastPlanAt.current > 0.25) {
+      lastPlanAt.current = t
+      routeRef.current = findParkPath({ x: sim.x, z: sim.z }, { x: dest.x, z: dest.z })
+    }
+
+    // Pick a waypoint at least ~1.4m ahead along the route so the arrow turns smoothly into corners
+    let aim = { x: dest.x, z: dest.z }
+    for (const wp of routeRef.current) {
+      if (Math.hypot(wp.x - sim.x, wp.z - sim.z) > 1.35) {
+        aim = wp
+        break
+      }
+    }
+    const targetYaw = Math.atan2(aim.x - sim.x, aim.z - sim.z)
+    smoothYaw.current = lerpAngle(smoothYaw.current, targetYaw, 1 - Math.exp(-Math.min(dt, 0.05) * 9))
+
+    const ready = dist <= 3.3
+    group.visible = !ready
+    if (!ready) {
+      // Hover slightly ahead of the cyclist's forward arc so it's unmistakable in third-person chase view
+      const aheadDist = sim.riding ? 1.55 : 1.15
+      const bob = Math.sin(t * 4.4) * 0.1
+      group.position.set(
+        sim.x + Math.sin(smoothYaw.current) * aheadDist,
+        sim.y + (sim.riding ? 1.72 : 2.15) + bob,
+        sim.z + Math.cos(smoothYaw.current) * aheadDist,
+      )
+      group.rotation.set(0, smoothYaw.current, 0)
+    }
+
+    if (onTelemetry && t - lastEmitAt.current > 0.16) {
+      lastEmitAt.current = t
+      const refYaw = sim.steerCameraYaw ?? sim.yaw
+      let rel = ((smoothYaw.current - refYaw + Math.PI) % (Math.PI * 2)) - Math.PI
+      if (rel < -Math.PI) rel += Math.PI * 2
+      onTelemetry({
+        dist: Math.round(dist),
+        relativeAngleDeg: Math.round((-rel * 180) / Math.PI),
+        destName: dest.name,
+        customer,
+        readyToDeliver: ready,
+      })
+    }
+  })
+
+  return (
+    <group ref={arrowRef} visible={false}>
+      <mesh geometry={arrowGeom} castShadow>
+        <meshStandardMaterial
+          color="#ffd44f"
+          emissive="#ff9f1c"
+          emissiveIntensity={1.35}
+          metalness={0.45}
+          roughness={0.22}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
   )
 }
 
@@ -412,34 +621,107 @@ function PlayerSimController({
   return null
 }
 
-/** Keeps the park overview camera smoothly tracking the owner so they stay almost centered in frame. */
+/**
+ * Overview tracker + exhilarating Third-Person Bike Chase Camera during packed deliveries.
+ * Smoothly blends behind the cyclist when riding with an active delivery (switching steering
+ * to camera-relative), and glides cleanly back to the cozy overview camera when done.
+ */
 function FollowOwnerCamera({
   actorRef,
+  simRef,
   controlsRef,
   active,
+  chaseMode,
 }: {
   actorRef: RefObject<PlayableOwnerState>
+  simRef: RefObject<ParkPlayerSim>
   controlsRef: RefObject<any>
   active: boolean
+  chaseMode: boolean
 }) {
   const desiredTarget = useRef(new THREE.Vector3())
+  const desiredPos = useRef(new THREE.Vector3())
   const delta = useRef(new THREE.Vector3())
+  const savedOffset = useRef<THREE.Vector3 | null>(null)
+  const wasChasing = useRef(false)
+  const chaseYaw = useRef(0)
+  const restoring = useRef(false)
 
   useFrame(({ camera }, dt) => {
     const actor = actorRef.current
+    const sim = simRef.current
     const controls = controlsRef.current
-    if (!actor || !controls || !active) return
+    if (!actor || !sim || !controls || !active) return
 
     const conversation = useConversationStore.getState().phase !== 'idle'
-    if (conversation || !controls.enabled) return
+    if (conversation || !controls.enabled) {
+      sim.steerCameraYaw = null
+      return
+    }
 
-    // Follow 88% of the owner's position so they remain nearly centered while keeping park landmarks readable
-    const tx = THREE.MathUtils.clamp(actor.x * 0.9, -22, 21)
+    const clampedDt = Math.min(dt, 0.05)
+
+    if (chaseMode) {
+      if (!wasChasing.current) {
+        savedOffset.current = camera.position.clone().sub(controls.target)
+        chaseYaw.current = actor.yaw
+        wasChasing.current = true
+        restoring.current = false
+      }
+      // Gently follow bike heading when moving so sharp turns feel cinematic & never dizzying
+      const yawRate = actor.walkSpeed > 0.35 ? 3.4 : 1.1
+      chaseYaw.current = lerpAngle(chaseYaw.current, actor.yaw, 1 - Math.exp(-clampedDt * yawRate))
+
+      const fwdX = Math.sin(chaseYaw.current)
+      const fwdZ = Math.cos(chaseYaw.current)
+      const camDist = 6.2 + Math.min(1.1, actor.walkSpeed * 0.14)
+      const camX = actor.x - fwdX * camDist
+      const camZ = actor.z - fwdZ * camDist
+      const groundUnderCam = sampleParkTerrainY(camX, camZ)
+      const camY = Math.max(actor.y + 3.05, groundUnderCam + 2.2)
+
+      desiredPos.current.set(camX, camY, camZ)
+      desiredTarget.current.set(actor.x + fwdX * 2.6, actor.y + 1.12, actor.z + fwdZ * 2.6)
+
+      const kPos = 1 - Math.exp(-clampedDt * 5.2)
+      const kTgt = 1 - Math.exp(-clampedDt * 7.5)
+      camera.position.lerp(desiredPos.current, kPos)
+      controls.target.lerp(desiredTarget.current, kTgt)
+      controls.update()
+
+      // Steer relative to actual camera look heading so Up/W always rides forward!
+      sim.steerCameraYaw = Math.atan2(
+        controls.target.x - camera.position.x,
+        controls.target.z - camera.position.z,
+      )
+      return
+    }
+
+    sim.steerCameraYaw = null
+    if (wasChasing.current) {
+      wasChasing.current = false
+      restoring.current = true
+    }
+
+    // Expanded overview tracking across the full riverside world
+    const tx = THREE.MathUtils.clamp(actor.x * 0.92, -26, 29)
     const ty = actor.y + 0.85
-    const tz = THREE.MathUtils.clamp(actor.z * 0.88, -13, 14)
+    const tz = THREE.MathUtils.clamp(actor.z * 0.92, -13, 25)
     desiredTarget.current.set(tx, ty, tz)
 
-    const k = 1 - Math.exp(-Math.min(dt, 0.05) * 4.2)
+    if (restoring.current && savedOffset.current) {
+      desiredPos.current.copy(desiredTarget.current).add(savedOffset.current)
+      const k = 1 - Math.exp(-clampedDt * 4.5)
+      controls.target.lerp(desiredTarget.current, k)
+      camera.position.lerp(desiredPos.current, k)
+      controls.update()
+      if (camera.position.distanceTo(desiredPos.current) < 0.25) {
+        restoring.current = false
+      }
+      return
+    }
+
+    const k = 1 - Math.exp(-clampedDt * 4.2)
     delta.current.subVectors(desiredTarget.current, controls.target).multiplyScalar(k)
     controls.target.add(delta.current)
     camera.position.add(delta.current)
@@ -566,6 +848,10 @@ export function ParkScene({
   movementRef,
   controlsRef,
   onContextChange,
+  onDeliveryTelemetry,
+  onOpenMarketStall,
+  onCompleteDelivery,
+  onRidingChange,
   CartComponent = StarterMatchaCart,
   equippedUpgrades,
   windowView = false,
@@ -577,6 +863,10 @@ export function ParkScene({
   movementRef: RefObject<Movement>
   controlsRef: RefObject<ParkSceneControls | null>
   onContextChange: (ctx: ParkContextInfo) => void
+  onDeliveryTelemetry?: (t: DeliveryTelemetry | null) => void
+  onOpenMarketStall?: (stall: MarketStall) => void
+  onCompleteDelivery?: () => void
+  onRidingChange?: (riding: boolean) => void
   onWaveTargetChange?: (target: WaveTargetInfo | null) => void
   CartComponent?: ComponentType<MatchaCartSlotProps>
   equippedUpgrades?: { size?: string; decor?: readonly string[] }
@@ -584,20 +874,25 @@ export function ParkScene({
 }) {
   const grassTex = useMemo(() => getGrassTexture(look), [look])
   const pathTex = useMemo(() => getPathTexture(look), [look])
-  const terrainGeom = useMemo(() => withMeadowColour(createRollingParkTerrainGeometry(112, 92, 128, 108)), [])
+  const terrainGeom = useMemo(() => withMeadowColour(createRollingParkTerrainGeometry(156, 132, 148, 128)), [])
   const bridge = useMemo(() => getBridgeLayout(), [])
 
   const isPro = useGameStore(s => s.isPro)
-  const delivery = useGameStore(s => s.isPro && s.riverside.ticket?.stage === 'packed')
+  const ticket = useGameStore(s => s.riverside.ticket)
+  const delivery = isPro && ticket?.stage === 'packed'
+  const deliveryDest = (ticket?.dest ?? 'swings') as DeliveryDestId
+  const deliveryCustomer = ticket?.customer ?? 'Sora'
   const open = useGameStore(s => marketOpen(s.inGameMinutes))
   const [initialPlayer] = useState(() => createInitialPlayerSim(windowView ? 'tea' : null))
   const simRef = useRef(initialPlayer)
+  const [ridingState, setRidingState] = useState(initialPlayer.riding)
+  const pendingStallRef = useRef<MarketStall | null>(null)
   const actorStateRef = useRef<PlayableOwnerState>({
     x: simRef.current.x,
     y: simRef.current.y,
     z: simRef.current.z,
     yaw: simRef.current.yaw,
-    animationState: 'idle',
+    animationState: initialPlayer.animationState,
     walkSpeed: 0,
   })
   const clickMarkerRef = useRef<{ x: number; y: number; z: number; time: number } | null>(null)
@@ -612,7 +907,11 @@ export function ParkScene({
   const [blurAffordable, setBlurAffordable] = useState(true)
   const cameraEngaged = useRef(false)
   if (conversing) cameraEngaged.current = true
-  if (!windowView) exposeDev('__cozyPark', { player: simRef, visitors: visitorsRef, controls: orbitRef, walkable: isParkPointWalkable })
+  if (!windowView) exposeDev('__cozyPark', { player: simRef, visitors: visitorsRef, controls: orbitRef, walkable: isParkPointWalkable, findPath: findParkPath })
+
+  useEffect(() => {
+    onRidingChange?.(ridingState)
+  }, [ridingState, onRidingChange])
 
   const onCameraSettled = useCallback((state: 'framed' | 'restored') => {
     setFramed(state === 'framed')
@@ -634,6 +933,20 @@ export function ParkScene({
 
   useFrame(({ clock }) => {
     clockNowRef.current = clock.elapsedTime
+    const pending = pendingStallRef.current
+    if (pending) {
+      const sim = simRef.current
+      const frontX = pending.x + Math.sin(pending.yaw) * 1.4
+      const frontZ = pending.z + Math.cos(pending.yaw) * 1.4
+      if (Math.hypot(sim.x - frontX, sim.z - frontZ) < 1.95) {
+        pendingStallRef.current = null
+        sim.clickPath = []
+        sim.clickTarget = null
+        onOpenMarketStall?.(pending)
+      } else if (sim.clickPath.length === 0 && !sim.clickTarget) {
+        pendingStallRef.current = null
+      }
+    }
   })
 
   // Wire up imperative Sit / Wave / Interact controls for HUD & keyboard shortcuts
@@ -648,7 +961,15 @@ export function ParkScene({
       leaveSeat()
       simRef.current.riding = !simRef.current.riding
       simRef.current.bridgeEntry = 0
+      setRidingState(simRef.current.riding)
       return simRef.current.riding
+    },
+    setBike: (riding: boolean) => {
+      leaveSeat()
+      simRef.current.riding = riding
+      simRef.current.bridgeEntry = 0
+      setRidingState(riding)
+      return riding
     },
     isRiding: () => simRef.current.riding,
     wave: () => {
@@ -661,7 +982,9 @@ export function ParkScene({
       const profile = GUEST_PROFILES[target.profileIndex]
       leaveSeat()
       sim.riding = false
+      setRidingState(false)
       sim.clickTarget = null
+      sim.clickPath = []
       sim.sittingBench = null
       conversation.begin(target.id, profile.id, profile.name)
       return profile.name
@@ -669,6 +992,7 @@ export function ParkScene({
     toggleSit: () => {
       const sim = simRef.current
       sim.riding = false
+      setRidingState(false)
       if (sim.swinging) return leaveSeat()
       if (sim.sittingBench !== null) {
         sim.sittingBench = null
@@ -685,6 +1009,7 @@ export function ParkScene({
         }
       })
       sim.clickTarget = null
+      sim.clickPath = []
       sim.sittingBench = nearest
     },
     interact: () => {
@@ -692,7 +1017,9 @@ export function ParkScene({
       const ctx = computeParkContext(sim)
       if (ctx.action === 'swing') {
         sim.riding = false
+        setRidingState(false)
         sim.clickTarget = null
+        sim.clickPath = []
         sim.swinging = true
         sim.x = SWING_SITE.x
         sim.yaw = Math.PI
@@ -701,26 +1028,67 @@ export function ParkScene({
         leaveSeat()
       } else if (ctx.action === 'sit' && ctx.benchIndex !== undefined) {
         sim.riding = false
+        setRidingState(false)
         sim.clickTarget = null
+        sim.clickPath = []
         sim.sittingBench = ctx.benchIndex
       }
       return ctx
     },
   }
 
+  const walkToPoint = useCallback((x: number, z: number) => {
+    const sim = simRef.current
+    const path = findParkPath({ x: sim.x, z: sim.z }, { x, z })
+    if (!path.length) return false
+    leaveSeat()
+    sim.clickPath = path
+    const finalPt = path[path.length - 1]
+    sim.clickTarget = finalPt
+    clickMarkerRef.current = {
+      x: finalPt.x,
+      y: isPointOnBridge(finalPt.x, finalPt.z).y,
+      z: finalPt.z,
+      time: clockNowRef.current,
+    }
+    return true
+  }, [])
+
   const handleGroundClick = (e: ThreeEvent<MouseEvent>) => {
     // Only respond to crisp clicks (not orbit drags), and never mid-conversation
     if (e.delta > 6 || useConversationStore.getState().phase !== 'idle') return
     e.stopPropagation()
-    const pt = e.point
-    if (!isParkPointWalkable(pt.x, pt.z)) return
-    leaveSeat()
-    simRef.current.clickTarget = { x: pt.x, z: pt.z }
-    clickMarkerRef.current = { x: pt.x, y: pt.y, z: pt.z, time: clockNowRef.current }
+    pendingStallRef.current = null
+    walkToPoint(e.point.x, e.point.z)
   }
 
-  // Spacious 2x wider winding stone pathways connecting Grocer, Central Meadow, Matcha Cart & BOTH bridge ends flush!
-  const { centralLoop, grocerSpur, leftEntrance, kioskSpur, westBridgeSpur, eastBridgePath, marketPath } = useMemo(() => {
+  const handleSelectStall = useCallback((stall: MarketStall) => {
+    if (useConversationStore.getState().phase !== 'idle') return
+    const sim = simRef.current
+    const frontX = stall.x + Math.sin(stall.yaw) * 1.45
+    const frontZ = stall.z + Math.cos(stall.yaw) * 1.45
+    if (Math.hypot(sim.x - frontX, sim.z - frontZ) < 2.2) {
+      onOpenMarketStall?.(stall)
+      return
+    }
+    pendingStallRef.current = stall
+    walkToPoint(frontX, frontZ)
+  }, [onOpenMarketStall, walkToPoint])
+
+  const handleSelectDelivery = useCallback(() => {
+    if (!delivery || useConversationStore.getState().phase !== 'idle') return
+    const dest = deliveryDestinationFor(deliveryDest)
+    const sim = simRef.current
+    if (Math.hypot(sim.x - dest.x, sim.z - dest.z) <= 3.5) {
+      onCompleteDelivery?.()
+      return
+    }
+    walkToPoint(dest.x, dest.z)
+  }, [delivery, deliveryDest, onCompleteDelivery, walkToPoint])
+
+  // Spacious winding stone pathways across the expanded riverside world:
+  // Grocer, Central Meadow, Matcha Cart, Windmill Lane, Waterfall Overlook, Swings, and distant Market Square!
+  const { centralLoop, grocerSpur, leftEntrance, millLane, kioskSpur, westBridgeSpur, eastBridgePath, swingTrail, marketPromenade } = useMemo(() => {
     const loop = buildTerrainPathRibbon(
       [
         new THREE.Vector3(-0.6, 0, -4.45),
@@ -748,7 +1116,7 @@ export function ParkScene({
 
     const entrance = buildTerrainPathRibbon(
       [
-        new THREE.Vector3(-26.0, 0, 8.8),
+        new THREE.Vector3(-27.0, 0, 8.8),
         new THREE.Vector3(-18.5, 0, 7.6),
         new THREE.Vector3(-12.2, 0, 6.2),
         new THREE.Vector3(-7.6, 0, 3.4),
@@ -757,6 +1125,17 @@ export function ParkScene({
       1.75,
       false,
       56,
+    )
+
+    const mill = buildTerrainPathRibbon(
+      [
+        new THREE.Vector3(-14.2, 0, 5.2),
+        new THREE.Vector3(-18.6, 0, 5.4),
+        new THREE.Vector3(MILL_SITE.x + 2.4, 0, MILL_SITE.z + 2.8),
+      ],
+      1.45,
+      false,
+      28,
     )
 
     const kiosk = buildTerrainPathRibbon(
@@ -784,7 +1163,7 @@ export function ParkScene({
       24,
     )
 
-    // East bridge exit: starts flush under bridge.eastEnd (-0.35m tuck) and sweeps around south-east meadow
+    // East bridge exit: sweeps east toward Waterfall Overlook
     const eastTuck = bridge.eastEnd.clone().addScaledVector(bridge.crossDir, -0.35)
     const eastLead = bridge.eastEnd.clone().addScaledVector(bridge.crossDir, 1.3)
     const eastPath = buildTerrainPathRibbon(
@@ -792,30 +1171,54 @@ export function ParkScene({
         eastTuck,
         eastLead,
         new THREE.Vector3(8.6, 0, 6.4),
-        new THREE.Vector3(13.8, 0, 6.5),
-        new THREE.Vector3(18, 0, 5.8),
-        new THREE.Vector3(21.7, 0, 6.7),
+        new THREE.Vector3(14.5, 0, 6.5),
+        new THREE.Vector3(19.6, 0, 5.4),
+        new THREE.Vector3(23.8, 0, 4.9),
       ],
       1.85,
       false,
       48,
     )
 
+    // East meadow trail curving gently out to the Riverside Swings
+    const swings = buildTerrainPathRibbon(
+      [
+        new THREE.Vector3(18.5, 0, 6.0),
+        new THREE.Vector3(22.2, 0, 8.8),
+        new THREE.Vector3(SWING_SITE.x - 1.2, 0, SWING_SITE.z + 0.9),
+      ],
+      1.55,
+      false,
+      30,
+    )
+
+    // Scenic distant promenade winding south from the east meadow through the arch into Market Square
+    const market = buildTerrainPathRibbon(
+      [
+        new THREE.Vector3(12.2, 0, 6.5),
+        new THREE.Vector3(15.2, 0, 10.6),
+        new THREE.Vector3(16.8, 0, 15.6),
+        new THREE.Vector3(21.4, 0, 18.0),
+        new THREE.Vector3(26.6, 0, 21.8),
+        new THREE.Vector3(24.6, 0, 23.6),
+        new THREE.Vector3(17.0, 0, 23.4),
+        new THREE.Vector3(9.0, 0, 23.6),
+      ],
+      1.7,
+      false,
+      64,
+    )
+
     return {
       centralLoop: loop,
       grocerSpur: grocer,
       leftEntrance: entrance,
+      millLane: mill,
       kioskSpur: kiosk,
       westBridgeSpur: westSpur,
       eastBridgePath: eastPath,
-      marketPath: buildTerrainPathRibbon([
-        new THREE.Vector3(8.6, 0, 6.4),
-        new THREE.Vector3(13.9, 0, 8.4),
-        new THREE.Vector3(14.2, 0, 11.6),
-        new THREE.Vector3(11.5, 0, 12.5),
-        new THREE.Vector3(7.1, 0, 12),
-        new THREE.Vector3(2.7, 0, 12.5),
-      ], 1.35, false, 28),
+      swingTrail: swings,
+      marketPromenade: market,
     }
   }, [bridge])
 
@@ -832,7 +1235,7 @@ export function ParkScene({
       <ParkLanternLightsContext.Provider value={!windowView}>
       <CharacterLookContext.Provider value={look}>
         <color attach="background" args={[bgColor]} />
-        <fog attach="fog" args={[bgColor, windowView ? 120 : 38, windowView ? 420 : 92]} />
+        <fog attach="fog" args={[bgColor, windowView ? 120 : 58, windowView ? 420 : 155]} />
 
         <ParkSkyDome timeState={timeState} />
 
@@ -894,10 +1297,12 @@ export function ParkScene({
           <mesh geometry={centralLoop} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
           <mesh geometry={grocerSpur} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
           <mesh geometry={leftEntrance} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
+          <mesh geometry={millLane} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
           <mesh geometry={kioskSpur} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
           <mesh geometry={westBridgeSpur} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
           <mesh geometry={eastBridgePath} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
-          <mesh geometry={marketPath} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
+          <mesh geometry={swingTrail} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
+          <mesh geometry={marketPromenade} receiveShadow><ParkMat role="path" map={pathTex} /></mesh>
 
           {/* Grocer rounded stone forecourt */}
           <mesh position={atGround(-10.4, -5.8, 0.04)} rotation={[-Math.PI / 2, 0, 0.24]} receiveShadow>
@@ -909,6 +1314,11 @@ export function ParkScene({
             <circleGeometry args={[2.8, 32]} />
             <ParkMat role="path" map={pathTex} />
           </mesh>
+          {/* Distant Riverside Farmer's Market Square cobblestone plaza */}
+          <mesh position={atGround(MARKET_CENTER.x, MARKET_CENTER.z, 0.04)} rotation={[-Math.PI / 2, 0, 0]} scale={[1.65, 0.65, 1]} receiveShadow>
+            <circleGeometry args={[6.4, 42]} />
+            <ParkMat role="path" map={pathTex} />
+          </mesh>
         </group>
 
         {/* Pulsing Gold Portal Rings at Grocer, Matcha Café, and Garden */}
@@ -916,12 +1326,18 @@ export function ParkScene({
           <PortalRing key={portal.id} position={atGround(portal.x, portal.z, 0.08)} />
         ))}
 
-        {/* Click-to-Walk Golden Ripple Marker */}
-        {!windowView && <ClickRipple clickRef={clickMarkerRef} />}
+        {/* Click-to-Walk Golden Ripple Marker & A* Breadcrumb Trail */}
+        {!windowView && <ClickRipple clickRef={clickMarkerRef} simRef={simRef} />}
 
         {/* Playable Matcha Owner with Floating Gold Star + WASD / DPad / Click-to-Walk Simulation */}
         {!windowView && <>
-          <FollowOwnerCamera actorRef={actorStateRef} controlsRef={orbitRef} active={!windowView} />
+          <FollowOwnerCamera
+            actorRef={actorStateRef}
+            simRef={simRef}
+            controlsRef={orbitRef}
+            active={!windowView}
+            chaseMode={delivery && ridingState}
+          />
           <PlayerSimController
             onCross={onCross}
             movementRef={movementRef}
@@ -930,8 +1346,29 @@ export function ParkScene({
             focusRef={focusRef}
             onContextChange={onContextChange}
           />
-          <MatchaOwnerCharacter actorRef={actorStateRef} scale={0.96} hideStar={phase !== 'idle'} />
-          <Riverside player={simRef} open={open} delivery={delivery} pro={isPro} />
+          <DeliveryGuideArrow
+            active={delivery}
+            simRef={simRef}
+            destId={deliveryDest}
+            customer={deliveryCustomer}
+            onTelemetry={onDeliveryTelemetry}
+          />
+          <MatchaOwnerCharacter
+            actorRef={actorStateRef}
+            scale={0.96}
+            hideStar={phase !== 'idle'}
+            carryingDelivery={delivery}
+          />
+          <Riverside
+            player={simRef}
+            open={open}
+            delivery={delivery}
+            deliveryDest={deliveryDest}
+            deliveryCustomer={deliveryCustomer}
+            pro={isPro}
+            onSelectStall={handleSelectStall}
+            onSelectDelivery={handleSelectDelivery}
+          />
           <PlayerSpeech actorRef={actorStateRef} focusRef={focusRef} />
         </>}
 
@@ -974,12 +1411,16 @@ export function ParkScene({
         <ParkBench position={atGround(1.4, -2.9)} rotationY={-0.25} />
         <ParkBench position={atGround(11.5, 3.8)} rotationY={-0.42} />
 
-        {/* Glowing Park Lamp Posts along the spacious paths (cleanly on dry path edges) */}
+        {/* Glowing Park Lamp Posts along the spacious paths & Market Promenade */}
         <ParkLampPost position={atGround(-4.6, -4.4)} lanternGlow={timeState.lanternGlow} />
         <ParkLampPost position={atGround(5.4, -3.8)} lanternGlow={timeState.lanternGlow} />
         <ParkLampPost position={atGround(0.25, 1.95)} lanternGlow={timeState.lanternGlow} />
         <ParkLampPost position={atGround(-7.6, 0.9)} lanternGlow={timeState.lanternGlow} />
         <ParkLampPost position={atGround(-6.8, 5.1)} lanternGlow={timeState.lanternGlow} />
+        <ParkLampPost position={atGround(13.6, 12.6)} lanternGlow={timeState.lanternGlow} />
+        <ParkLampPost position={atGround(20.4, 14.4)} lanternGlow={timeState.lanternGlow} />
+        <ParkLampPost position={atGround(6.4, 23.8)} lanternGlow={timeState.lanternGlow} />
+        <ParkLampPost position={atGround(27.8, 23.8)} lanternGlow={timeState.lanternGlow} />
 
         {/* Multi-Puff Handcrafted Clay Trees — Matcha Cart area kept completely clear & unobstructed! */}
         <StylizedTree position={atGround(-3.6, -9.8)} scale={1.12} variant="main" phase={0.0} />
@@ -991,6 +1432,12 @@ export function ParkScene({
         <StylizedTree position={atGround(-10, 10.6)} scale={1.14} variant="main" phase={5.1} />
         <StylizedTree position={atGround(-20, -12)} scale={1.34} variant="light" phase={0.9} />
         <StylizedTree position={atGround(1.2, -13.6)} scale={0.94} variant="light" phase={4.4} />
+        {/* Expansive southern & eastern grove framing the distant Market Square & Swings */}
+        <StylizedTree position={atGround(6.2, 15.6)} scale={1.18} variant="blossom" phase={1.9} />
+        <StylizedTree position={atGround(29.8, 16.4)} scale={1.25} variant="main" phase={3.1} />
+        <StylizedTree position={atGround(29.4, 26.2)} scale={1.2} variant="light" phase={0.6} />
+        <StylizedTree position={atGround(4.8, 26.8)} scale={1.16} variant="main" phase={4.8} />
+        <StylizedTree position={atGround(-27.2, 11.4)} scale={1.28} variant="blossom" phase={2.2} />
 
         {/* Smooth Multi-Puff Moss Bushes & Rounded Asymmetric Boulders */}
         <MossBush position={atGround(-2.1, -1.4)} scale={1.15} />

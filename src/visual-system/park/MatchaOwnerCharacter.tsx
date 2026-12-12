@@ -77,11 +77,13 @@ export function MatchaOwnerCharacter({
   actorRef,
   scale = 0.96,
   hideStar = false,
+  carryingDelivery = false,
 }: {
   actorRef: React.RefObject<PlayableOwnerState>
   scale?: number
   /** Close-ups (conversations) put the star away so it never fills the frame */
   hideStar?: boolean
+  carryingDelivery?: boolean
 }) {
   const assets = useMemo(sharedAssets, [])
   const rootRef = useRef<THREE.Group>(null)
@@ -116,7 +118,7 @@ export function MatchaOwnerCharacter({
           <meshBasicMaterial map={assets.shadow} transparent depthWrite={false} />
         </mesh>
         <Character profile={OWNER} animationState={animation} scale={scale} pace={pace} />
-        {animation === 'cycle' && <Bicycle speed={pace} />}
+        {animation === 'cycle' && <Bicycle speed={pace} carryingDelivery={carryingDelivery} />}
       </group>
       <group ref={starRef} visible={!hideStar} scale={0.85}>
         <sprite scale={[1.15, 1.15, 1.15]}>

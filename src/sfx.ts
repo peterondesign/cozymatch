@@ -25,6 +25,7 @@ export type SfxName =
   | 'purchase'
   | 'levelUp'
   | 'copy'
+  | 'coinShower'
 
 let ctx: AudioContext | null = null
 let lastFootstep = 0
@@ -198,6 +199,13 @@ export function playSfx(name: SfxName) {
       // Clean double-chime confirmation
       tone(c, 880, 988, 0, 0.06, 0.05, 'sine')
       tone(c, 1175, 1318, 0.055, 0.1, 0.05, 'sine')
+      break
+    case 'coinShower':
+      // Loud celebratory cascading gold coins clinking into the purse!
+      ;[988, 1175, 1318, 1568, 1760, 2093, 2349].forEach((f, i) => {
+        tone(c, f, f * 1.03, i * 0.055, 0.19, 0.125, 'triangle')
+        tone(c, f * 1.5, f * 1.52, i * 0.055 + 0.012, 0.11, 0.055, 'sine')
+      })
       break
   }
 }

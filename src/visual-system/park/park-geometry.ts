@@ -185,22 +185,22 @@ export function createOrganicTrunk(
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const PARK_RIVER_POINTS = [
-  new THREE.Vector3(60, 0, -6),
-  new THREE.Vector3(37, 0, -4.5),
+  new THREE.Vector3(64, 0, -6),
+  new THREE.Vector3(38, 0, -4.5),
   new THREE.Vector3(26.0, 0, -2.4),
   new THREE.Vector3(17.5, 0, -1.0),
   new THREE.Vector3(10.5, 0, 0.2),
   new THREE.Vector3(4.2, 0, 1.85),  // Bridge crossing — gentle 3/4 angle so arch silhouette shines!
   new THREE.Vector3(0.4, 0, 3.85),
   new THREE.Vector3(-2.0, 0, 6.8),
-  new THREE.Vector3(-4.2, 0, 11.8),
-  new THREE.Vector3(-7, 0, 20),
-  new THREE.Vector3(-1, 0, 31),
-  new THREE.Vector3(-4, 0, 49),
+  new THREE.Vector3(-4.4, 0, 11.8),
+  new THREE.Vector3(-6.8, 0, 20),
+  new THREE.Vector3(-6.2, 0, 32),
+  new THREE.Vector3(-7.0, 0, 52),
 ]
 
 export const BRIDGE_RIVER_T = 0.491
-export const FALLS_X = 23
+export const FALLS_X = 24
 export const FALLS_HEIGHT = 3.6
 export const riverRise = (x: number, z: number) => FALLS_HEIGHT *
   THREE.MathUtils.smoothstep(x, FALLS_X, FALLS_X + 1.4) *
@@ -208,15 +208,34 @@ export const riverRise = (x: number, z: number) => FALLS_HEIGHT *
 export const CAFE_SITE = { x: 14.8, z: -8.5, yaw: -0.36 }
 export const GROCER_SITE = { x: -14, z: -10.6 }
 export const GARDEN_SITE = { x: -15, z: 3.3 }
-export const MILL_SITE = { x: -22.5, z: 1.6 }
-export const SWING_SITE = { x: 17.8, z: 9 }
+export const MILL_SITE = { x: -24.5, z: 1.8 }
+export const SWING_SITE = { x: 26.5, z: 11.5 }
+export const MARKET_CENTER = { x: 17.0, z: 22.8 }
 export const MARKET_STALLS = [
-  { name: 'Berry Patch', x: 2.7, z: 10.6, stripe: '#d95152', colors: ['#dc4446','#59558d','#cf6380'], items: ['strawberry','blueberry','peach'] },
-  { name: 'Tea Garden', x: 7.1, z: 10, stripe: '#558953', colors: ['#91b847','#5f9338','#f4b34f'], items: ['matcha','tea','honey','sugar'] },
-  { name: 'Sun Orchard', x: 11.5, z: 10.6, stripe: '#ed963b', colors: ['#fac33d','#f9963f','#72ab55'], items: ['banana','mango','watermelon'] },
-  { name: 'Dairy & Ice', x: 21.7, z: 5, stripe: '#5596ae', colors: ['#f9f1dd','#b7e6f6','#73cddd'], items: ['milk','ice','water'] },
+  { id: 'berry', name: 'Berry Patch', x: 9.2, z: 20.6, yaw: 0.16, stripe: '#d95152', colors: ['#dc4446','#59558d','#cf6380'], items: ['strawberry','blueberry','peach'] },
+  { id: 'tea', name: 'Tea Garden', x: 14.4, z: 19.6, yaw: 0.05, stripe: '#558953', colors: ['#91b847','#5f9338','#f4b34f'], items: ['matcha','tea','honey','sugar'] },
+  { id: 'orchard', name: 'Sun Orchard', x: 19.6, z: 19.6, yaw: -0.05, stripe: '#ed963b', colors: ['#fac33d','#f9963f','#72ab55'], items: ['banana','mango','watermelon'] },
+  { id: 'dairy', name: 'Dairy & Ice', x: 24.8, z: 20.6, yaw: -0.16, stripe: '#5596ae', colors: ['#f9f1dd','#b7e6f6','#73cddd'], items: ['milk','ice','water'] },
 ]
 export type MarketStall = typeof MARKET_STALLS[number]
+
+export type DeliveryDestId = 'swings' | 'market' | 'windmill' | 'waterfall'
+export interface DeliveryDestination {
+  id: DeliveryDestId
+  name: string
+  x: number
+  z: number
+  yaw: number
+}
+export const DELIVERY_DESTINATIONS: readonly DeliveryDestination[] = [
+  { id: 'swings', name: 'Riverside Swings', x: 24.6, z: 12.8, yaw: -0.85 },
+  { id: 'market', name: 'Market Square', x: 17.0, z: 24.2, yaw: -0.1 },
+  { id: 'windmill', name: 'Windmill Farmstead', x: -21.8, z: 5.0, yaw: 1.0 },
+  { id: 'waterfall', name: 'Waterfall Overlook', x: 23.4, z: 4.8, yaw: -1.35 },
+]
+export function deliveryDestinationFor(id?: string | null): DeliveryDestination {
+  return DELIVERY_DESTINATIONS.find(d => d.id === id) ?? DELIVERY_DESTINATIONS[0]
+}
 
 export function parkRiverHalfWidth(t: number): number {
   const bridgePinch = Math.exp(-Math.pow((t - BRIDGE_RIVER_T) / 0.045, 2)) * 0.35

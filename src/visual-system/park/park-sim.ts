@@ -68,6 +68,14 @@ const SOLID_OBSTACLES: { x: number; z: number; rx: number; rz: number }[] = [
   { x: -10, z: 10.6, rx: 0.55, rz: 0.55 },
   { x: -20, z: -12, rx: 0.6, rz: 0.6 },
   { x: 1.2, z: -13.6, rx: 0.5, rz: 0.5 },
+  { x: 6.2, z: 15.6, rx: 0.6, rz: 0.6 },
+  { x: 29.8, z: 16.4, rx: 0.65, rz: 0.65 },
+  { x: 29.4, z: 26.2, rx: 0.6, rz: 0.6 },
+  { x: 4.8, z: 26.8, rx: 0.6, rz: 0.6 },
+  { x: -27.2, z: 11.4, rx: 0.65, rz: 0.65 },
+  // Market entrance arch posts
+  { x: 14.7, z: 16.0, rx: 0.35, rz: 0.35 },
+  { x: 19.3, z: 16.0, rx: 0.35, rz: 0.35 },
 ]
 
 export interface ParkPlayerSim {
@@ -84,6 +92,9 @@ export interface ParkPlayerSim {
   sittingBench: number | null
   waveTimer: number
   clickTarget: { x: number; z: number } | null
+  clickPath: { x: number; z: number }[]
+  /** When non-null (third-person bike chase camera), WASD/D-pad steers relative to this heading. */
+  steerCameraYaw: number | null
 }
 
 const PORTAL_EXIT_SPAWNS: Record<ParkPortalId, { x: number; z: number; yaw: number }> = {
@@ -97,25 +108,34 @@ const PORTAL_EXIT_SPAWNS: Record<ParkPortalId, { x: number; z: number; yaw: numb
 
 export function createInitialPlayerSim(fromPortal?: ParkPortalId | null): ParkPlayerSim {
   let entry = fromPortal ?? null
-  if (!entry && typeof window !== 'undefined') {
-    const stored = window.sessionStorage.getItem('cozy-park-entry-from')
-    if (stored === 'grocer' || stored === 'tea' || stored === 'garden') {
-      entry = stored
-      window.sessionStorage.removeItem('cozy-park-entry-from')
+  let autoBike = false
+  if (typeof window !== 'undefined') {
+    if (!entry) {
+      const stored = window.sessionStorage.getItem('cozy-park-entry-from')
+      if (stored === 'grocer' || stored === 'tea' || stored === 'garden') {
+        entry = stored
+        window.sessionStorage.removeItem('cozy-park-entry-from')
+      }
+    }
+    if (window.sessionStorage.getItem('cozy-park-auto-bike') === '1') {
+      autoBike = true
+      window.sessionStorage.removeItem('cozy-park-auto-bike')
     }
   }
   const spawn = entry ? PORTAL_EXIT_SPAWNS[entry] : { x: -2.4, z: 0.4, yaw: 0.2 }
   return {
-    riding: false, swinging: false, bridgeEntry: 0, crossedByBike: false,
+    riding: autoBike, swinging: false, bridgeEntry: 0, crossedByBike: false,
     x: spawn.x,
     y: sampleParkTerrainY(spawn.x, spawn.z) + 0.04,
     z: spawn.z,
     yaw: spawn.yaw,
-    animationState: 'idle',
+    animationState: autoBike ? 'cycle' : 'idle',
     walkSpeed: 0,
     sittingBench: null,
     waveTimer: 0,
     clickTarget: null,
+    clickPath: [],
+    steerCameraYaw: null,
   }
 }
 
@@ -125,7 +145,7 @@ export function isPointOnBridge(x: number, z: number): { onBridge: boolean; y: n
   const dz = z - bridge.center.z
   const along = dx * bridge.crossDir.x + dz * bridge.crossDir.z
   const perp = Math.abs(-dx * bridge.crossDir.z + dz * bridge.crossDir.x)
-  const halfSpan = bridge.span * 0.5 + 0.35
+  const halfSpan = bridge.span * 0.5 + 0.42
   if (Math.abs(along) <= halfSpan && perp <= 1.25) {
     const t = Math.max(0, Math.min(1, (along + bridge.span * 0.5) / bridge.span))
     const baseY = Math.max(
@@ -137,9 +157,14 @@ export function isPointOnBridge(x: number, z: number): { onBridge: boolean; y: n
   return { onBridge: false, y: sampleParkTerrainY(x, z) + 0.04 }
 }
 
+const WALK_MIN_X = -28.5
+const WALK_MAX_X = 31.5
+const WALK_MIN_Z = -15.0
+const WALK_MAX_Z = 28.5
+
 /** Outside the park or inside a building, tree or other solid object (the river is not counted) */
 export function isParkPointBlocked(x: number, z: number): boolean {
-  if (x < -25 || x > 22.8 || z < -15 || z > 15.5) return true
+  if (x < WALK_MIN_X || x > WALK_MAX_X || z < WALK_MIN_Z || z > WALK_MAX_Z) return true
   return SOLID_OBSTACLES.some(obs => ((x - obs.x) / obs.rx) ** 2 + ((z - obs.z) / obs.rz) ** 2 < 1)
 }
 
@@ -149,12 +174,14 @@ export function isParkPointWalkable(x: number, z: number): boolean {
 
   // Check distance to organic river curve so player crosses ONLY via the wooden bridge
   for (const sample of riverSamples()) {
-    if (Math.hypot(x - sample.x, z - sample.z) < sample.reach) return false
+    const dx = x - sample.x
+    const dz = z - sample.z
+    if (dx * dx + dz * dz < sample.reachSq) return false
   }
   return true
 }
 
-let riverCache: { x: number; z: number; reach: number }[] | null = null
+let riverCache: { x: number; z: number; reach: number; reachSq: number }[] | null = null
 
 /** The river never moves, so its outline is sampled once rather than on every walkability check */
 function riverSamples() {
@@ -166,14 +193,239 @@ function riverSamples() {
   for (let i = 0; i <= samples; i++) {
     const t = i / samples
     curve.getPointAt(t, pt)
-    riverCache.push({ x: pt.x, z: pt.z, reach: parkRiverHalfWidth(t) + 0.35 })
+    const reach = parkRiverHalfWidth(t) + 0.35
+    riverCache.push({ x: pt.x, z: pt.z, reach, reachSq: reach * reach })
   }
   return riverCache
 }
 
+// ── Static Grid A* Pathfinder for Natural Click-to-Walk & Delivery Guidance ──
+
+const GRID_STEP = 0.75
+const GRID_COLS = Math.floor((WALK_MAX_X - WALK_MIN_X) / GRID_STEP) + 1
+const GRID_ROWS = Math.floor((WALK_MAX_Z - WALK_MIN_Z) / GRID_STEP) + 1
+
+let navGridCache: Uint8Array | null = null
+
+function getNavGrid(): Uint8Array {
+  if (navGridCache) return navGridCache
+  const grid = new Uint8Array(GRID_COLS * GRID_ROWS)
+  for (let r = 0; r < GRID_ROWS; r++) {
+    const z = WALK_MIN_Z + r * GRID_STEP
+    for (let c = 0; c < GRID_COLS; c++) {
+      const x = WALK_MIN_X + c * GRID_STEP
+      grid[r * GRID_COLS + c] = isParkPointWalkable(x, z) ? 1 : 0
+    }
+  }
+  navGridCache = grid
+  return grid
+}
+
+function cellToWorld(c: number, r: number): { x: number; z: number } {
+  return { x: WALK_MIN_X + c * GRID_STEP, z: WALK_MIN_Z + r * GRID_STEP }
+}
+
+function worldToCell(x: number, z: number): { c: number; r: number } {
+  return {
+    c: Math.max(0, Math.min(GRID_COLS - 1, Math.round((x - WALK_MIN_X) / GRID_STEP))),
+    r: Math.max(0, Math.min(GRID_ROWS - 1, Math.round((z - WALK_MIN_Z) / GRID_STEP))),
+  }
+}
+
+/** Finds the closest walkable point around (x, z) so clicking on a stall/bench walks smoothly right up to it. */
+export function nearestWalkablePoint(x: number, z: number, maxRadius = 4.2): { x: number; z: number } | null {
+  const cx = Math.max(WALK_MIN_X + 0.2, Math.min(WALK_MAX_X - 0.2, x))
+  const cz = Math.max(WALK_MIN_Z + 0.2, Math.min(WALK_MAX_Z - 0.2, z))
+  if (isParkPointWalkable(cx, cz)) return { x: cx, z: cz }
+  for (let r = 0.45; r <= maxRadius; r += 0.45) {
+    const steps = Math.max(12, Math.ceil((2 * Math.PI * r) / 0.55))
+    let best: { x: number; z: number; d: number } | null = null
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2
+      const px = cx + Math.cos(a) * r
+      const pz = cz + Math.sin(a) * r
+      if (!isParkPointWalkable(px, pz)) continue
+      const d = (px - cx) ** 2 + (pz - cz) ** 2
+      if (!best || d < best.d) best = { x: px, z: pz, d }
+    }
+    if (best) return { x: best.x, z: best.z }
+  }
+  return null
+}
+
+function hasClearSegment(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+  const dist = Math.hypot(b.x - a.x, b.z - a.z)
+  const steps = Math.max(2, Math.ceil(dist / 0.35))
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps
+    if (!isParkPointWalkable(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) return false
+  }
+  return true
+}
+
+const NEIGHBORS: [number, number, number][] = [
+  [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+  [1, 1, Math.SQRT2], [-1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, -1, Math.SQRT2],
+]
+
+/** Plans a smooth, obstacle- and river-aware route (automatically routing across the wooden bridge!). */
+export function findParkPath(
+  from: { x: number; z: number },
+  to: { x: number; z: number },
+): { x: number; z: number }[] {
+  const goal = nearestWalkablePoint(to.x, to.z)
+  if (!goal) return []
+  if (Math.hypot(goal.x - from.x, goal.z - from.z) < 0.22) return []
+  if (hasClearSegment(from, goal)) return [goal]
+
+  const grid = getNavGrid()
+  const findNearestCell = (pt: { x: number; z: number }) => {
+    const base = worldToCell(pt.x, pt.z)
+    if (grid[base.r * GRID_COLS + base.c]) return base
+    for (let rad = 1; rad <= 5; rad++) {
+      for (let dr = -rad; dr <= rad; dr++) {
+        for (let dc = -rad; dc <= rad; dc++) {
+          const nc = base.c + dc
+          const nr = base.r + dr
+          if (nc >= 0 && nc < GRID_COLS && nr >= 0 && nr < GRID_ROWS && grid[nr * GRID_COLS + nc]) {
+            return { c: nc, r: nr }
+          }
+        }
+      }
+    }
+    return null
+  }
+
+  const startCell = findNearestCell(from)
+  const goalCell = findNearestCell(goal)
+  if (!startCell || !goalCell) return []
+
+  const total = GRID_COLS * GRID_ROWS
+  const startIdx = startCell.r * GRID_COLS + startCell.c
+  const goalIdx = goalCell.r * GRID_COLS + goalCell.c
+  if (startIdx === goalIdx) return [goal]
+
+  const gScore = new Float32Array(total).fill(Infinity)
+  const fScore = new Float32Array(total).fill(Infinity)
+  const cameFrom = new Int32Array(total).fill(-1)
+  const closed = new Uint8Array(total)
+  const inOpen = new Uint8Array(total)
+
+  // Compact binary min-heap on fScore
+  const heap: number[] = [startIdx]
+  gScore[startIdx] = 0
+  fScore[startIdx] = Math.hypot(goalCell.c - startCell.c, goalCell.r - startCell.r)
+  inOpen[startIdx] = 1
+
+  const heapPush = (idx: number) => {
+    let i = heap.length
+    heap.push(idx)
+    while (i > 0) {
+      const p = (i - 1) >> 1
+      if (fScore[heap[p]] <= fScore[heap[i]]) break
+      const tmp = heap[p]
+      heap[p] = heap[i]
+      heap[i] = tmp
+      i = p
+    }
+  }
+  const heapPop = () => {
+    const top = heap[0]
+    const last = heap.pop()!
+    if (heap.length > 0) {
+      heap[0] = last
+      let i = 0
+      while (true) {
+        const l = i * 2 + 1
+        const r = l + 1
+        let smallest = i
+        if (l < heap.length && fScore[heap[l]] < fScore[heap[smallest]]) smallest = l
+        if (r < heap.length && fScore[heap[r]] < fScore[heap[smallest]]) smallest = r
+        if (smallest === i) break
+        const tmp = heap[i]
+        heap[i] = heap[smallest]
+        heap[smallest] = tmp
+        i = smallest
+      }
+    }
+    return top
+  }
+
+  let found = false
+  while (heap.length > 0) {
+    const cur = heapPop()
+    if (cur === goalIdx) {
+      found = true
+      break
+    }
+    if (closed[cur]) continue
+    closed[cur] = 1
+    const cr = Math.floor(cur / GRID_COLS)
+    const cc = cur - cr * GRID_COLS
+    const curG = gScore[cur]
+
+    for (const [dc, dr, stepCost] of NEIGHBORS) {
+      const nc = cc + dc
+      const nr = cr + dr
+      if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) continue
+      const nIdx = nr * GRID_COLS + nc
+      if (closed[nIdx] || !grid[nIdx]) continue
+      // Prevent corner cutting diagonally across obstacles or water banks
+      if (dc !== 0 && dr !== 0) {
+        if (!grid[cr * GRID_COLS + nc] || !grid[nr * GRID_COLS + cc]) continue
+      }
+      const nextG = curG + stepCost
+      if (nextG < gScore[nIdx]) {
+        cameFrom[nIdx] = cur
+        gScore[nIdx] = nextG
+        fScore[nIdx] = nextG + Math.hypot(goalCell.c - nc, goalCell.r - nr)
+        if (!inOpen[nIdx]) {
+          inOpen[nIdx] = 1
+          heapPush(nIdx)
+        } else {
+          heapPush(nIdx)
+        }
+      }
+    }
+  }
+
+  if (!found) return []
+
+  // Reconstruct raw polyline and string-pull to minimal smooth waypoints
+  const raw: { x: number; z: number }[] = [goal]
+  let node = cameFrom[goalIdx]
+  while (node !== -1 && node !== startIdx) {
+    const nr = Math.floor(node / GRID_COLS)
+    const nc = node - nr * GRID_COLS
+    raw.push(cellToWorld(nc, nr))
+    node = cameFrom[node]
+  }
+  raw.push({ x: from.x, z: from.z })
+  raw.reverse()
+
+  const smoothed: { x: number; z: number }[] = []
+  let anchor = 0
+  while (anchor < raw.length - 1) {
+    let farthest = anchor + 1
+    for (let test = raw.length - 1; test > anchor + 1; test--) {
+      if (hasClearSegment(raw[anchor], raw[test])) {
+        farthest = test
+        break
+      }
+    }
+    smoothed.push(raw[farthest])
+    anchor = farthest
+  }
+  return smoothed
+}
+
 export function computeParkContext(sim: ParkPlayerSim): ParkContextInfo {
   if (sim.swinging) return { action: 'stand', label: 'Hop off' }
-  const stall = MARKET_STALLS.find(s => Math.hypot(sim.x - s.x, sim.z - s.z - 0.3) < 2.18)
+  const stall = MARKET_STALLS.find(s => {
+    const frontX = s.x + Math.sin(s.yaw) * 1.15
+    const frontZ = s.z + Math.cos(s.yaw) * 1.15
+    return Math.hypot(sim.x - frontX, sim.z - frontZ) < 2.25
+  })
   if (stall) return { action: 'market', stall, label: `Shop · ${stall.name}` }
   if (Math.hypot(sim.x - SWING_SITE.x, sim.z - SWING_SITE.z + 0.4) < 2.35) return { action: 'swing', label: 'Ride swing' }
   if (Math.hypot(sim.x - 7, sim.z + 3.2) < 1.9) return { action: 'rack', label: 'Bike deliveries' }
@@ -215,24 +467,52 @@ export function stepPlayerSim(sim: ParkPlayerSim, movement: Movement, dt: number
     sim.waveTimer = Math.max(0, sim.waveTimer - clampedDt)
   }
 
-  let dx = (movement.right ? 1 : 0) - (movement.left ? 1 : 0)
-  let dz = (movement.down ? 1 : 0) - (movement.up ? 1 : 0)
+  const rawX = (movement.right ? 1 : 0) - (movement.left ? 1 : 0)
+  const rawZ = (movement.down ? 1 : 0) - (movement.up ? 1 : 0)
+  let dx = rawX
+  let dz = rawZ
+
+  // When third-person chase cam is active, WASD/D-pad moves naturally relative to the camera view!
+  if ((rawX !== 0 || rawZ !== 0) && sim.steerCameraYaw !== null) {
+    const fwdX = Math.sin(sim.steerCameraYaw)
+    const fwdZ = Math.cos(sim.steerCameraYaw)
+    const rightX = -fwdZ
+    const rightZ = fwdX
+    const fwd = -rawZ
+    dx = fwdX * fwd + rightX * rawX
+    dz = fwdZ * fwd + rightZ * rawX
+  }
 
   // Manual WASD / DPad input cancels click-to-walk and stands up from bench
-  if (dx !== 0 || dz !== 0) {
+  if (rawX !== 0 || rawZ !== 0) {
     sim.clickTarget = null
+    sim.clickPath = []
     if (sim.sittingBench !== null) {
       sim.sittingBench = null
     }
-  } else if (sim.clickTarget && sim.sittingBench === null) {
-    const tx = sim.clickTarget.x - sim.x
-    const tz = sim.clickTarget.z - sim.z
-    const dist = Math.hypot(tx, tz)
-    if (dist < 0.25) {
-      sim.clickTarget = null
-    } else {
-      dx = tx / dist
-      dz = tz / dist
+  } else if (sim.sittingBench === null) {
+    // Advance along planned A* waypoints so clicking anywhere naturally guides around obstacles & across the bridge
+    while (sim.clickPath.length > 0) {
+      const wp = sim.clickPath[0]
+      const arriveDist = sim.clickPath.length === 1 ? 0.18 : 0.42
+      if (Math.hypot(wp.x - sim.x, wp.z - sim.z) <= arriveDist) {
+        sim.clickPath.shift()
+      } else {
+        break
+      }
+    }
+    const activeTarget = sim.clickPath[0] ?? sim.clickTarget
+    if (activeTarget) {
+      const tx = activeTarget.x - sim.x
+      const tz = activeTarget.z - sim.z
+      const dist = Math.hypot(tx, tz)
+      if (dist < 0.18) {
+        sim.clickTarget = null
+        sim.clickPath = []
+      } else {
+        dx = tx / dist
+        dz = tz / dist
+      }
     }
   }
 
@@ -240,8 +520,9 @@ export function stepPlayerSim(sim: ParkPlayerSim, movement: Movement, dt: number
   if (len > 0.001) {
     const nx = dx / len
     const nz = dz / len
-    // Ease into the stride rather than starting at full pace
-    const speed = sim.walkSpeed + (PLAYER_WALK_SPEED * (sim.riding ? 1.6 : 1) - sim.walkSpeed) * (1 - Math.exp(-clampedDt * 8))
+    // Ease into the stride rather than starting at full pace; bikes cruise faster across the bigger world!
+    const topSpeed = PLAYER_WALK_SPEED * (sim.riding ? 1.85 : 1)
+    const speed = sim.walkSpeed + (topSpeed - sim.walkSpeed) * (1 - Math.exp(-clampedDt * 8))
     const nextX = sim.x + nx * speed * clampedDt
     const nextZ = sim.z + nz * speed * clampedDt
 
@@ -255,6 +536,7 @@ export function stepPlayerSim(sim: ParkPlayerSim, movement: Movement, dt: number
       sim.z = nextZ
     } else {
       sim.clickTarget = null
+      sim.clickPath = []
     }
 
     const targetYaw = Math.atan2(nx, nz)

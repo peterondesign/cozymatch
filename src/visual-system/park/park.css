@@ -280,18 +280,101 @@
 }
 .river-invite:empty {display:none}
 .river-invite button { color:inherit; font:inherit; border:none; background:none; cursor:pointer; padding:5px; }
-.river-screen { position:fixed; inset:0; z-index:50; display:grid; place-items:center; background:#34271265; }
-.river-screen section { width:min(94vw,640px); max-height:86dvh; overflow:auto; padding:18px; box-sizing:border-box; background:#fff6e0; color:#523620; border-radius:24px; text-align:center; }
-.river-screen header { display:flex; justify-content:space-between; align-items:center; }
+.river-screen { position:fixed; inset:0; z-index:50; display:grid; place-items:center; background:rgba(28, 22, 12, 0.56); backdrop-filter: blur(4px); }
+.river-screen section.river-market-dialog { width:min(95vw, 720px); max-height:89dvh; overflow:auto; padding:18px 20px; box-sizing:border-box; background:#fff7e4; color:#4b311d; border-radius:26px; border:2px solid #d7b278; box-shadow:0 20px 54px rgba(24, 18, 8, 0.34); display:grid; gap:12px; text-align:left; }
+.river-market-header { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
 .river-screen .cozy-park-return { position:static; cursor:pointer; }
-.river-screen h2 { margin-bottom:0; }
-.river-screen p { font-size:14px; }
-.river-screen [role=status] { position:sticky; top:0; padding:10px; background:#365e4b; color:white; border-radius:16px; }
-.river-stock { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; }
-.river-stock button { display:grid; gap:4px; justify-items:center; padding:10px; background:#fffdf4; color:inherit; border:2px solid #d9ba87; border-radius:14px; }
-.river-stock button:not(:disabled) { cursor:pointer; border-color:#73a079; }
-.river-stock img { object-fit: contain; }
-.river-stock b { color:#32644f; }
+.river-market-wallet { display:flex; align-items:center; gap:8px; }
+.river-market-pill { padding:6px 12px; border-radius:999px; background:#efe2c2; color:#4b311d; font-size:0.84rem; font-weight:750; }
+.river-market-gold { padding:6px 13px; border-radius:999px; background:#3a2716; color:#ffe394; font-size:0.88rem; }
+.river-market-banner { padding:12px 16px; border-radius:18px; background:linear-gradient(135deg, rgba(255,255,255,0.75), rgba(248,236,204,0.85)); border-left:6px solid var(--stall-accent, #558953); }
+.river-market-eyebrow { display:block; font-size:0.74rem; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; color:#6b5138; }
+.river-market-banner h2 { margin:2px 0 4px; font-size:1.35rem; color:#2b3e2b; }
+.river-market-banner p { margin:0; font-size:0.86rem; color:#5b4630; }
+.river-stall-tabs { display:flex; gap:6px; flex-wrap:wrap; }
+.river-stall-tabs button { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; border:2px solid #dfc392; background:#fffdf7; color:#4e3521; font-size:0.82rem; font-weight:750; cursor:pointer; transition:transform 0.12s ease, border-color 0.15s ease; }
+.river-stall-tabs button:hover { transform:translateY(-1px); border-color:var(--stall-accent, #558953); }
+.river-stall-tabs button.is-active { background:#2d533f; color:#fff7e4; border-color:#2d533f; }
+.river-stall-dot { width:9px; height:9px; border-radius:999px; background:var(--stall-accent, #558953); }
+.river-stall-tabs button em { font-style:normal; padding:1px 6px; border-radius:999px; background:#f4c553; color:#2f2209; font-size:0.74rem; font-weight:800; }
+.river-market-pro-cta { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 14px; border-radius:16px; background:#fdf0cb; border:1.5px dashed #c8913a; font-size:0.84rem; font-weight:700; }
+.river-market-status { margin:0; padding:9px 14px; background:#2f5945; color:#fffaf0; border-radius:14px; font-size:0.85rem; font-weight:700; }
+.river-stock--grocer { display:grid; grid-template-columns:repeat(auto-fit, minmax(148px, 1fr)); gap:10px; }
+.river-crate { display:flex; flex-direction:column; border-radius:18px; background:linear-gradient(180deg, #fffef9 0%, #faefd6 100%); border:2px solid #d9ba87; overflow:hidden; transition:transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
+.river-crate.is-picked { border-color:#448158; box-shadow:0 6px 16px rgba(45, 95, 62, 0.18); }
+.river-crate.is-disabled { opacity:0.65; }
+.river-crate-pick { display:grid; gap:5px; justify-items:center; padding:10px 10px 8px; border:0; background:none; color:inherit; cursor:pointer; text-align:center; width:100%; }
+.river-crate-pick:disabled { cursor:not-allowed; }
+.river-crate-top { width:100%; display:flex; justify-content:space-between; align-items:center; gap:4px; font-size:0.68rem; font-weight:750; }
+.river-crate-pantry { color:#6c553e; }
+.river-crate-save { padding:2px 6px; border-radius:999px; background:#dff2df; color:#246437; font-weight:800; }
+.river-crate-pick img { object-fit:contain; filter:drop-shadow(0 4px 6px rgba(64,42,18,0.16)); }
+.river-crate-pick strong { font-size:0.9rem; color:#332316; }
+.river-crate-price { display:flex; align-items:baseline; gap:6px; }
+.river-crate-price s { color:#9c846b; font-size:0.78rem; }
+.river-crate-price b { color:#2c6648; font-size:0.95rem; }
+.river-crate-pick small { font-size:0.72rem; color:#775c43; }
+.river-crate-stepper { display:grid; grid-template-columns:36px 1fr 36px; align-items:center; background:#f2e2be; border-top:1px solid #dfc594; }
+.river-crate-stepper button { height:34px; border:0; background:transparent; color:#3e2a17; font-size:1.1rem; font-weight:800; cursor:pointer; }
+.river-crate-stepper button:disabled { opacity:0.35; cursor:not-allowed; }
+.river-crate-stepper span { text-align:center; font-size:0.9rem; font-weight:800; color:#2e4a37; }
+.river-basket-bar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; border-radius:18px; background:#f5e5c2; border:1.5px solid #d6b272; }
+.river-basket-totals { display:grid; gap:2px; }
+.river-basket-totals strong { font-size:0.94rem; color:#352212; }
+.river-basket-totals small { font-size:0.78rem; font-weight:750; color:#28643c; }
+.river-basket-actions { display:flex; gap:8px; align-items:center; }
+
+/* ── Third-Person Bike Delivery Compass & Handoff HUD ── */
+.vs-delivery-tracker {
+  position: absolute;
+  top: calc(74px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(34, 54, 41, 0.92);
+  color: #fff8e6;
+  border: 2px solid #f4c85b;
+  box-shadow: 0 10px 26px rgba(18, 28, 18, 0.34);
+  backdrop-filter: blur(8px);
+  font-size: 0.84rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.vs-delivery-tracker-arrow {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #f5c84c;
+  color: #2c2008;
+  font-size: 0.96rem;
+  font-weight: 900;
+  transition: transform 0.12s linear;
+}
+.vs-delivery-tracker-dist {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 232, 152, 0.2);
+  color: #ffe388;
+  font-variant-numeric: tabular-nums;
+}
+.vs-delivery-tracker-deliver {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 0;
+  background: linear-gradient(180deg, #ffe07c 0%, #eab234 100%);
+  color: #2b1e07;
+  font-size: 0.82rem;
+  font-weight: 850;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
 .vs-park-notice {
   position: absolute;
   top: 14px;

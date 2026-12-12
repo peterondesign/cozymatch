@@ -77,7 +77,17 @@ export function GardenCropCard({
           <UiButton variant="secondary" onClick={onGrowAgain}>Plant again</UiButton>
         )}
         {(status === 'due' || status === 'missed') && (
-          <UiButton variant="primary" onClick={() => onCare(care.id)}>{care.verb}</UiButton>
+          <>
+            {def.maintenance.map((action, idx) => (
+              <UiButton
+                key={action.id}
+                variant={idx === 0 ? 'primary' : 'secondary'}
+                onClick={() => onCare(action.id)}
+              >
+                {action.verb}
+              </UiButton>
+            ))}
+          </>
         )}
         {status === 'waiting' && (
           <UiButton variant="secondary" disabled aria-label={`${care.verb} available at ${nextAt}`}>

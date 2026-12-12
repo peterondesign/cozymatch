@@ -7,9 +7,9 @@ import { getSceneDpr, isMobileViewport, isPortraitViewport } from '../../mobileP
 import '../ui/styles.css'
 import './garden.css'
 import type { ParkLook } from '../park/park-look'
-import { GARDEN_INGREDIENTS } from './garden-ingredients'
-import { GardenScene } from './GardenScene'
-import { GARDEN_PLANTS, type GardenPlantDef, type GardenPlantId } from '../../garden/gardenCatalog'
+import { GARDEN_INGREDIENTS, type GardenStage } from './garden-ingredients'
+import { GardenScene, resolveCareTool, type CareToolKind } from './GardenScene'
+import { GARDEN_PLANTS, GARDEN_STAGES, stageIndex, type GardenPlantDef, type GardenPlantId } from '../../garden/gardenCatalog'
 import { useGardenStore } from '../../garden/gardenStore'
 import { useGrocerStore } from '../../store'
 import { GARDEN_RULES, getPlantStatus } from '../../garden/gardenLogic'
@@ -26,7 +26,7 @@ const LOOKS: { id: ParkLook; label: string }[] = [
   { id: 'clay', label: 'Clay' },
 ]
 
-/** The 3D ingredient that shows each growable crop */
+/** The 3D botanical/source model that shows each growable crop */
 const CROP_INGREDIENT: Record<GardenPlantId, string> = {
   matcha: 'matcha-powder',
   strawberry: 'strawberries',
@@ -35,7 +35,7 @@ const CROP_INGREDIENT: Record<GardenPlantId, string> = {
   tea: 'tea',
   honey: 'honey',
   banana: 'banana',
-  mango: 'peach-slices',
+  mango: 'mango',
   watermelon: 'watermelon',
   sugar: 'sugar-syrup',
   milk: 'oat-milk',
@@ -43,10 +43,10 @@ const CROP_INGREDIENT: Record<GardenPlantId, string> = {
   ice: 'ice-cubes',
 }
 
-/** Growth shown through the three sculpted stages: young, growing, ready */
-function visualStage(growth: number, harvested: boolean): 0 | 1 | 2 {
-  if (harvested || growth < 40) return 0
-  return growth >= 100 ? 2 : 1
+/** Maps exact 0..100% crop growth onto all 5 living botanical stages (0..4). */
+function visualStage(growth: number, harvested: boolean): GardenStage {
+  if (harvested) return 0
+  return stageIndex(growth) as GardenStage
 }
 
 /**
@@ -61,8 +61,13 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
   const [selected, setSelected] = useState<GardenPlantId>('matcha')
   const [notice, setNotice] = useState<string | null>(null)
   const [adPlant, setAdPlant] = useState<GardenPlantDef | null>(null)
-  const [wateringKey, setWateringKey] = useState(0)
-  const [watering, setWatering] = useState<GardenPlantDef | null>(null)
+  const [careKey, setCareKey] = useState(0)
+  const [activeCare, setActiveCare] = useState<{
+    def: GardenPlantDef
+    actionId: string
+    verb: string
+    tool: CareToolKind
+  } | null>(null)
   const isPro = useGameStore(s => s.isPro)
   const [harvestCelebration, setHarvestCelebration] = useState<{
     id: number
@@ -161,7 +166,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
   }, [say])
 
   const cropList = (
-    <aside className="vs-garden-crops" aria-label="Your crops" inert={!!watering}>
+    <aside className="vs-garden-crops" aria-label="Your crops" inert={!!activeCare}>
       <h2>Your garden</h2>
       {GARDEN_PLANTS.map(def => (
         <GardenCropCard
@@ -176,9 +181,14 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
           onSelect={() => setSelected(def.id)}
           onCare={actionId => {
             setSelected(def.id)
-            if (actionId !== 'water') return care(def, actionId)
-            setWatering(def)
-            setWateringKey(k => k + 1)
+            const action = def.maintenance.find(a => a.id === actionId)
+            setActiveCare({
+              def,
+              actionId,
+              verb: action?.verb ?? 'Tending',
+              tool: resolveCareTool(def.id, actionId),
+            })
+            setCareKey(k => k + 1)
           }}
           onAd={() => { setSelected(def.id); if (isPro) completeAd(def); else setAdPlant(def) }}
           onHarvest={() => { setSelected(def.id); harvest(def) }}
@@ -188,6 +198,13 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
       {notice && <p className="vs-garden-notice" role="status">{notice}</p>}
     </aside>
   )
+
+  const selectedStage = visualStage(selectedPlant.growth, selectedPlant.harvested)
+  const selectedDef = GARDEN_PLANTS.find(p => p.id === selected)
+  const selectedIng = GARDEN_INGREDIENTS.find(item => item.id === CROP_INGREDIENT[selected])
+  const selectedStageLabel = selectedPlant.harvested
+    ? 'Harvested'
+    : (selectedIng?.stages[selectedStage] ?? GARDEN_STAGES[selectedStage])
 
   return (
     <div className={`vs-garden vs-garden--${activeLook}${playable ? ' vs-garden--playable' : ''}`}>
@@ -229,6 +246,21 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
           )}
 
           {playable && (
+            <div className="vs-garden-live-stage" aria-live="polite">
+              <span className="vs-garden-live-stage-icon" aria-hidden="true">{selectedDef?.icon}</span>
+              <div className="vs-garden-live-stage-text">
+                <strong>{selectedDef?.name} · {selectedStageLabel}</strong>
+                <div className="vs-garden-live-stage-dots" aria-label={`Growth stage ${selectedStage + 1} of 5`}>
+                  {[0, 1, 2, 3, 4].map(st => (
+                    <i key={st} className={st <= selectedStage && !selectedPlant.harvested ? 'is-reached' : ''} />
+                  ))}
+                  <span>Stage {selectedStage + 1}/5</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {playable && (
             <img
               ref={clarityMirrorRef}
               className="cozy-clarity-canvas-mirror"
@@ -242,7 +274,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
             frameloop={playable && menuOpen ? 'never' : 'always'}
             shadows={isMobileViewport() ? true : 'soft'}
             dpr={isMobileViewport() ? Math.min(dpr, 1.25) : dpr}
-            camera={{ fov: isPortraitViewport() ? 44 : 32, near: 0.2, far: 60, position: playable ? [0, 3.9, 8.6] : [0, 3.1, 6.2] }}
+            camera={{ fov: isPortraitViewport() ? 44 : 32, near: 0.2, far: 60, position: playable ? [0, 3.9, 8.6] : [0, 3.2, 6.8] }}
             gl={{ alpha: !playable, antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
             onCreated={({ gl }) => {
               gl.domElement.addEventListener('webglcontextlost', event => {
@@ -252,7 +284,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
               if (playable) requestAnimationFrame(() => requestAnimationFrame(markSceneReady))
             }}
             role="img"
-            aria-label={playable ? `Garden planter with ${GARDEN_PLANTS.find(p => p.id === selected)?.name}` : `Garden planter box showing 3 stages of ${current.name}`}
+            aria-label={playable ? `Garden planter with ${selectedDef?.name} (${selectedStageLabel})` : `Garden planter box showing 5 stages of ${current.name}`}
           >
             {playable && <ClarityR3FMirror targetRef={clarityMirrorRef} />}
             <PerformanceMonitor
@@ -262,16 +294,21 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
             <GardenScene
               look={activeLook}
               ingredientId={playable ? CROP_INGREDIENT[selected] : current.id}
-              stage={playable ? visualStage(selectedPlant.growth, selectedPlant.harvested) : undefined}
-              wateringKey={watering ? wateringKey : 0}
-              onWatered={() => {
-                if (watering) care(watering, 'water')
-                setWatering(null)
+              stage={playable ? selectedStage : undefined}
+              careKey={activeCare ? careKey : 0}
+              careTool={activeCare?.tool ?? 'water'}
+              onCareComplete={() => {
+                if (activeCare) care(activeCare.def, activeCare.actionId)
+                setActiveCare(null)
               }}
             />
           </Canvas>
 
-          {watering && <button className="garden-pour-cancel" onClick={() => setWatering(null)}>Watering {watering.name} · Cancel</button>}
+          {activeCare && (
+            <button className="garden-pour-cancel" onClick={() => setActiveCare(null)}>
+              {activeCare.verb}: {activeCare.def.name} · Cancel
+            </button>
+          )}
           {harvestCelebration && (
             <div key={harvestCelebration.id} className="vs-garden-harvest-banner" role="status" aria-live="polite">
               <div className="vs-garden-harvest-burst" aria-hidden="true">✨ {harvestCelebration.icon} ✨</div>

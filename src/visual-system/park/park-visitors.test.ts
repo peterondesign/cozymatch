@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { grocerCatalog } from '../../grocerCatalog'
-import { FALLS_X, MARKET_STALLS, SWING_SITE, getBridgeLayout, riverRise } from './park-geometry'
-import { createInitialPlayerSim, isParkPointWalkable, isPointOnBridge } from './park-sim'
+import {
+  DELIVERY_DESTINATIONS,
+  FALLS_X,
+  MARKET_CENTER,
+  MARKET_STALLS,
+  SWING_SITE,
+  getBridgeLayout,
+  riverRise,
+} from './park-geometry'
+import { createInitialPlayerSim, findParkPath, isParkPointWalkable, isPointOnBridge } from './park-sim'
 import { lineIsWalkable, ParkVisitorSim, VISITOR_EDGES, VISITOR_PLANS, visitorNodes } from './park-visitors'
 
 function seeded(seed: number) {
@@ -89,5 +97,41 @@ describe('park visitors', () => {
     expect(riverRise(FALLS_X + 4, -3)).toBeGreaterThan(3)
     expect(riverRise(FALLS_X - 2, -3)).toBe(0)
     expect(riverRise(FALLS_X + 4, 14)).toBe(0)
+  })
+
+  it('places the Farmer’s Market far from the bridge and routes click-to-walk across the bridge with A*', () => {
+    const bridge = getBridgeLayout()
+    for (const stall of MARKET_STALLS) {
+      const distFromBridge = Math.hypot(stall.x - bridge.center.x, stall.z - bridge.center.z)
+      expect(distFromBridge, `${stall.name} distance from bridge`).toBeGreaterThan(18)
+      // Customer standing zone in front of each stall (+Z facing plaza) is walkable
+      expect(isParkPointWalkable(stall.x, stall.z + 1.6), `front of ${stall.name}`).toBe(true)
+    }
+
+    // A* route from Café plaza (north bank) to distant southeast Market Square crosses the bridge cleanly
+    const cafeSpawn = createInitialPlayerSim('tea')
+    const toMarket = findParkPath({ x: cafeSpawn.x, z: cafeSpawn.z }, MARKET_CENTER)
+    expect(toMarket.length).toBeGreaterThan(1)
+    let crossedBridge = false
+    let prev = { x: cafeSpawn.x, z: cafeSpawn.z }
+    for (const pt of toMarket) {
+      for (let s = 1; s <= 16; s++) {
+        const x = prev.x + (pt.x - prev.x) * (s / 16)
+        const z = prev.z + (pt.z - prev.z) * (s / 16)
+        expect(isParkPointWalkable(x, z), `path sample (${x.toFixed(1)},${z.toFixed(1)})`).toBe(true)
+        if (isPointOnBridge(x, z).onBridge) crossedBridge = true
+      }
+      prev = pt
+    }
+    expect(crossedBridge).toBe(true)
+
+    // Every bike delivery destination is walkable and reachable by A* from the Café
+    for (const dest of DELIVERY_DESTINATIONS) {
+      expect(isParkPointWalkable(dest.x, dest.z), `delivery dest ${dest.id}`).toBe(true)
+      const route = findParkPath({ x: cafeSpawn.x, z: cafeSpawn.z }, dest)
+      expect(route.length, `route to ${dest.id}`).toBeGreaterThan(0)
+      const last = route[route.length - 1]
+      expect(Math.hypot(last.x - dest.x, last.z - dest.z), `arrival accuracy ${dest.id}`).toBeLessThan(1.2)
+    }
   })
 })

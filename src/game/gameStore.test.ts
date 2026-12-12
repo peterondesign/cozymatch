@@ -440,11 +440,34 @@ describe('riverside expansion rules', () => {
 
     // Cancelling a second delivery prevents payout
     useGameStore.getState().acceptDelivery(classic.id)
+    const secondTicket = useGameStore.getState().riverside.ticket
+    expect(secondTicket?.dest).toBeTruthy()
+    expect(secondTicket?.customer).toBeTruthy()
     useGameStore.getState().serveDrink(classic, [], true)
     expect(useGameStore.getState().riverside.ticket?.stage).toBe('packed')
     useGameStore.getState().cancelDelivery()
     expect(useGameStore.getState().riverside.ticket?.stage).toBe('cancelled')
     expect(useGameStore.getState().deliver()).toBe(0)
+  })
+
+  it('checks out multi-item Farmer’s Market baskets atomically with half-off pricing', () => {
+    useGameStore.setState({ isPro: true, inGameMinutes: 600, totalGameMinutes: 600 })
+    useGrocerStore.setState(s => ({
+      coins: 500,
+      pantry: { ...s.pantry, strawberry: 5, honey: 5 },
+    }))
+    const res = useGameStore.getState().checkoutMarketBasket({ strawberry: 3, honey: 2 })
+    expect(res.ok).toBe(true)
+    expect(useGrocerStore.getState().pantry.strawberry).toBe(8)
+    expect(useGrocerStore.getState().pantry.honey).toBe(7)
+    expect(useGameStore.getState().riverside.sold.strawberry).toBe(3)
+    expect(useGameStore.getState().riverside.sold.honey).toBe(2)
+
+    // Exceeding daily stock rejects the whole basket without partial charges
+    const coinsBefore = useGrocerStore.getState().coins
+    const blocked = useGameStore.getState().checkoutMarketBasket({ strawberry: MARKET_STOCK })
+    expect(blocked.ok).toBe(false)
+    expect(useGrocerStore.getState().coins).toBe(coinsBefore)
   })
 
   it('provides 15 free levels and migrates legacy level 11–12 progress without duplicate rewards', () => {

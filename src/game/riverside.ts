@@ -7,13 +7,32 @@ export const marketPrice = (price: number) => Math.max(1, Math.ceil(price / 2))
 export const marketOpen = (minutes: number) => minutes >= 480 && minutes < 1080
 export const marketDay = (total: number) => Math.floor(total / 1440)
 
+export type DeliveryDest = 'swings' | 'market' | 'windmill' | 'waterfall'
+
+const DELIVERY_ROTATION: readonly { dest: DeliveryDest; customer: string }[] = [
+  { dest: 'market', customer: 'Hana' },
+  { dest: 'swings', customer: 'Sora' },
+  { dest: 'windmill', customer: 'Ren' },
+  { dest: 'waterfall', customer: 'Yuki' },
+]
+
+export function pickDeliveryStop(ticketNumber: number): { dest: DeliveryDest; customer: string } {
+  return DELIVERY_ROTATION[(Math.max(1, ticketNumber) - 1) % DELIVERY_ROTATION.length]
+}
+
 export type Riverside = {
   served: number
   cleaned: number
   harvest: string | null
   day: number
   sold: Record<string, number>
-  ticket: { number: number; recipe: string; stage: 'accepted' | 'packed' | 'paid' | 'cancelled' } | null
+  ticket: {
+    number: number
+    recipe: string
+    stage: 'accepted' | 'packed' | 'paid' | 'cancelled'
+    dest?: DeliveryDest
+    customer?: string
+  } | null
 }
 
 export function newRiverside(): Riverside {
