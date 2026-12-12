@@ -28,7 +28,7 @@ export function MatchaLoader({ children }: { children: ReactNode }) {
   const [step, setStep] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const destination = pathname.startsWith('/park') ? 'park'
-    : pathname.startsWith('/cafe') ? 'cafe'
+    : pathname === '/' || pathname.startsWith('/cafe') ? 'cafe'
       : pathname.startsWith('/garden') ? 'garden'
         : pathname.startsWith('/visual-system') ? 'visual-system'
           : 'grocer'

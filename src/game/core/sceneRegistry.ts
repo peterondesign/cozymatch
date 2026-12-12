@@ -27,7 +27,7 @@ export function normalizeRoutePath(pathname: string): string {
 export function sceneFromRoute(pathname: string): SceneId {
   const path = normalizeRoutePath(pathname)
   if (path === '/park') return 'park'
-  if (path === '/cafe' || path === '/counter') return 'cafe'
+  if (path === '/' || path === '/cafe' || path === '/counter') return 'cafe'
   if (path === '/garden') return 'garden'
   return 'grocer'
 }

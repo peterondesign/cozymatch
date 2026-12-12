@@ -88,7 +88,7 @@ function App() {
             : portalId === 'garden' ? '/garden' : '/cafe') as CozyScenePath)
         }}
       />
-    : (path === '/cafe' || path === '/counter') ? <CafePage playable />
+    : (path === '/' || path === '/cafe' || path === '/counter') ? <CafePage playable />
       : path === '/garden' ? <GardenPage playable />
         : <GrocerPage playable />
 

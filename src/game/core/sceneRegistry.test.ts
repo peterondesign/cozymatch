@@ -12,6 +12,7 @@ describe('sceneRegistry', () => {
   })
 
   it('maps playable routes to scenes', () => {
+    expect(sceneFromRoute('/')).toBe('cafe')
     expect(sceneFromRoute('/park')).toBe('park')
     expect(sceneFromRoute('/counter')).toBe('cafe')
     expect(sceneFromRoute('/garden')).toBe('garden')
