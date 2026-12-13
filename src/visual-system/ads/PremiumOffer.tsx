@@ -58,14 +58,15 @@ export function PremiumShowcase({ preview = false }: { preview?: boolean }) {
   const [busy, setBusy] = useState(false)
   const pro = useGameStore(s => s.isPro)
   const iosNative = isIosNative()
-  const enabled = iosNative && !preview && import.meta.env.VITE_IOS_PRO_ENABLED === 'true'
+  // iOS App Store builds must always use native StoreKit IAP (Guideline 3.1.1), never an external checkout URL.
+  const useIosIap = iosNative && !preview
   useEffect(() => {
-    if (!enabled || pro) return
+    if (!useIosIap || pro) return
     void proStore.product().then(product => setPrice(product.price), error => setIapStatus(error.message))
-  }, [enabled, pro])
+  }, [useIosIap, pro])
 
   const transact = async (restore: boolean) => {
-    if (busy || !iosNative || preview || (!restore && (!enabled || !price))) return
+    if (busy || !useIosIap) return
     setBusy(true)
     setIapStatus('Contacting the App Store…')
     try {
@@ -112,20 +113,16 @@ export function PremiumShowcase({ preview = false }: { preview?: boolean }) {
           </>
         ) : (
           <>
-            {enabled ? (
+            {useIosIap ? (
               <>
-                {price && (
-                  <UiButton variant="primary" disabled={busy} onClick={() => transact(false)}>
-                    ✦ {PREMIUM_OFFER.ctaLabel} · {price}
-                  </UiButton>
-                )}
-                {!preview && (
-                  <UiButton variant="tertiary" disabled={busy} onClick={() => transact(true)}>
-                    Restore purchases
-                  </UiButton>
-                )}
+                <UiButton variant="primary" disabled={busy} onClick={() => transact(false)}>
+                  ✦ {PREMIUM_OFFER.ctaLabel}{price ? ` · ${price}` : ''}
+                </UiButton>
+                <UiButton variant="tertiary" disabled={busy} onClick={() => transact(true)}>
+                  Restore purchases
+                </UiButton>
                 <p role="status" className="vs-premium-footnote">
-                  {iapStatus ?? (price ? 'One purchase. Yours to keep.' : 'Checking App Store…')}
+                  {iapStatus ?? (price ? 'One purchase. Yours to keep.' : 'Loading App Store price…')}
                 </p>
               </>
             ) : (

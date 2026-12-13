@@ -9,16 +9,25 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/brand/favicon-64.png" />
     <link rel="apple-touch-icon" href="/brand/apple-touch.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta property="og:title" content="Cozy Matcha Grocer" />
+    <meta property="og:title" content="Cozy Matcha Café" />
     <meta property="og:image" content="/brand/og-cover.jpg" />
-    <title>Cozy Matcha · Grocer</title>
-    <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+    <title>Cozy Matcha Café</title>
+    <script>
+      if (window.location.protocol !== 'capacitor:') {
+        var cg = document.createElement('script');
+        cg.async = true;
+        cg.src = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
+        document.head.appendChild(cg);
+      }
+    </script>
     <script type="text/javascript">
-      (function(c,l,a,r,i,t,y){
-        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-      })(window, document, "clarity", "script", "zpjwbzbgjr");
+      if (window.location.protocol !== 'capacitor:') {
+        (function(c,l,a,r,i,t,y){
+          c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+          t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+          y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+        })(window, document, "clarity", "script", "zpjwbzbgjr");
+      }
     </script>
   </head>
   <body>

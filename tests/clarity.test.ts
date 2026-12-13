@@ -36,6 +36,27 @@ it.each(['localhost', 'cozymatch.vercel.app', 'example.com'])(
   },
 )
 
+it('skips Clarity and CrazyGames scripts on capacitor: native iOS protocol', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  const head = html.match(/<head>([\s\S]*?)<\/head>/)?.[1] ?? ''
+  const clarityScript = head.match(/<script type="text\/javascript">([\s\S]*?)<\/script>/)?.[1]
+  expect(clarityScript).toBeDefined()
+
+  const insertBefore = vi.fn()
+  const document = {
+    createElement: vi.fn(() => ({ async: 0, src: '' })),
+    getElementsByTagName: vi.fn(() => [{ parentNode: { insertBefore } }]),
+  }
+  const window: { location: { protocol: string; hostname: string }; clarity?: unknown } = {
+    location: { protocol: 'capacitor:', hostname: 'localhost' },
+  }
+
+  runInNewContext(clarityScript!, { window, document })
+  expect(insertBefore).not.toHaveBeenCalled()
+  expect(window.clarity).toBeUndefined()
+  expect(head).not.toContain('<script src="https://sdk.crazygames.com/')
+})
+
 describe('createClarityCanvasMirror', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
