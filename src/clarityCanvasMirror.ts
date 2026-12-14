@@ -46,7 +46,9 @@ export function createClarityCanvasMirror(
   targetImg: HTMLImageElement,
   options: ClarityCanvasMirrorOptions = {},
 ): ClarityCanvasMirror {
-  const enabled = options.force ?? isClarityAvailable()
+  // Native canvas replay is more reliable than a downscaled JPEG mirror. Keep
+  // forced captures for tests, but never install a gameplay mirror in production.
+  const enabled = options.force === true
   if (!enabled || typeof document === 'undefined') {
     return { onAfterRender: () => {}, captureNow: () => false, dispose: () => {} }
   }

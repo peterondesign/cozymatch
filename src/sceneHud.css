@@ -81,8 +81,9 @@
   }
 
   .scene-hud .shop-hud .cozy-hud-cluster {
-    width: 100%;
-    max-width: none;
+    width: calc(100% - 108px);
+    max-width: calc(100vw - 116px);
+    margin-left: 108px;
     justify-content: flex-end;
   }
 

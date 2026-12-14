@@ -124,10 +124,13 @@ const strawberryGeo = (() => {
   return colorize(g, p => mix(col('#b8101b'), col('#df2a2a'), (p.y + 0.5) * 0.9))
 })()
 
-function strawberries(m: Merger) {
+/** Single-piece layout: one item at the origin instead of a packed bin. */
+const solo = (pts: THREE.Vector3[], single: boolean) => (single ? [new THREE.Vector3(0, 0.12, 0)] : pts)
+
+function strawberries(m: Merger, single = false) {
   const rand = mulberry(21)
   const seedGeo = SPH_LO
-  for (const [i, p] of dome(rand, 22, 1.0, 0.45, 0.46).entries()) {
+  for (const [i, p] of solo(dome(rand, 22, 1.0, 0.45, 0.46), single).entries()) {
     const s = 0.33 + rand() * 0.07
     const tilt = new THREE.Euler((rand() - 0.5) * 1.8 + (p.z > 0 ? 0.6 : -0.1), rand() * 6.28, (rand() - 0.5) * 1.8, 'YXZ')
     const q = new THREE.Quaternion().setFromEuler(tilt)
@@ -146,10 +149,10 @@ function strawberries(m: Merger) {
 }
 
 /* ---------- blueberries ---------- */
-function blueberries(m: Merger) {
+function blueberries(m: Merger, single = false) {
   const rand = mulberry(33)
   const crownGeo = new THREE.CircleGeometry(1, 5)
-  for (const p of dome(rand, 44, 1.05, 0.5, 0.36)) {
+  for (const p of solo(dome(rand, 44, 1.05, 0.5, 0.36), single)) {
     const r = 0.12 + rand() * 0.025
     const base = mix(col('#26418f'), col('#4560ad'), rand() * 0.6)
     const geo = colorize(SPH.clone(), (pos, n) => mix(base, col('#8ea2d6'), Math.max(0, n.y) * 0.15))
@@ -197,15 +200,19 @@ function bananaGeo(len: number, bend: number) {
   return g
 }
 
-function bananas(m: Merger) {
+function bananas(m: Merger, single = false) {
   const rand = mulberry(44)
   const bunch = (cx: number, cz: number, rot: number, lift: number) => {
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < (single ? 1 : 6); i += 1) {
       const g = bananaGeo(0.9 + rand() * 0.15, 1.2 + rand() * 0.6)
       const fan = (i - 2.5) * 0.16
       m.add(g, pm.fruit, xf([cx, 0.12 + lift * 0.5 + (i % 2) * 0.06, cz + (i - 2.5) * 0.045], [0, rot + fan, 0.05 + (i % 3) * 0.07], 1))
     }
     m.add(SPH, pm.matte, xf([cx, 0.2 + lift, cz], [0, 0, 0], [0.075, 0.075, 0.075]), '#6d5527')
+  }
+  if (single) {
+    bunch(0, 0, 0, 0)
+    return
   }
   bunch(-1.0, 0.2, 0.05, 0)
   bunch(-0.9, -0.15, -0.1, 0.12)
@@ -214,10 +221,10 @@ function bananas(m: Merger) {
 }
 
 /* ---------- mangoes ---------- */
-function mangoes(m: Merger) {
+function mangoes(m: Merger, single = false) {
   const rand = mulberry(55)
   const blush = new THREE.Vector3(0.5, 0.4, 0.7).normalize()
-  for (const p of dome(rand, 7, 0.95, 0.4, 0.38)) {
+  for (const p of solo(dome(rand, 7, 0.95, 0.4, 0.38), single)) {
     const geo = colorize(SPH_HI.clone(), (pos, n) => mix(col('#f6b01c'), col('#ec6a20'), Math.max(0, n.dot(blush)) * 1.1 - 0.1))
     const pos = geo.attributes.position
     for (let i = 0; i < pos.count; i += 1) pos.setX(i, pos.getX(i) + 0.14 * pos.getY(i) * pos.getY(i) - 0.04)
@@ -226,14 +233,15 @@ function mangoes(m: Merger) {
     const e = new THREE.Euler(rand() * 0.9, rand() * 6.28, (rand() - 0.5) * 1.1, 'YXZ')
     m.add(geo, pm.fruit, new THREE.Matrix4().compose(p.clone().setY(p.y + 0.1), new THREE.Quaternion().setFromEuler(e), new THREE.Vector3(s * 1.15, s * 0.95, s * 0.95)))
   }
+  if (single) return
   m.add(leafGeo(0.55, 0.22, 0.3), pm.leaf, xf([0.1, 0.58, 0.05], [0.9, 0.6, 0], 1))
   m.add(leafGeo(0.5, 0.2, 0.3), pm.leaf, xf([0.18, 0.5, 0.08], [0.8, -0.8, 0.3], 1))
 }
 
 /* ---------- peaches ---------- */
-function peaches(m: Merger) {
+function peaches(m: Merger, single = false) {
   const rand = mulberry(66)
-  for (const p of dome(rand, 8, 0.95, 0.42, 0.36)) {
+  for (const p of solo(dome(rand, 8, 0.95, 0.42, 0.36), single)) {
     const geo = colorize(SPH_HI.clone(), (pos, n) => {
       const t = Math.max(0, n.x * 0.6 + n.y * 0.25 + n.z * 0.35)
       return mix(col('#f9b47c'), col('#ea6a5c'), t * 1.2 + Math.sin(pos.y * 3) * 0.05)
@@ -250,6 +258,7 @@ function peaches(m: Merger) {
     const matrix = new THREE.Matrix4().compose(p.clone().setY(p.y + 0.1), new THREE.Quaternion().setFromEuler(e), new THREE.Vector3(s, s * 0.93, s))
     m.add(geo, pm.fruit, matrix)
   }
+  if (single) return
   m.add(leafGeo(0.45, 0.2, 0.3), pm.leaf, xf([0.4, 0.5, 0.15], [0.9, 0.4, 0], 1))
   m.add(leafGeo(0.4, 0.18, 0.3), pm.leaf, xf([-0.3, 0.46, 0.1], [0.8, -1.2, 0], 1))
 }
@@ -414,15 +423,16 @@ function ice(m: Merger) {
   cubes(m, 8, 0.32, 0.32, 0.46, 0.17, pm.sugar, 100)
 }
 
-export function createProduce(id: ProduceId): THREE.Group {
+/** `single` builds one piece of fruit (for hero props) instead of the packed bin shown in the grocer. */
+export function createProduce(id: ProduceId, single = false): THREE.Group {
   const m = new Merger()
   const extras = new THREE.Group()
   switch (id) {
-    case 'strawberry': strawberries(m); break
-    case 'blueberry': blueberries(m); break
-    case 'banana': bananas(m); break
-    case 'mango': mangoes(m); break
-    case 'peach': peaches(m); break
+    case 'strawberry': strawberries(m, single); break
+    case 'blueberry': blueberries(m, single); break
+    case 'banana': bananas(m, single); break
+    case 'mango': mangoes(m, single); break
+    case 'peach': peaches(m, single); break
     case 'watermelon': watermelons(m); break
     case 'milk': milk(m, extras); break
     case 'water': water(m); break

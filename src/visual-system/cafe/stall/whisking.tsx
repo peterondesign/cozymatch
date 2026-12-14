@@ -44,7 +44,7 @@ const NOISE = /* glsl */ `
  * Matcha surface, injected into the standard material so it takes the same light,
  * shadows and reflections as everything else. It supplies colour, roughness and a
  * bumped normal from one height field: swirled tea, foam that spreads as uFoam rises,
- * bubbles, and ripples around the whisk.
+ * and ripples around the whisk.
  */
 const LIQUID_GLSL = /* glsl */ `
   uniform float uTime;
@@ -73,30 +73,6 @@ const LIQUID_GLSL = /* glsl */ `
     return mat2(c, -s, s, c);
   }
 
-  // Scattered bubbles: returns dome height, writes the bright rim of each bubble
-  float mBubbles(vec2 p, float scale, float density, out float rim) {
-    vec2 g = p * scale;
-    vec2 cell = floor(g);
-    vec2 f = fract(g);
-    float dome = 0.0;
-    rim = 0.0;
-    for (int y = -1; y <= 1; y++) {
-      for (int x = -1; x <= 1; x++) {
-        vec2 o = vec2(float(x), float(y));
-        vec2 id = cell + o;
-        if (mHash(id + 7.3) < 1.0 - density) continue;
-        float pick = mHash(id + 3.1);
-        vec2 centre = o + 0.25 + 0.5 * vec2(pick, mHash(id + 19.7));
-        float radius = 0.16 + 0.2 * pick;
-        float d = length(f - centre);
-        float inside = 1.0 - smoothstep(radius * 0.86, radius, d);
-        dome = max(dome, inside * sqrt(max(0.0, 1.0 - (d * d) / (radius * radius))));
-        rim = max(rim, smoothstep(radius * 0.6, radius * 0.9, d) * (1.0 - smoothstep(radius * 0.9, radius * 1.06, d)));
-      }
-    }
-    return dome;
-  }
-
   float mField(vec2 q, out float cover, out float rim, out float streak) {
     float r = length(q);
     // The middle turns further than the edge, which draws the streaks into a spiral
@@ -114,17 +90,12 @@ const LIQUID_GLSL = /* glsl */ `
     ripple += sin(r * 20.0 - uTime * 5.0) * 0.3 * uEnergy;
     float dent = exp(-d * d * 20.0) * uDip;
 
-    float rimBig;
-    float rimSmall;
-    float big = mBubbles(qs + 3.1, 6.5, clamp(uEnergy * 0.9, 0.0, 1.0) * (1.0 - 0.6 * uFoam) + 0.1 * cover * (1.0 - uFoam), rimBig);
-    float small = mBubbles(qs + 9.4, 17.0, 0.6 * cover * (1.0 - 0.7 * uFoam) + 0.15 * uEnergy, rimSmall);
-    rim = max(rimBig, rimSmall * 0.7);
+    rim = 0.0;
 
     float h = (streak - 0.5) * 0.012 * (1.0 - cover);
     h += cover * (0.02 + fine * 0.02);
     h += ripple * 0.006 * (1.0 - cover * 0.6);
     h -= dent * 0.03;
-    h += big * 0.014 + small * 0.006;
     return h;
   }
 

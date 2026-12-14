@@ -20,7 +20,6 @@ import { getLevelCompletion, useGameStore, useVisibleUpgrades } from '../../game
 import { useGrocerStore } from '../../store'
 import { cafeAudio } from '../../cafe/audio'
 import { isLoaderDone, markSceneReady } from '../../sceneLifecycle'
-import { ClarityR3FMirror } from '../../clarityCanvasMirror'
 import { getSceneDpr, isMobileViewport, isPortraitViewport } from '../../mobilePerf'
 import { UiButton } from '../ui/Button'
 import { GUEST_PROFILES } from '../characters/character-profiles'
@@ -186,7 +185,8 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   const world = useGameStore(s => s.riverside)
   const isPro = useGameStore(s => s.isPro)
   const remaining = playable ? Math.max(0, CLEAN_AFTER - world.served + world.cleaned) : CLEAN_AFTER
-  const ticket = isPro ? world.ticket : null
+  const ticket = world.ticket
+  const [dismissedDeliveryNumber, setDismissedDeliveryNumber] = useState<number | null>(null)
   const [outcome, setOutcome] = useState<OrderOutcome | null>(null)
   const [earnedPop, setEarnedPop] = useState<{ amount: number; key: number } | null>(null)
   const [cleanProgress, setCleanProgress] = useState({ cleaned: 0, total: 7, ratio: 0, done: false })
@@ -258,6 +258,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
 
   const advanceToNextOrder = useCallback(() => {
     pendingAdvanceRef.current = false
+    setDismissedDeliveryNumber(null)
     const current = sessionRef.current
     setReaction('none')
     const next = playable ? queuedRecipe(current.orderIndex + 1) : RECIPES[(current.orderIndex + 1) % RECIPES.length]
@@ -451,6 +452,8 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   }, [sceneMode, outcome, startOrder, nextGuest])
 
   const ordering = mode === 'stall' && session.phase === 'ready' && !outcome && remaining > 0
+  const deliveryBannerVisible = ordering && ticket?.stage !== 'paid' && ticket?.stage !== 'cancelled' &&
+    (ticket?.number ? dismissedDeliveryNumber !== ticket.number : dismissedDeliveryNumber !== -1)
   const patienceLow = session.patience < 0.3
   const orderMissing = useMemo(() => (playable && ordering ? missingIngredients(recipe) : []), [playable, ordering, recipe, pantry])
   const orderLow = useMemo(() => {
@@ -492,7 +495,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
         <Canvas
           frameloop={playable && menuOpen ? 'never' : 'always'}
           shadows={isMobileViewport() ? true : 'soft'}
-          dpr={isMobileViewport() ? Math.min(dpr, 1.5) : dpr}
+          dpr={isMobileViewport() ? Math.min(dpr, 2) : dpr}
           camera={{ fov: isPortraitViewport() ? 24 : 15, near: 0.5, far: 700, position: [0, 6.0, 21.5] }}
           gl={{ alpha: !playable, antialias: true, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           role="img"
@@ -508,10 +511,9 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
             if (playable) requestAnimationFrame(() => requestAnimationFrame(markSceneReady))
           }}
         >
-          {playable && <ClarityR3FMirror targetRef={clarityMirrorRef} />}
           <PerformanceMonitor
             onDecline={() => setDpr(value => Math.max(isMobileViewport() ? 1 : 0.75, value - 0.25))}
-            onIncline={() => setDpr(value => Math.min(isMobileViewport() ? 1.5 : (playable ? 1.5 : 1.75), value + 0.25))}
+            onIncline={() => setDpr(value => Math.min(isMobileViewport() ? 2 : (playable ? 1.5 : 1.75), value + 0.25))}
           />
           <StallScene
             look={activeLook}
@@ -533,16 +535,40 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
         </Canvas>
 
         {cleaningActive && <CounterClean progress={cleanProgress} onWipeNext={handleWipeNext} />}
-        {playable && ordering && <button className="river-dispatch" onClick={() => {
-          const game = useGameStore.getState()
-          if (!isPro) game.openMenu('premium')
-          else if (ticket?.stage === 'packed') launchBikeDelivery()
-          else if (ticket?.stage === 'accepted') game.cancelDelivery()
-          else game.acceptDelivery(recipe.id)
-        }}>
-          <b>{ticket?.stage === 'packed' ? `🚲 Packed! Hop on bike → ${deliveryDest.name}` : `${isPro ? '' : 'PRO · '}Bike delivery · +${DELIVERY_FEE} gold`}</b>
-          <span>{ticket?.stage === 'accepted' ? `Brew for ${ticket.customer ?? 'Sora'} (${deliveryDest.name}) · Cancel` : ticket?.stage === 'packed' ? `3rd-person ride to ${ticket.customer ?? 'Sora'} · follow the golden arrow` : `${recipe.name} → Park delivery`}</span>
-        </button>}
+        {playable && deliveryBannerVisible && (
+          <div className="river-dispatch">
+            <button
+              type="button"
+              className="river-dispatch-main"
+              onClick={() => {
+                const game = useGameStore.getState()
+                if (!isPro) game.openMenu('premium')
+                else if (ticket?.stage === 'packed') launchBikeDelivery()
+                else if (ticket?.stage === 'accepted') game.cancelDelivery()
+                else {
+                  setDismissedDeliveryNumber(null)
+                  game.acceptDelivery(recipe.id)
+                }
+              }}
+            >
+              <b>{ticket?.stage === 'packed' ? `🚲 Packed! Hop on bike → ${deliveryDest.name}` : `${isPro ? '' : 'PRO · '}Bike delivery · +${DELIVERY_FEE} gold`}</b>
+              <span>{ticket?.stage === 'accepted' ? `Brew for ${ticket.customer ?? 'Sora'} (${deliveryDest.name})` : ticket?.stage === 'packed' ? `3rd-person ride to ${ticket.customer ?? 'Sora'} · follow the golden arrow` : `${recipe.name} → Park delivery`}</span>
+            </button>
+            <button
+              type="button"
+              className="river-dispatch-dismiss"
+              aria-label="Dismiss bike delivery banner"
+              onClick={() => {
+                setDismissedDeliveryNumber(ticket?.number ?? -1)
+                if (ticket?.stage === 'accepted' || ticket?.stage === 'packed') {
+                  useGameStore.getState().cancelDelivery()
+                }
+              }}
+            >
+              ×
+            </button>
+          </div>
+        )}
         {ordering && (
           <div className="vs-cafe-order-bubble" role="dialog" aria-label={`${customer.name} orders ${recipe.name}`}>
             <img className="cafe-drink-art" src={drinkArt(recipe.name)} alt="" />

@@ -19,7 +19,7 @@ export function isPortraitViewport(): boolean {
 }
 
 export function getSceneDpr(playable: boolean): [number, number] {
-  if (isMobileViewport()) return [1, 1.5]
+  if (isMobileViewport()) return [1, 2]
   return playable ? [1, 1.25] : [1, 2]
 }
 

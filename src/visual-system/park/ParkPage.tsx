@@ -7,7 +7,6 @@ import { marketOpen } from '../../game/riverside'
 import { DPad, emptyMovement, type Movement } from '../../Hud'
 import { GameHudBar } from '../../game/GameHudBar'
 import { markSceneReady } from '../../sceneLifecycle'
-import { ClarityR3FMirror } from '../../clarityCanvasMirror'
 import { getSceneDpr, isMobileViewport, isPortraitViewport } from '../../mobilePerf'
 import { useGameStore, useVisibleUpgrades } from '../../game/gameStore'
 import { useConversationStore } from '../../game/conversation/conversationStore'
@@ -296,7 +295,7 @@ export function ParkPage({
         <Canvas
           frameloop={playable && (menuOpen || market) ? 'never' : 'always'}
           shadows={isMobileViewport() ? true : 'soft'}
-          dpr={isMobileViewport() ? Math.min(dpr, 1.5) : dpr}
+          dpr={isMobileViewport() ? Math.min(dpr, 2) : dpr}
           camera={{ fov: isPortraitViewport() ? 44 : 31, near: 0.4, far: 260, position: [0.2, 11.2, 28.5] }}
           gl={{ alpha: !playable, antialias: true, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           onCreated={({ gl }) => {
@@ -312,7 +311,6 @@ export function ParkPage({
           role="img"
           aria-label="Cozy Matcha Park diorama with playable Matcha Owner, Grocer, high-fidelity Matcha Kiosk, arched bridge, and flowing reflective water"
         >
-          {playable && <ClarityR3FMirror targetRef={clarityMirrorRef} />}
           <PerformanceMonitor
             onDecline={() => setDpr(value => Math.max(isMobileViewport() ? 1 : 0.75, value - 0.25))}
             onIncline={() => setDpr(value => Math.min(getSceneDpr(playable)[1], value + 0.25))}
@@ -378,7 +376,7 @@ export function ParkPage({
           <div className={`river-invite${packed ? ' is-delivery' : isPro ? ' is-market' : intro ? ' is-pro-intro' : ''}`}>
             {packed ? <>
               <strong>{riding ? `3rd-person delivery → ${activeDest.name}` : `Hop on your bike to deliver to ${activeDest.name}`}</strong>
-              <button onClick={() => useGameStore.getState().cancelDelivery()}>Cancel</button>
+              <button aria-label="Dismiss bike delivery order" onClick={() => useGameStore.getState().cancelDelivery()}>×</button>
             </> : isPro ? <strong>Farmer’s Market Square · {marketOpen(inGameMinutes) ? 'Open until 6 PM' : 'Opens at 8 AM'} far across the bridge</strong>
               : intro && <>
                 <button onClick={() => useGameStore.getState().openMenu('premium')}>Explore PRO → Farmer’s Market &amp; bike deliveries</button>

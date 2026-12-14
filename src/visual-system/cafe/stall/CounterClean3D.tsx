@@ -515,29 +515,6 @@ export function CounterCleanStation({
                   depthWrite={false}
                 />
               </mesh>
-              {/* Small satellite splash droplets around each puddle */}
-              {[0, 1, 2].map(d => {
-                const a = d * 2.1 + i
-                const r = mess.radius * (1.12 + d * 0.14)
-                return (
-                  <mesh
-                    key={d}
-                    position={[Math.cos(a) * r, 0.001, Math.sin(a) * r * 0.8]}
-                    rotation={[-Math.PI / 2, 0, 0]}
-                    renderOrder={2}
-                  >
-                    <circleGeometry args={[0.036 + (d % 2) * 0.018, 14]} />
-                    <meshPhysicalMaterial
-                      color={mess.color}
-                      transparent
-                      opacity={0.82}
-                      roughness={mess.kind === 'powder-dust' ? 0.92 : 0.12}
-                      clearcoat={mess.gloss}
-                      depthWrite={false}
-                    />
-                  </mesh>
-                )
-              })}
             </>
           )}
         </group>

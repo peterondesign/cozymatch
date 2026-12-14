@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { playSfx } from '../../../sfx'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 import { Merger, canvas, contactShadow, drawIcon, floorTexture, glowSprite, mats, mulberry, PLAQUE, rbox, tex, xf } from './kit'
@@ -14,7 +13,6 @@ import { SHELF_CAPACITY, useGrocerStore } from '../../../store'
 import { useGameStore } from '../../../game/gameStore'
 import { buildGrocerShopkeeper, type GrocerShopkeeperRig } from './shopkeeper'
 import { isNight, markSceneReady, saveNight } from '../../../sceneLifecycle'
-import { createClarityCanvasMirror } from '../../../clarityCanvasMirror'
 import { frameReporter, ResolutionBudget } from '../../../renderPerformance'
 import { useSceneLighting } from '../../../sceneLighting'
 import { navigateToScene } from '../../../navigation'
@@ -39,8 +37,8 @@ const DEV = import.meta.env.DEV || params.has('dev')
 
 const isMobile = window.innerWidth <= 760 || window.matchMedia?.('(pointer: coarse)').matches === true
 const resolution = new ResolutionBudget(
-  isMobile ? Math.min(1.5, devicePixelRatio || 1) : Math.min(2, devicePixelRatio || 1),
-  isMobile ? 1 : 0.6,
+  isMobile ? Math.min(2, devicePixelRatio || 1) : Math.min(2, devicePixelRatio || 1),
+  isMobile ? 1 : 0.75,
 )
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: isMobile ? 'default' : 'high-performance' })
 renderer.domElement.addEventListener('webglcontextlost', event => {
@@ -55,15 +53,7 @@ renderer.shadowMap.autoUpdate = false
 renderer.outputColorSpace = THREE.SRGBColorSpace
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 0.92
-const clarityMirrorImg = document.createElement('img')
-clarityMirrorImg.className = 'cozy-clarity-canvas-mirror'
-clarityMirrorImg.setAttribute('data-clarity-unmask', 'true')
-clarityMirrorImg.setAttribute('aria-hidden', 'true')
-clarityMirrorImg.alt = ''
-clarityMirrorImg.hidden = true
 app.prepend(renderer.domElement)
-app.prepend(clarityMirrorImg)
-const clarityMirror = createClarityCanvasMirror(renderer.domElement, clarityMirrorImg)
 
 const scene = new THREE.Scene()
 scene.background = new THREE.Color('#e9c48c')
@@ -177,32 +167,61 @@ const PRESETS = {
   day: { bg: '#e9c48c', fog: '#f1cf9c', sky: '#fff0d8', ground: '#c48a55', hemi: 0.8, key: '#ffe0b0', keyI: 2.1, bounce: 0.5, env: 0.55, exposure: 0.92, lamp: 14, lampColor: '#ffcb7a', pane: '#ffe9bb', lantern: 2.2, window: 1, lampGlow: 1 },
   night: { bg: '#0e1430', fog: '#141a3a', sky: '#7d8fd0', ground: '#3d2f48', hemi: 0.3, key: '#7f97f0', keyI: 0.32, bounce: 0.08, env: 0.08, exposure: 0.95, lamp: 34, lampColor: '#ffb45e', pane: '#32447f', lantern: 4.5, window: 0.25, lampGlow: 1.5 },
 }
-let night = false
-function setNight(on: boolean) {
-  night = on
-  const p = on ? PRESETS.night : PRESETS.day
-  const settings = useSceneLighting.getState().profiles.grocer[on ? 'night' : 'day']
-  ;(scene.background as THREE.Color).set(p.bg)
-  ;(scene.fog as THREE.Fog).color.set(settings.fogColor)
-  hemi.color.set(settings.ambientColor); hemi.groundColor.set(p.ground); hemi.intensity = p.hemi * settings.ambient
-  key.color.set(settings.sunColor); key.intensity = p.keyI * settings.sun
-  bounce.intensity = p.bounce * settings.ambient
-  scene.environmentIntensity = p.env * settings.environment
-  renderer.toneMappingExposure = p.exposure * settings.exposure
-  renderer.domElement.style.filter = `saturate(${settings.saturation}) contrast(${settings.contrast})`
-  for (const l of lamps) { l.intensity = p.lamp * 2 * settings.lamps; l.color.set(p.lampColor) }
-  for (const light of overheadLights) light.intensity = (on ? 1.8 : 0.12) * settings.lamps
-  diffuser.emissiveIntensity = (on ? 3.2 : 0.12) * settings.lamps
-  getPaneMaterial().color.set(p.pane)
-  fm.lanternGlass.emissiveIntensity = p.lantern * settings.lamps
+let night = isNight()
+let nightTarget = night ? 1 : 0
+let nightBlend = nightTarget
+const nightColor = new THREE.Color()
+const nightFrom = new THREE.Color()
+const nightTo = new THREE.Color()
+function applyNightBlend(k: number) {
+  const day = PRESETS.day
+  const dark = PRESETS.night
+  const daySettings = useSceneLighting.getState().profiles.grocer.day
+  const nightSettings = useSceneLighting.getState().profiles.grocer.night
+  const lerpSetting = (key: 'exposure' | 'sun' | 'ambient' | 'environment' | 'lamps' | 'grocerLight' | 'saturation' | 'contrast') =>
+    THREE.MathUtils.lerp(daySettings[key], nightSettings[key], k)
+
+  nightColor.copy(nightFrom.set(day.bg)).lerp(nightTo.set(dark.bg), k)
+  ;(scene.background as THREE.Color).copy(nightColor)
+  nightColor.copy(nightFrom.set(daySettings.fogColor)).lerp(nightTo.set(nightSettings.fogColor), k)
+  ;(scene.fog as THREE.Fog).color.copy(nightColor)
+  nightColor.copy(nightFrom.set(daySettings.ambientColor)).lerp(nightTo.set(nightSettings.ambientColor), k)
+  hemi.color.copy(nightColor)
+  hemi.groundColor.copy(nightFrom.set(day.ground)).lerp(nightTo.set(dark.ground), k)
+  hemi.intensity = THREE.MathUtils.lerp(day.hemi, dark.hemi, k) * lerpSetting('ambient')
+  nightColor.copy(nightFrom.set(daySettings.sunColor)).lerp(nightTo.set(nightSettings.sunColor), k)
+  key.color.copy(nightColor)
+  key.intensity = THREE.MathUtils.lerp(day.keyI, dark.keyI, k) * lerpSetting('sun')
+  bounce.intensity = THREE.MathUtils.lerp(day.bounce, dark.bounce, k) * lerpSetting('ambient')
+  scene.environmentIntensity = THREE.MathUtils.lerp(day.env, dark.env, k) * lerpSetting('environment')
+  renderer.toneMappingExposure = THREE.MathUtils.lerp(day.exposure, dark.exposure, k) * lerpSetting('exposure')
+  renderer.domElement.style.filter = `saturate(${lerpSetting('saturation')}) contrast(${lerpSetting('contrast')})`
+  const lampSettings = lerpSetting('lamps')
+  for (const l of lamps) {
+    l.intensity = THREE.MathUtils.lerp(day.lamp * 2, dark.lamp * 2, k) * lampSettings
+    nightColor.copy(nightFrom.set(day.lampColor)).lerp(nightTo.set(dark.lampColor), k)
+    l.color.copy(nightColor)
+  }
+  for (const light of overheadLights) light.intensity = THREE.MathUtils.lerp(0.12, 1.8, k) * lampSettings
+  diffuser.emissiveIntensity = THREE.MathUtils.lerp(0.12, 3.2, k) * lampSettings
+  nightColor.copy(nightFrom.set(day.pane)).lerp(nightTo.set(dark.pane), k)
+  getPaneMaterial().color.copy(nightColor)
+  fm.lanternGlass.emissiveIntensity = THREE.MathUtils.lerp(day.lantern, dark.lantern, k) * lampSettings
   root.traverse(o => {
     const kind = o.userData.glowKind as string | undefined
     if (!kind) return
     const m = (o as THREE.Sprite).material as THREE.Material & { opacity: number }
-    m.opacity = Math.min(1, (o.userData.glowBase as number) * (kind === 'window' ? p.window : p.lampGlow * settings.lamps))
+    const windowOpacity = THREE.MathUtils.lerp(day.window, dark.window, k)
+    const lampOpacity = THREE.MathUtils.lerp(day.lampGlow, dark.lampGlow, k) * lampSettings
+    m.opacity = Math.min(1, (o.userData.glowBase as number) * (kind === 'window' ? windowOpacity : lampOpacity))
   })
   reflectionRevision++
 }
+function setNight(on: boolean) {
+  night = on
+  nightTarget = on ? 1 : 0
+}
+applyNightBlend(nightBlend)
 
 /* ---------- shell: floor, walls, ceiling, door ---------- */
 function buildShell() {
@@ -218,49 +237,6 @@ function buildShell() {
   floor.name = 'Glossy tiled floor'
   root.add(floor)
 
-  if (!params.has('noreflect') && !isMobile) {
-    const shader = {
-      name: 'SoftFloorReflector',
-      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, strength: { value: 0.3 } },
-      vertexShader: (Reflector as unknown as { ReflectorShader: { vertexShader: string } }).ReflectorShader.vertexShader,
-      fragmentShader: `
-        uniform vec3 color; uniform sampler2D tDiffuse; uniform float strength; varying vec4 vUv;
-        void main() {
-          vec2 uv = vUv.xy / vUv.w;
-          vec3 acc = vec3(0.0);
-          for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) acc += texture2D(tDiffuse, uv + vec2(float(i), float(j)) * 0.008).rgb;
-          gl_FragColor = vec4(acc / 9.0 * color, strength);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    }
-    const mirror = new Reflector(new THREE.PlaneGeometry(ROOM.halfW * 2, LEN), { textureWidth: 320, textureHeight: 240, color: new THREE.Color('#ffe6cc'), clipBias: 0.003, shader })
-    mirror.rotation.x = -Math.PI / 2
-    mirror.position.set(0, 0.006, CZ)
-    const material = mirror.material as THREE.ShaderMaterial
-    material.transparent = true; material.depthWrite = false
-    const renderReflection = mirror.onBeforeRender.bind(mirror)
-    let updated = -Infinity
-    let revision = -1
-    const lastView = new THREE.Matrix4()
-    const hidden: THREE.Object3D[] = []
-    mirror.onBeforeRender = (r, s, c, g, mat, grp) => {
-      const now = performance.now()
-      if (revision === reflectionRevision && (lastView.equals(c.matrixWorld) || now - updated < 150)) return
-      lastView.copy(c.matrixWorld)
-      updated = now
-      revision = reflectionRevision
-      hidden.length = 0
-      if (cart.visible) hidden.push(cart)
-      if (animated.clerk?.visible) hidden.push(animated.clerk)
-      for (const flight of flights) if (flight.obj.visible) hidden.push(flight.obj)
-      for (const object of hidden) object.visible = false
-      try { renderReflection(r, s, c, g, mat, grp) }
-      finally { for (const object of hidden) object.visible = true }
-    }
-    mirror.name = 'Soft floor reflection'
-    root.add(mirror)
-  }
 
   for (const sx of [-1, 1]) {
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(6.5, LEN * 0.85), new THREE.MeshBasicMaterial({ map: glowSprite('rgba(255,205,130,1)'), transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }))
@@ -920,6 +896,8 @@ function updateZones() {
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05)
   const t = clock.elapsedTime
+  nightBlend = THREE.MathUtils.damp(nightBlend, nightTarget, 1.25, dt)
+  applyNightBlend(nightBlend)
   updatePlayer(dt)
   updateZones()
 
@@ -1003,7 +981,6 @@ renderer.setAnimationLoop(() => {
   const milliseconds = now - previousFrame
   previousFrame = now
   frame()
-  clarityMirror.onAfterRender()
   reportGrocerReady()
   if (resolution.sample(milliseconds)) renderer.setPixelRatio(resolution.ratio)
   reportFrame(milliseconds)
@@ -1062,8 +1039,6 @@ return () => {
   window.removeEventListener('cozy-theme-change', onThemeChange)
   unsubLighting()
   renderer.setAnimationLoop(null)
-  clarityMirror.dispose()
-  clarityMirrorImg.remove()
   renderer.forceContextLoss()
   renderer.dispose()
   renderer.domElement.remove()

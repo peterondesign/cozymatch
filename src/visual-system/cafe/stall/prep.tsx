@@ -14,6 +14,7 @@ import { lathe } from './geometry'
 import { Mat } from './look'
 import { currentDrink, currentStep, nowSeconds, type PrepState } from './prepState'
 import { STATION, VESSELS, carryVessel, clampInsideVessel, liquidRadius, liquidSurface, vesselOffset } from './vessels'
+import { createProduce, type ProduceId } from '../../grocer/shop/produce'
 
 const MAX_ICE = 8
 const MAX_FRUIT = 12
@@ -109,12 +110,18 @@ function createColumnMaterial() {
         `#include <color_fragment>
         float swirl = sin(vAngle * 4.0 + vY * 18.0 + uTime * 0.7) * 0.5 + 0.5;
         float plume = (0.035 + 0.038*uFlow)*sin(3.0*vAngle + uTime*0.48 + swirl) + 0.015*sin(vAngle*9.0 - uTime*0.38);
-        float band1 = smoothstep(uSplit - 0.072, uSplit + 0.072, vY + plume);
+        float band1 = smoothstep(uSplit - 0.038, uSplit + 0.038, vY + plume);
         vec3 col = mix(uBottom, uMid, band1);
         col = mix(col, mix(uBottom, uMid, swirl), (1.0 - abs(band1 * 2.0 - 1.0)) * 0.55);
-        float band2 = smoothstep(uSplitMid - 0.09, uSplitMid + 0.07, vY - plume + 0.03*swirl);
+        float band2 = smoothstep(uSplitMid - 0.055, uSplitMid + 0.045, vY - plume + 0.03*swirl);
         col = mix(col, uTop, band2);
         col = mix(col, mix(uMid, uTop, swirl), (1.0 - abs(band2 * 2.0 - 1.0)) * 0.6);
+        // Fine vertical highlights and crisp band edges make layered drinks read through the glass.
+        float ribbonHighlight = pow(max(0.0, cos(vAngle * 2.0 - 1.72)), 7.0);
+        float bandEdge1 = 1.0 - smoothstep(0.006, 0.022, abs(vY - uSplit - plume));
+        float bandEdge2 = 1.0 - smoothstep(0.006, 0.022, abs(vY - uSplitMid + plume));
+        col = mix(col, mix(col, vec3(1.0, 0.98, 0.92), 0.38), bandEdge1 * 0.38 + bandEdge2 * 0.38);
+        col += vec3(0.055, 0.065, 0.070) * ribbonHighlight * (0.35 + smoothstep(0.25, 0.95, vY));
         // Thick viscous golden honey coils hugging the lower glass
         float ribbon = sin(vAngle * 3.0 + vY * 16.0 - uTime * 0.9);
         float honeyBase = 1.0 - smoothstep(0.0, 0.38, vY);
@@ -124,15 +131,11 @@ function createColumnMaterial() {
         col = mix(col, uPulpColor * 0.78, uPulp * smoothstep(0.68, 0.96, fleck) * (1.0 - band1) * 0.55);
         float foamBand = max(vCap, smoothstep(1.0 - max(0.001,0.18 * uFoam), 1.0, vY));
         col = mix(col, uFoamColor, clamp(uFoam * 1.45, 0.0, 1.0) * foamBand);
-        vec2 cells = vDisk * 27.0 + 0.28*sin(vDisk.yx*15.0 + uTime*0.6);
-        float seed = fract(sin(dot(floor(cells),vec2(41.61,79.21))) * 4312.7);
-        float bubble = length(fract(cells)-0.5);
-        float beads = 1.0-smoothstep(0.025,0.08,abs(bubble-seed*0.36));
         float radius = length(vDisk);
         float impact = length(vDisk - vec2(0.56,0.0));
         float wave = sin(impact*33.0 - uTime*14.0) * exp(-impact*2.0) * uFlow;
         float edge = smoothstep(0.89,1.0,radius);
-        col += vCap * (0.22*beads*(uFoam + edge*0.6) + 0.19*edge + 0.11*wave);
+        col += vCap * (0.19*edge + 0.11*wave);
         col += vCap * (1.0-smoothstep(0.0,0.035,abs(radius-0.945))) * 0.21;
         float seedCell = sin(vAngle*61.0 + 6.0*sin(vY*65.0)) * cos(vY*103.0 + swirl*8.0);
         col = mix(col, uPulpColor * 0.41, uPulp * smoothstep(0.69,0.9,seedCell) * (1.0-smoothstep(0.0,uSplit+0.1,vY)));
@@ -174,6 +177,31 @@ function sieveMesh() {
 }
 
 // ── Geometry ────────────────────────────────────────────────────────────────
+
+const FRUIT_KINDS: FruitKind[] = ['strawberry', 'blueberry', 'peach', 'mango', 'watermelon', 'banana']
+
+/** A chef's knife blade lying along -Z: heel at the origin, spine on one side, belly curving to the tip. */
+function createChefBlade(): THREE.BufferGeometry {
+  const shape = new THREE.Shape()
+  shape.moveTo(-0.014, 0)
+  shape.lineTo(-0.014, 0.25)
+  shape.quadraticCurveTo(-0.012, 0.29, 0, 0.31)
+  shape.quadraticCurveTo(0.03, 0.25, 0.034, 0.12)
+  shape.lineTo(0.03, 0)
+  shape.closePath()
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.005, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 2, curveSegments: 16 })
+  geo.translate(0, 0, -0.0025)
+  geo.rotateX(-Math.PI / 2)
+  return geo
+}
+
+/** Swaps the grocer's 3D produce into a slot only when its fruit changes. */
+function showFruit(slot: THREE.Group, kind: FruitKind, models: Record<FruitKind, THREE.Group>) {
+  if (slot.userData.kind === kind) return
+  slot.clear()
+  slot.add(models[kind].clone())
+  slot.userData.kind = kind
+}
 
 function useVesselGeometry() {
   return useMemo(() => ({
@@ -226,6 +254,7 @@ function useVesselGeometry() {
       banana: createFruitGeometry('banana', 'slice'),
     } as Record<FruitKind, THREE.BufferGeometry>,
     stream: new THREE.CylinderGeometry(1, 0.76, 1, 18, 32, true).translate(0, -0.5, 0),
+    knifeBlade: createChefBlade(),
     pitcher: lathe(p => {
       p.moveTo(0, -0.32)
       p.lineTo(0.22, -0.32)
@@ -281,23 +310,84 @@ function toolWanted(prep: PrepState, active: boolean, actions: PrepActionKind[])
  */
 export function PrepStation({ prep, active }: { prep: PrepState; active: boolean }) {
   const geo = useVesselGeometry()
+  // Single pieces of the grocer's 3D produce, built once and cloned into slots as the drink needs them
+  const produceModels = useMemo(() => {
+    const models = {} as Record<FruitKind, THREE.Group>
+    for (const kind of FRUIT_KINDS) models[kind] = createProduce(kind as ProduceId, true)
+    return models
+  }, [])
+  const fruitSlots = useMemo(() => Array.from({ length: MAX_FRUIT }, () => new THREE.Group()), [])
+  const chopSlots = useMemo(() => Array.from({ length: 4 }, () => new THREE.Group()), [])
+  const chopBoardFruit = useMemo(() => new THREE.Group(), [])
   const column = useMemo(createColumnMaterial, [])
   const glassMaterial = useMemo(
     () => new THREE.MeshPhysicalMaterial({
-      color: '#f7fcff', transparent: true, opacity: 0.075, roughness: 0.02, metalness: 0, clearcoat: 1,
-      clearcoatRoughness: 0.02, specularIntensity: 1, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide,
+      color: '#f4fbff',
+      transparent: true,
+      opacity: 0.14,
+      roughness: 0.12,
+      metalness: 0,
+      transmission: 0.72,
+      thickness: 0.055,
+      ior: 1.46,
+      attenuationColor: new THREE.Color('#dff3ef'),
+      attenuationDistance: 0.9,
+      clearcoat: 1,
+      clearcoatRoughness: 0.04,
+      specularIntensity: 1.35,
+      envMapIntensity: 2.2,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+    [],
+  )
+  const frostMaterial = useMemo(
+    () => new THREE.MeshPhysicalMaterial({
+      color: '#edf8f4',
+      transparent: true,
+      opacity: 0,
+      roughness: 0.48,
+      metalness: 0,
+      transmission: 0.38,
+      thickness: 0.025,
+      ior: 1.38,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.16,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     }),
     [],
   )
   const iceMaterial = useMemo(
     () => new THREE.MeshPhysicalMaterial({
-      color: '#f2fbff', transparent: true, opacity: 0.46, roughness: 0.03, metalness: 0.04,
-      clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 1, envMapIntensity: 2.2, depthWrite: false,
+      color: '#d2f2fb',
+      transparent: true,
+      opacity: 0.82,
+      roughness: 0.12,
+      metalness: 0.03,
+      transmission: 0.16,
+      thickness: 0.12,
+      ior: 1.33,
+      clearcoat: 1,
+      clearcoatRoughness: 0.08,
+      specularIntensity: 1.45,
+      envMapIntensity: 2.8,
+      depthWrite: false,
+      depthTest: false,
+      side: THREE.DoubleSide,
     }),
     [],
   )
-  const fruitMaterial = useMemo(
-    () => new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 0.65, clearcoatRoughness: 0.18 }),
+  const cupMaterial = useMemo(
+    () => new THREE.MeshPhysicalMaterial({
+      color: '#f2eadb',
+      roughness: 0.28,
+      metalness: 0,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.12,
+      specularIntensity: 0.72,
+      envMapIntensity: 1.15,
+    }),
     [],
   )
   const handMaterials = useMemo(() => createPovHandMaterials(false), [])
@@ -338,15 +428,15 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
 
   const vesselGroup = useRef<THREE.Group>(null)
   const glass = useRef<THREE.Mesh>(null)
+  const frostShell = useRef<THREE.Mesh>(null)
+  const liquidRim = useRef<THREE.Mesh>(null)
   const cup = useRef<THREE.Mesh>(null)
   const liquid = useRef<THREE.Mesh>(null)
   const mound = useRef<THREE.Mesh>(null)
   const ice = useRef<THREE.InstancedMesh>(null)
   const spilledIce = useRef<THREE.InstancedMesh>(null)
   const fruit = useRef<THREE.Group>(null)
-  const dew = useRef<THREE.InstancedMesh>(null)
   const steam = useRef<THREE.Group>(null)
-  const cutGuide = useRef<THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>(null)
   const leaves = useRef<THREE.Group>(null)
   const sieve = useRef<THREE.Group>(null)
   const sievePile = useRef<THREE.Mesh>(null)
@@ -361,7 +451,6 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
   const chopStation = useRef<THREE.Group>(null)
   const chopLeftHand = useRef<THREE.Group>(null)
   const chopKnifeHand = useRef<THREE.Group>(null)
-  const chopFruitMesh = useRef<THREE.Mesh>(null)
   const chopSlices = useRef<THREE.Group>(null)
   const chopDrops = useRef<THREE.Group>(null)
 
@@ -414,25 +503,21 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
       liquid.current.position.y = spec.floor
     }
 
-    // Subtle condensation sheen on cold iced glasses
-    glassMaterial.roughness = prep.recipe.hot ? 0.02 : drink.ice > 0 ? 0.08 : 0.03
-    if (dew.current) {
-      const beads = dew.current
-      beads.visible = drink.ice > 0 && vessel === 'glass'
-      if (beads.visible && beads.count === 0) {
-        beads.count = 96
-        for (let i = 0; i < beads.count; i++) {
-          const angle = i * 2.4 + Math.sin(i * 7.51)
-          const y = 0.14 + 1.2 * (0.5 + 0.5*Math.sin(i*9.137))
-          const r = 0.406 + y * 0.052
-          scratch.dummy.position.set(r * Math.cos(angle), y, r * Math.sin(angle))
-          scratch.dummy.rotation.set(0, 0, 0)
-          scratch.dummy.scale.set(1, 1.35, 1).multiplyScalar(0.004 + 0.01 * (i % 5) / 4)
-          scratch.dummy.updateMatrix()
-          beads.setMatrixAt(i, scratch.dummy.matrix)
-        }
-        beads.instanceMatrix.needsUpdate = true
-      }
+    // Frosted cold glass, clear hot glass: both retain a crisp physical rim.
+    const frosted = !prep.recipe.hot && drink.ice > 0 && vessel === 'glass'
+    glassMaterial.roughness = frosted ? 0.24 : prep.recipe.hot ? 0.025 : 0.08
+    glassMaterial.opacity = frosted ? 0.18 : 0.10
+    glassMaterial.transmission = frosted ? 0.58 : 0.78
+    glassMaterial.thickness = frosted ? 0.075 : 0.035
+    if (frostShell.current) {
+      frostShell.current.visible = frosted
+      frostMaterial.opacity = frosted ? 0.11 : 0
+    }
+    if (liquidRim.current) {
+      const rimRadius = liquidRadius(vessel, drink.fill)
+      liquidRim.current.visible = vessel !== 'bowl' && drink.fill > 0.03
+      liquidRim.current.position.y = surface + 0.012
+      liquidRim.current.scale.setScalar(rimRadius / 0.39)
     }
     if (steam.current) {
       steam.current.visible = prep.recipe.hot && drink.fill > 0.05
@@ -494,18 +579,19 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
             const floatY = drink.fill > 0.05 ? surface - 0.015 - Math.floor(i / 3) * 0.145 + Math.sin(t * 1.8 + i) * 0.012 : stack
             const restY = Math.min(top - 0.13, Math.max(stack, floatY))
             const [cx, cz] = clampInsideVessel(vessel, rx, rz, restY, 0.115)
+            const visibleZ = cz + (vessel === 'glass' ? 0.18 : 0.025)
             const k = Math.min(1, (now - piece.t0) / FALL_TIME)
             scratch.dummy.position.set(
               THREE.MathUtils.lerp(piece.fromX, cx, k),
               THREE.MathUtils.lerp(dropY, restY, k * k),
-              THREE.MathUtils.lerp(0, cz, k),
+              THREE.MathUtils.lerp(0, visibleZ, k),
             )
             const drift = drink.fill > 0.05 ? 0.12 * Math.sin(t * 1.3 + i) : 0
             scratch.dummy.rotation.set(i * 0.7 + (1 - k) * 3 + drift, i * 1.3 + drift, i * 0.4)
             scratch.dummy.scale.set(
-              0.9 + ((i * 37) % 10) * 0.024,
-              0.88 + ((i * 53) % 10) * 0.025,
-              0.9 + ((i * 19) % 10) * 0.024,
+              1.28 + ((i * 37) % 10) * 0.024,
+              1.24 + ((i * 53) % 10) * 0.025,
+              1.28 + ((i * 19) % 10) * 0.024,
             )
           }
           scratch.dummy.updateMatrix()
@@ -543,14 +629,14 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
 
     if (fruit.current) {
       for (let i = 0; i < MAX_FRUIT; i++) {
-        const mesh = fruit.current.children[i] as THREE.Mesh
+        const mesh = fruit.current.children[i] as THREE.Group
         const piece = s.fruit[i]
         const info = fruitPieces[i]
         if (!piece || !info) {
           mesh.visible = false
         } else {
           mesh.visible = true
-          mesh.geometry = geo.slicedFruits[info.kind]
+          showFruit(mesh, info.kind, produceModels)
           const [rx, rz] = spot(i)
           const garnish = vessel === 'glass' && drink.fill > 0.7 && i === fruitPieces.length - 1
           const restY = garnish ? surface + 0.045 : spec.floor + 0.14 + Math.floor(i / 4) * 0.075
@@ -558,11 +644,12 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
           const pieceRadius = 0.095 * (1 + crush * 0.25)
           const [cx, cz] = garnish ? [0.24, 0.12]
             : clampInsideVessel(vessel, rx * (vessel === 'bowl' ? 0.8 : 1), rz, restY, pieceRadius)
+          const visibleZ = cz + (vessel === 'glass' ? 0.08 : 0.02)
           const k = Math.min(1, (now - piece.t0) / FALL_TIME)
           scratch.dummy.position.set(
             THREE.MathUtils.lerp(piece.fromX, cx, k),
             THREE.MathUtils.lerp(0.17, restY, k) + Math.sin(k * Math.PI) * (top + 0.37) - crush * 0.025,
-            THREE.MathUtils.lerp(0, cz, k),
+            THREE.MathUtils.lerp(0, visibleZ, k),
           )
           if (garnish) scratch.dummy.rotation.set(-0.5, -0.3, -0.55)
           else scratch.dummy.rotation.set(i * 0.9, i * 1.7, (1 - k) * 2)
@@ -673,40 +760,31 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
     if (chopStation.current && chopK > 0.01) {
       const cutElapsed = now - prep.beat
       const cutPulse = Math.sin(Math.min(1, Math.max(0, cutElapsed / 0.21)) * Math.PI)
-      if (cutGuide.current) {
-        cutGuide.current.material.color.set(Math.abs(prep.aim) <= 0.52 ? '#86ff84' : '#fff4d1')
-        cutGuide.current.position.x = -0.06 + prep.aim * 0.18
-        cutGuide.current.visible = cutElapsed > 0.22 && chopK > 0.95
-      }
       const fruitKind: FruitKind = step?.fruit ?? 'strawberry'
+      showFruit(chopBoardFruit, fruitKind, produceModels)
       if (chopLeftHand.current) {
         // Left claw-grip hand steadily inches back along the fruit as slices are cut
         chopLeftHand.current.position.set(-0.18 - prep.progress * 0.08, 0.145 + cutPulse * 0.008, 0.12)
       }
       if (chopKnifeHand.current) {
         // Rocking culinary chop motion with authentic wrist pivot
-        chopKnifeHand.current.position.set(-0.035 + prep.aim * 0.18, 0.54 - cutPulse * 0.28, 0.22)
+        chopKnifeHand.current.position.set(-0.035 + prep.aim * 0.18, 0.42 - cutPulse * 0.26, 0.22)
         chopKnifeHand.current.rotation.set(-0.16 + cutPulse * 0.26, -0.14, -0.05 + cutPulse * 0.06)
       }
-      if (chopFruitMesh.current) {
-        const targetGeo = geo.wholeFruits[fruitKind]
-        if (chopFruitMesh.current.geometry !== targetGeo) chopFruitMesh.current.geometry = targetGeo
-        const rem = Math.max(0.45, 1 - prep.progress * 0.52)
-        chopFruitMesh.current.scale.set(1.25 * rem, 1.25, 1.25)
-        chopFruitMesh.current.rotation.x = fruitKind === 'strawberry' ? -1.18 : 0
-      }
-      if (chopSlices.current) {
-        const sliceGeo = geo.slicedFruits[fruitKind]
-        const sliced = Math.floor(prep.progress * (step?.count ?? 4) + 0.01)
-        chopSlices.current.children.forEach((child, idx) => {
-          const jump = Math.min(1, Math.max(0, (cutElapsed - 0.09) / 0.33))
-          child.visible = idx === sliced - 1 && jump < 1
-          child.position.set(0.06 + jump * 0.27, 0.15 + Math.sin(jump * Math.PI) * 0.12, 0.06)
-          child.rotation.x = 0.36 + jump * 1.1
-          const mesh = child as THREE.Mesh
-          if (mesh.geometry !== sliceGeo) mesh.geometry = sliceGeo
-        })
-      }
+      // The whole fruit shrinks as it is cut; each completed cut lands a piece beside the blade
+      chopBoardFruit.scale.setScalar(Math.max(0.55, 1 - prep.progress * 0.4))
+      chopBoardFruit.rotation.set(0, prep.progress * 0.5, 0)
+      const cut = Math.floor(prep.progress * (step?.count ?? 4) + 0.01)
+      chopSlots.forEach((slot, idx) => {
+        showFruit(slot, fruitKind, produceModels)
+        const flying = idx === cut - 1 && cutElapsed < 0.42
+        const landed = idx < cut - (flying ? 1 : 0)
+        slot.visible = landed || flying
+        const jump = flying ? Math.min(1, Math.max(0, (cutElapsed - 0.09) / 0.33)) : 1
+        slot.position.set(0.1 + idx * 0.09 + jump * 0.05, 0.13 + Math.sin(jump * Math.PI) * 0.1, 0.02 + (idx % 2 ? 0.04 : -0.03))
+        slot.rotation.set(0.2, idx * 0.7, 0.2)
+        slot.scale.setScalar(0.8)
+      })
       if (chopDrops.current) {
         const showDrops = cutElapsed >= 0.09 && cutElapsed < 0.43
         chopDrops.current.visible = showDrops
@@ -747,19 +825,20 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
           <meshStandardMaterial color="#ffffff" transparent opacity={0.6} roughness={0.05} />
         </mesh>
       </mesh>
-      <mesh ref={cup} geometry={geo.cup} castShadow receiveShadow>
-        <Mat role="ceramic" tex="ceramic" />
+      <mesh ref={frostShell} geometry={geo.glass} material={frostMaterial} visible={false} renderOrder={4} />
+      <mesh ref={liquidRim} rotation={[Math.PI / 2, 0, 0]} renderOrder={5} visible={false}>
+        <torusGeometry args={[0.39, 0.012, 8, 64]} />
+        <meshPhysicalMaterial color="#fffdf4" transparent opacity={0.82} roughness={0.08} transmission={0.3} depthWrite={false} />
+      </mesh>
+      <mesh ref={cup} geometry={geo.cup} material={cupMaterial} castShadow receiveShadow>
       </mesh>
       <mesh ref={mound} geometry={geo.mound} castShadow>
         <Mat role="powder" />
       </mesh>
-      <instancedMesh ref={ice} args={[geo.ice, iceMaterial, MAX_ICE]} frustumCulled={false} renderOrder={2} />
+      <instancedMesh ref={ice} args={[geo.ice, iceMaterial, MAX_ICE]} frustumCulled={false} renderOrder={9} />
       <group ref={fruit}>
-        {Array.from({ length: MAX_FRUIT }, (_, i) => <mesh key={i} geometry={geo.piece} material={fruitMaterial} visible={false} castShadow />)}
+        {fruitSlots.map((slot, i) => <primitive key={i} object={slot} />)}
       </group>
-      <instancedMesh ref={dew} args={[undefined, iceMaterial, 96]} count={0} frustumCulled={false} renderOrder={5}>
-        <sphereGeometry args={[1, 8, 6]} />
-      </instancedMesh>
       <group ref={steam}>
         {[0, 1, 2, 3].map(i => <mesh key={i}>
           <sphereGeometry args={[1, 12, 10]} />
@@ -864,7 +943,7 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
         </mesh>
 
         {/* Anatomically sculpted left barista hand + claw-grip fingers + thumb + tapered sleeve */}
-        <group ref={chopLeftHand} position={[-0.18, 0.145, 0.12]} rotation={[0.08, 0.26, -0.05]}>
+        <group ref={chopLeftHand} position={[-0.18, 0.145, 0.12]} rotation={[0.08, 0.26, -0.05]} scale={1}>
           <mesh geometry={geo.leftHand.sleeve} material={handMaterials.sleeve} castShadow />
           <mesh geometry={geo.leftHand.cuff} material={handMaterials.cuff} castShadow />
           <mesh geometry={geo.leftHand.skin} material={handMaterials.skin} castShadow />
@@ -872,67 +951,32 @@ export function PrepStation({ prep, active }: { prep: PrepState; active: boolean
         </group>
 
         {/* Realistic sculpted whole fruit resting on the chopping board */}
-        <mesh ref={chopFruitMesh} geometry={geo.wholeFruits.strawberry} material={fruitMaterial} position={[-0.08, 0.16, 0.02]} castShadow />
-        <mesh ref={cutGuide} position={[-0.06, 0.35, 0.02]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={6}>
-          <planeGeometry args={[0.016, 0.38]} />
-          <meshBasicMaterial transparent opacity={0.9} depthTest={false} depthWrite={false} />
-        </mesh>
+        <group position={[-0.08, 0.13, 0.02]}>
+          <primitive object={chopBoardFruit} />
+        </group>
 
-        {/* Realistic fresh slices accumulating beside the blade */}
+        {/* Finished pieces that land beside the blade as each cut completes */}
         <group ref={chopSlices}>
-          {[0, 1, 2, 3].map(i => (
-            <mesh
-              key={i}
-              geometry={geo.slicedFruits.strawberry}
-              material={fruitMaterial}
-              position={[0.16 + i * 0.095, 0.105, 0.02 + (i % 2 === 0 ? -0.035 : 0.035)]}
-              rotation={[0.25, i * 0.45, 0.3]}
-              scale={1.15}
-              visible={false}
-              castShadow
-            />
-          ))}
+          {chopSlots.map((slot, i) => <primitive key={i} object={slot} />)}
         </group>
 
-        {/* Juicy splash droplets bursting out on every knife chop */}
-        <group ref={chopDrops} visible={false}>
-          {[0, 1, 2, 3, 4, 5].map(i => (
-            <mesh key={i}>
-              <sphereGeometry args={[0.022, 8, 6]} />
-              <meshStandardMaterial color="#e04a5c" roughness={0.12} transparent opacity={0.9} />
-            </mesh>
-          ))}
-        </group>
 
         {/* Right barista hand + 4 curled fingers + thumb gripping a forged walnut-handle Santoku chef's knife */}
         <group ref={chopKnifeHand} position={[0.06, 0.28, 0.08]}>
-          {/* Forged satin stainless-steel Santoku blade + gleaming beveled edge */}
-          <mesh position={[0, -0.095, -0.17]} rotation={[0.06, 0, 0]} castShadow>
-            <boxGeometry args={[0.01, 0.125, 0.42]} />
-            <meshStandardMaterial color="#e8eef3" metalness={0.9} roughness={0.16} />
+          {/* Chef's knife: steel blade, bolster, then the walnut handle the hand grips */}
+          <mesh geometry={geo.knifeBlade} position={[0, -0.045, 0]} castShadow>
+            <meshPhysicalMaterial color="#d9e1e7" metalness={0.7} roughness={0.2} clearcoat={0.8} clearcoatRoughness={0.06} envMapIntensity={1.4} />
           </mesh>
-          <mesh position={[0, -0.155, -0.17]} rotation={[0.06, 0, 0]}>
-            <boxGeometry args={[0.012, 0.012, 0.41]} />
-            <meshStandardMaterial color="#ffffff" metalness={0.95} roughness={0.08} />
+          <mesh position={[0, -0.045, 0.012]} castShadow>
+            <boxGeometry args={[0.042, 0.034, 0.02]} />
+            <meshStandardMaterial color="#c4ccd3" metalness={0.8} roughness={0.25} />
           </mesh>
-          {/* Steel bolster */}
-          <mesh position={[0, -0.055, 0.035]} castShadow>
-            <boxGeometry args={[0.028, 0.058, 0.038]} />
-            <meshStandardMaterial color="#cfd7df" metalness={0.85} roughness={0.22} />
-          </mesh>
-          {/* Dark walnut handle + brass rivets */}
-          <mesh position={[0, -0.045, 0.155]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-            <cylinderGeometry args={[0.026, 0.031, 0.24, 14]} />
+          <mesh position={[0, -0.045, 0.1]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.02, 0.026, 0.18, 18]} />
             <Mat role="woodDark" tex="wood" />
           </mesh>
-          {[0.1, 0.16, 0.22].map(rz => (
-            <mesh key={rz} position={[0, -0.045, rz]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.006, 0.006, 0.058, 8]} />
-              <meshStandardMaterial color="#d8a94a" metalness={0.8} roughness={0.25} />
-            </mesh>
-          ))}
           {/* Anatomically sculpted right hand gripping knife handle + tapered sleeve */}
-          <group position={[0.02, -0.01, 0.17]} rotation={[0.05, -0.12, 0.06]}>
+          <group position={[0.01, -0.03, 0.1]} rotation={[0.05, -0.12, 0.06]} scale={1}>
             <mesh geometry={geo.rightHand.sleeve} material={handMaterials.sleeve} castShadow />
             <mesh geometry={geo.rightHand.cuff} material={handMaterials.cuff} castShadow />
             <mesh geometry={geo.rightHand.skin} material={handMaterials.skin} castShadow />

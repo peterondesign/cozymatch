@@ -2,7 +2,6 @@ import { PerformanceMonitor } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { markSceneReady } from '../../sceneLifecycle'
-import { ClarityR3FMirror } from '../../clarityCanvasMirror'
 import { getSceneDpr, isMobileViewport, isPortraitViewport } from '../../mobilePerf'
 import '../ui/styles.css'
 import './garden.css'
@@ -274,7 +273,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
           <Canvas
             frameloop={playable && menuOpen ? 'never' : 'always'}
             shadows={isMobileViewport() ? true : 'soft'}
-            dpr={isMobileViewport() ? Math.min(dpr, 1.5) : dpr}
+            dpr={isMobileViewport() ? Math.min(dpr, 2) : dpr}
             camera={{ fov: isPortraitViewport() ? 44 : 32, near: 0.2, far: 60, position: playable ? [0, 3.9, 8.6] : [0, 3.2, 6.8] }}
             gl={{ alpha: !playable, antialias: true, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
             onCreated={({ gl }) => {
@@ -290,7 +289,6 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
             role="img"
             aria-label={playable ? `Garden planter with ${selectedDef?.name} (${selectedStageLabel})` : `Garden planter box showing 5 stages of ${current.name}`}
           >
-            {playable && <ClarityR3FMirror targetRef={clarityMirrorRef} />}
             <PerformanceMonitor
               onDecline={() => setDpr(value => Math.max(isMobileViewport() ? 1 : 0.75, value - 0.25))}
               onIncline={() => setDpr(value => Math.min(getSceneDpr(playable)[1], value + 0.25))}
