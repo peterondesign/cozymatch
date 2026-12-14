@@ -225,7 +225,12 @@ function mangoes(m: Merger, single = false) {
   const rand = mulberry(55)
   const blush = new THREE.Vector3(0.5, 0.4, 0.7).normalize()
   for (const p of solo(dome(rand, 7, 0.95, 0.4, 0.38), single)) {
-    const geo = colorize(SPH_HI.clone(), (pos, n) => mix(col('#f6b01c'), col('#ec6a20'), Math.max(0, n.dot(blush)) * 1.1 - 0.1))
+    const geo = colorize(SPH_HI.clone(), (pos, n) => {
+      const blushAmount = single
+        ? Math.max(0, n.dot(blush)) * 1.45
+        : Math.max(0, n.dot(blush)) * 1.1 - 0.1
+      return mix(col(single ? '#f7c21b' : '#f6b01c'), col(single ? '#df5922' : '#ec6a20'), blushAmount)
+    })
     const pos = geo.attributes.position
     for (let i = 0; i < pos.count; i += 1) pos.setX(i, pos.getX(i) + 0.14 * pos.getY(i) * pos.getY(i) - 0.04)
     geo.computeVertexNormals()
@@ -244,7 +249,7 @@ function peaches(m: Merger, single = false) {
   for (const p of solo(dome(rand, 8, 0.95, 0.42, 0.36), single)) {
     const geo = colorize(SPH_HI.clone(), (pos, n) => {
       const t = Math.max(0, n.x * 0.6 + n.y * 0.25 + n.z * 0.35)
-      return mix(col('#f9b47c'), col('#ea6a5c'), t * 1.2 + Math.sin(pos.y * 3) * 0.05)
+      return mix(col(single ? '#ffc98a' : '#f9b47c'), col(single ? '#df5b4e' : '#ea6a5c'), t * (single ? 1.45 : 1.2) + Math.sin(pos.y * 3) * 0.05)
     })
     const pos = geo.attributes.position
     for (let i = 0; i < pos.count; i += 1) {
@@ -264,7 +269,12 @@ function peaches(m: Merger, single = false) {
 }
 
 /* ---------- watermelon ---------- */
-function watermelons(m: Merger) {
+function watermelons(m: Merger, single = false) {
+  if (single) {
+    const whole = new THREE.SphereGeometry(1, 28, 20)
+    m.add(whole, melonMat, xf([0, 0.12, 0], [0.1, 0.5, 0.1], [0.32, 0.29, 0.32]))
+    return
+  }
   const whole = new THREE.SphereGeometry(1, 28, 20)
   m.add(whole, melonMat, xf([0.62, 0.42, -0.1], [0.1, 0.5, 0.1], [0.46, 0.42, 0.42]))
   m.add(whole, melonMat, xf([-0.5, 0.28, -0.4], [0, 1.2, 0], [0.3, 0.26, 0.26]))
@@ -433,7 +443,7 @@ export function createProduce(id: ProduceId, single = false): THREE.Group {
     case 'banana': bananas(m, single); break
     case 'mango': mangoes(m, single); break
     case 'peach': peaches(m, single); break
-    case 'watermelon': watermelons(m); break
+    case 'watermelon': watermelons(m, single); break
     case 'milk': milk(m, extras); break
     case 'water': water(m); break
     case 'honey': honey(m, extras); break
