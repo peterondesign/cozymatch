@@ -316,6 +316,7 @@ $$;
 
 -- ============================================================================
 -- RPC 4: Leaderboard ranked by total gold earned in last N hours (24 or 168)
+-- Excludes players who earned less than 50 gold within the window.
 -- ============================================================================
 create or replace function public.get_leaderboard(
   p_window_hours integer default 24
@@ -336,12 +337,13 @@ as $$
     p.display_name,
     p.avatar_id,
     p.current_level,
-    coalesce(sum(g.amount), 0)::bigint as gold_earned
+    sum(g.amount)::bigint as gold_earned
   from public.players p
-  left join public.gold_earnings g
+  inner join public.gold_earnings g
     on g.player_id = p.id
    and g.earned_at >= now() - make_interval(hours => greatest(1, least(720, coalesce(p_window_hours, 24))))
   group by p.id, p.display_name, p.avatar_id, p.current_level, p.updated_at
+  having sum(g.amount) >= 50
   order by gold_earned desc, p.current_level desc, p.updated_at desc
 $$;
 

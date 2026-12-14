@@ -17,6 +17,7 @@ import { resetSceneReady } from './sceneLifecycle'
 import { initIosLifecycle } from './native/iosBridge'
 import { initCrazyGames } from './crazyGames'
 import { captureInitialMarketingInfo } from './game/marketingInfo'
+import { LanguageSwitcher } from './i18n'
 import './styles.css'
 
 captureInitialMarketingInfo()
@@ -95,15 +96,19 @@ function App() {
   const isVisualSystem = visualScene !== null
   const scene = visualScene ?? playableScene
   return isVisualSystem ? (
-    <SceneErrorBoundary key={path} sceneName={path}>
-      <Suspense fallback={null}>{scene}</Suspense>
-    </SceneErrorBoundary>
+    <>
+      <SceneErrorBoundary key={path} sceneName={path}>
+        <Suspense fallback={null}>{scene}</Suspense>
+      </SceneErrorBoundary>
+      <LanguageSwitcher />
+    </>
   ) : (
     <MatchaLoader>
       <SceneErrorBoundary key={path} sceneName={path}>
         <Suspense fallback={null}>{scene}</Suspense>
       </SceneErrorBoundary>
       <GameOverlay />
+      <LanguageSwitcher />
     </MatchaLoader>
   )
 }

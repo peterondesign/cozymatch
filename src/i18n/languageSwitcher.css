@@ -1,0 +1,187 @@
+/* Subtle, dismissible top-right language switcher (all pages, mobile & desktop) */
+.cozy-lang-switcher {
+  position: fixed;
+  top: max(68px, calc(env(safe-area-inset-top) + 64px));
+  right: max(12px, calc(env(safe-area-inset-right) + 12px));
+  z-index: 900;
+  font-family: ui-rounded, "Nunito", "PingFang TC", "Noto Sans TC", "Trebuchet MS", system-ui, sans-serif;
+  pointer-events: auto;
+}
+
+.cozy-lang-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(217, 181, 126, 0.78);
+  background: rgba(255, 250, 240, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #5b3b23;
+  box-shadow: 0 2px 8px rgba(62, 37, 15, 0.14);
+  transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+  opacity: 0.86;
+}
+
+.cozy-lang-pill:hover,
+.cozy-lang-pill.is-open {
+  opacity: 1;
+  background: rgba(255, 250, 240, 0.96);
+  border-color: #c99d62;
+}
+
+.cozy-lang-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 6px 0 9px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: 800 11.5px/1 inherit;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.cozy-lang-globe {
+  opacity: 0.8;
+  flex-shrink: 0;
+}
+
+.cozy-lang-caret {
+  font-size: 9px;
+  opacity: 0.65;
+}
+
+.cozy-lang-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+  border: none;
+  border-left: 1px solid rgba(185, 142, 84, 0.28);
+  border-radius: 0 999px 999px 0;
+  background: transparent;
+  color: #8a6544;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.cozy-lang-dismiss:hover {
+  color: #4c2d17;
+  background: rgba(185, 142, 84, 0.14);
+}
+
+.cozy-lang-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 176px;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  border-radius: 14px;
+  border: 2px solid #d9b57e;
+  background: #fffaf0;
+  box-shadow: 0 10px 26px rgba(52, 31, 12, 0.22);
+}
+
+.cozy-lang-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #5b3b23;
+  font: 700 13px/1.2 inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.cozy-lang-option:hover {
+  background: #f5e7cb;
+}
+
+.cozy-lang-option.is-active {
+  background: #e9f2e1;
+  color: #2c5234;
+}
+
+.cozy-lang-option-name {
+  font-weight: 800;
+}
+
+.cozy-lang-option-region {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.cozy-lang-option-check {
+  font-size: 12px;
+  font-weight: 900;
+  color: #2f6b3c;
+}
+
+/* Settings screen language selector (scales cleanly to 20+ languages) */
+.cozy-lang-settings-select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 2px solid #d9b57e;
+  background: #fffdf7;
+  color: #4f311b;
+  font: 700 14px/1.3 inherit;
+  cursor: pointer;
+}
+
+.cozy-lang-settings-select:focus-visible {
+  outline: 3px solid #6b9e54;
+  outline-offset: 2px;
+}
+
+.cozy-lang-settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #6b492e;
+  cursor: pointer;
+}
+
+.cozy-lang-settings-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: #4b7d48;
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .cozy-lang-switcher {
+    top: max(56px, calc(env(safe-area-inset-top) + 52px));
+    right: max(8px, calc(env(safe-area-inset-right) + 8px));
+  }
+
+  .cozy-lang-pill {
+    height: 26px;
+  }
+
+  .cozy-lang-trigger {
+    font-size: 11px;
+    padding: 0 5px 0 8px;
+  }
+}

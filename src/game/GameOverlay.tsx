@@ -14,6 +14,7 @@ import { GeneralToastViewport } from './GeneralToast'
 import { CoinFlight } from './CoinFlight'
 import { TallyContactModal } from './TallyContactModal'
 import { initCrazyGames, notifyCrazyGamesHappyTime, setCrazyGamesGameplay } from '../crazyGames'
+import { useTranslation } from '../i18n'
 
 const AUTOSAVE_INTERVAL_MS = 5000
 
@@ -23,6 +24,7 @@ const AUTOSAVE_INTERVAL_MS = 5000
  * scene visit objective tracking, debounced cloud sync, onboarding, and pause menu.
  */
 export function GameOverlay() {
+  const { t } = useTranslation()
   const onboarded = useGameStore(s => s.onboarded)
   const menuOpen = useGameStore(s => s.menuOpen)
   const activeMenuScreen = useGameStore(s => s.activeMenuScreen)
@@ -249,8 +251,8 @@ export function GameOverlay() {
         <div className="cozy-levelup-toast" role="status" aria-live="polite">
           <span className="cozy-levelup-ico" aria-hidden="true">🎉</span>
           <div>
-            <strong>{levelUpToast.level === 15 ? 'Riverside Tea House · All 15 levels complete!' : `Level ${levelUpToast.level} Complete!`}</strong>
-            <small>Earned ✦ +{levelUpToast.rewardGold} gold bonus</small>
+            <strong>{levelUpToast.level === 15 ? t('hud.allLevelsCompleteToast') : t('hud.levelCompleteToast', { level: levelUpToast.level })}</strong>
+            <small>{t('hud.earnedGoldBonus', { amount: levelUpToast.rewardGold })}</small>
           </div>
         </div>
       )}

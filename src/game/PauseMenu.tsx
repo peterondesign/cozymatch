@@ -29,6 +29,7 @@ import {
   generateDemoLeaderboard,
   getLiveOnlineCount,
   isSupabaseConfigured,
+  MIN_LEADERBOARD_GOLD,
   restoreSaveFromCloud,
   syncSaveToCloud,
   type CloudLeaderboardRow,
@@ -44,6 +45,7 @@ import { navigateToScene, type CozyScenePath } from '../navigation'
 import teaJarImg from '../visual-system/ui/assets/inventory/tea-jar.png'
 import pinkFlowerImg from '../visual-system/ui/assets/personalise/pink-flower.png'
 import { inventoryArt } from '../visual-system/ui/inventoryArt'
+import { SUPPORTED_LOCALES, useI18nStore, useTranslation, type LocaleCode, type TranslationKey } from '../i18n'
 
 function inventoryBarTone(level: string): InventoryBarTone {
   if (level === 'well') return 'green'
@@ -54,21 +56,21 @@ function inventoryBarTone(level: string): InventoryBarTone {
 
 type MenuNavItem = {
   id: MenuScreen | 'contact' | 'discord' | 'resume'
-  title: string
-  subtitle: string
+  titleKey: TranslationKey
+  subtitleKey: TranslationKey
   group: 'primary' | 'utility'
 }
 
 const MAIN_NAV: MenuNavItem[] = [
-  { id: 'resume', title: 'Resume', subtitle: 'Continue your café journey', group: 'primary' },
-  { id: 'discord', title: 'Join Discord', subtitle: 'Meet the community', group: 'primary' },
-  { id: 'upgrades', title: 'Café upgrades', subtitle: 'Make your café your own', group: 'primary' },
-  { id: 'levels', title: 'Level journey', subtitle: 'Choose your next chapter', group: 'primary' },
-  { id: 'settings', title: 'Settings', subtitle: 'Personalise your experience', group: 'primary' },
-  { id: 'inventory', title: 'Inventory', subtitle: 'Manage your ingredients', group: 'utility' },
-  { id: 'leaderboard', title: 'Leaderboard', subtitle: 'See how other players are doing', group: 'utility' },
-  { id: 'account', title: 'Account', subtitle: 'Manage and sync your progress', group: 'utility' },
-  { id: 'contact', title: 'Contact us', subtitle: 'Get help or share feedback', group: 'utility' },
+  { id: 'resume', titleKey: 'menu.resume', subtitleKey: 'menu.resumeSub', group: 'primary' },
+  { id: 'discord', titleKey: 'menu.discord', subtitleKey: 'menu.discordSub', group: 'primary' },
+  { id: 'upgrades', titleKey: 'menu.upgrades', subtitleKey: 'menu.upgradesSub', group: 'primary' },
+  { id: 'levels', titleKey: 'menu.levels', subtitleKey: 'menu.levelsSub', group: 'primary' },
+  { id: 'settings', titleKey: 'menu.settings', subtitleKey: 'menu.settingsSub', group: 'primary' },
+  { id: 'inventory', titleKey: 'menu.inventory', subtitleKey: 'menu.inventorySub', group: 'utility' },
+  { id: 'leaderboard', titleKey: 'menu.leaderboard', subtitleKey: 'menu.leaderboardSub', group: 'utility' },
+  { id: 'account', titleKey: 'menu.account', subtitleKey: 'menu.accountSub', group: 'utility' },
+  { id: 'contact', titleKey: 'menu.contact', subtitleKey: 'menu.contactSub', group: 'utility' },
 ]
 
 function CoreMenuIcon({ itemId }: { itemId: MenuNavItem['id'] }) {
@@ -95,6 +97,10 @@ function CoreMenuIcon({ itemId }: { itemId: MenuNavItem['id'] }) {
 }
 
 export function PauseMenu() {
+  const { t, locale, setLocale } = useTranslation()
+  const switcherDismissed = useI18nStore(s => s.switcherDismissed)
+  const dismissSwitcher = useI18nStore(s => s.dismissSwitcher)
+  const showSwitcher = useI18nStore(s => s.showSwitcher)
   const menuOpen = useGameStore(s => s.menuOpen)
   const screen = useGameStore(s => s.activeMenuScreen)
   const setScreen = useGameStore(s => s.setActiveMenuScreen)
@@ -216,6 +222,7 @@ export function PauseMenu() {
       goldEarned: Number(r.gold_earned) || 0,
       isYou: r.display_name === playerName && r.avatar_id === avatarId,
     }))
+    .filter(entry => entry.goldEarned >= MIN_LEADERBOARD_GOLD)
     .sort((a, b) => b.goldEarned - a.goldEarned), [cloudRows, playerName, avatarId])
 
   useEffect(() => {
@@ -484,7 +491,7 @@ export function PauseMenu() {
                 <UiButton
                   key={item.id}
                   variant={item.id === 'resume' ? 'primary' : item.group === 'primary' ? 'secondary' : 'tertiary'}
-                  aria-label={item.title}
+                  aria-label={t(item.titleKey)}
                   className={`cozy-nav-card${item.id === 'discord' ? ' cozy-nav-discord' : ''}`}
                   icon={item.id === 'resume' ? <PlayIcon size={16} /> : <CoreMenuIcon itemId={item.id} />}
                   onMouseEnter={() => playSfx('menuHover')}
@@ -492,8 +499,8 @@ export function PauseMenu() {
                 >
                   <span className="cozy-nav-content">
                     <span className="cozy-nav-text">
-                      <strong>{item.title}</strong>
-                      <small>{item.subtitle}</small>
+                      <strong>{t(item.titleKey)}</strong>
+                      <small>{t(item.subtitleKey)}</small>
                     </span>
                     <span className="cozy-nav-arrow" aria-hidden="true">
                       {item.id === 'contact' ? '↗' : '›'}
@@ -698,7 +705,7 @@ export function PauseMenu() {
             )}
             {leaderStatus === 'ready' && leaderboardEntries.length === 0 && (
               <p className="cozy-leader-state">
-                Nobody has earned gold in the {leaderPeriod === '24h' ? 'last 24 hours' : 'last 7 days'} yet. Serve a guest at the café to take the top spot.
+                Nobody has earned at least {MIN_LEADERBOARD_GOLD} gold in the {leaderPeriod === '24h' ? 'last 24 hours' : 'last 7 days'} yet. Serve a guest at the café to take the top spot.
               </p>
             )}
 
@@ -758,14 +765,48 @@ export function PauseMenu() {
         {screen === 'settings' && (
           <div className="cozy-menu-body">
             <div className="cozy-screen-head">
-              <h2>Settings</h2>
-              <p>Preferences save automatically across sessions.</p>
+              <h2>{t('settings.heading')}</h2>
+              <p>{t('settings.subtitle')}</p>
             </div>
 
             <section className="cozy-settings-card">
-              <h3>Audio</h3>
+              <h3>{t('settings.languageHeading')}</h3>
+              <p style={{ margin: '0 0 10px', fontSize: '0.9rem', opacity: 0.8 }}>
+                {t('settings.languageDesc')}
+              </p>
+              <select
+                className="cozy-lang-settings-select"
+                aria-label={t('lang.label')}
+                value={locale}
+                onChange={e => {
+                  playSfx('menuSelect')
+                  setLocale(e.target.value as LocaleCode)
+                }}
+              >
+                {SUPPORTED_LOCALES.map(item => (
+                  <option key={item.code} value={item.code}>
+                    {item.nativeName} ({item.region})
+                  </option>
+                ))}
+              </select>
+              <label className="cozy-lang-settings-toggle">
+                <input
+                  type="checkbox"
+                  checked={!switcherDismissed}
+                  onChange={e => {
+                    playSfx('menuSelect')
+                    if (e.target.checked) showSwitcher()
+                    else dismissSwitcher()
+                  }}
+                />
+                <span>{t('lang.showSwitcher')}</span>
+              </label>
+            </section>
+
+            <section className="cozy-settings-card">
+              <h3>{t('settings.audioHeading')}</h3>
               <label className="cozy-slider-row">
-                <div><span>Background music</span><strong>{audio.music}%</strong></div>
+                <div><span>{t('settings.music')}</span><strong>{audio.music}%</strong></div>
                 <input
                   type="range"
                   min={0}
@@ -775,7 +816,7 @@ export function PauseMenu() {
                 />
               </label>
               <label className="cozy-slider-row">
-                <div><span>Sound effects</span><strong>{audio.sfx}%</strong></div>
+                <div><span>{t('settings.sfx')}</span><strong>{audio.sfx}%</strong></div>
                 <input
                   type="range"
                   min={0}
@@ -787,7 +828,7 @@ export function PauseMenu() {
                 />
               </label>
               <label className="cozy-slider-row">
-                <div><span>Ambient sounds</span><strong>{audio.ambient}%</strong></div>
+                <div><span>{t('settings.ambient')}</span><strong>{audio.ambient}%</strong></div>
                 <input
                   type="range"
                   min={0}
@@ -799,12 +840,12 @@ export function PauseMenu() {
             </section>
 
             <section className="cozy-settings-card">
-              <h3>Avatar</h3>
+              <h3>{t('settings.avatarHeading')}</h3>
               <div className="cozy-avatar-row">
                 <UiImage className="cozy-settings-avatar" src={avatarSrc(avatarId)} alt={playerName} />
                 <div className="cozy-avatar-row-copy">
-                  <strong>Your character</strong>
-                  <small>Customise your name and appearance</small>
+                  <strong>{t('settings.yourCharacter')}</strong>
+                  <small>{t('settings.customiseHint')}</small>
                 </div>
                 <UiButton
                   variant="secondary"
@@ -812,7 +853,7 @@ export function PauseMenu() {
                   onMouseEnter={() => playSfx('menuHover')}
                   onClick={() => { playSfx('menuSelect'); setAvatarPickerOpen(v => !v) }}
                 >
-                  {avatarPickerOpen ? 'Done' : 'Customise'}
+                  {avatarPickerOpen ? t('common.done') : t('settings.customise')}
                 </UiButton>
               </div>
 

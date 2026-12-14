@@ -719,6 +719,8 @@ export function getActiveDemoPlayers(nowMs: number = Date.now()): string[] {
   return expanded.slice(0, count).map((item) => item.handle);
 }
 
+export const MIN_LEADERBOARD_GOLD = 50;
+
 export function generateDemoLeaderboard(
   windowHours: 24 | 168,
   seed = Date.now(),
@@ -739,7 +741,7 @@ export function generateDemoLeaderboard(
         ),
       );
       const goldEarned = Math.max(
-        20,
+        MIN_LEADERBOARD_GOLD,
         Math.round(
           140 +
             (1 - rankRatio) * 4200 +
@@ -762,11 +764,15 @@ export function generateDemoLeaderboard(
 function sanitizeLeaderboardRow(
   row: CloudLeaderboardRow,
 ): CloudLeaderboardRow | null {
+  const goldEarned = Number(row.gold_earned) || 0;
+  if (goldEarned < MIN_LEADERBOARD_GOLD) return null;
+
   const validated = validateDisplayName(row.display_name);
   if (!validated.valid) return null;
 
   return {
     ...row,
+    gold_earned: goldEarned,
     display_name: validated.sanitized,
     player_id: row.player_id || `${validated.sanitized}-${row.avatar_id}`,
   };

@@ -12,6 +12,7 @@ import { ActiveGoldBoost } from './ActiveGoldBoost'
 import { fetchCloudOnlineCount, getLiveOnlineCount, isSupabaseConfigured } from './supabaseSync'
 import { marketPrice } from './riverside'
 import { grocerCatalog } from '../grocerCatalog'
+import { useTranslation } from '../i18n'
 
 type Props = {
   /** When true (the grocery store), renders id="coins" so the imperative grocer script can drive the number directly. */
@@ -24,6 +25,7 @@ type Props = {
 }
 
 export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showExitToPark = false }: Props) {
+  const { t, formatNumber } = useTranslation()
   const coins = useGrocerStore(s => s.coins)
   const displayCoins = useAnimatedNumber(coins)
   const currentLevel = useGameStore(s => s.currentLevel)
@@ -85,22 +87,22 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
     if (menuOpen) setPopoverOpen(false)
   }, [menuOpen])
 
-  const formattedGold = displayCoins.toLocaleString()
+  const formattedGold = formatNumber(displayCoins)
 
   return (
     <div className={`cozy-hud-cluster${showExitToPark ? ' has-return' : ''}`} ref={popoverRef}>
       {showExitToPark && <a className={`cozy-park-return${hint && onboarded ? ' is-new' : ''}`} href="/park">
-        <span aria-hidden="true">←</span> Back to Park
+        <span aria-hidden="true">←</span> {t('hud.backToPark')}
       </a>}
       {grocerManaged && !isPro && <button className="cozy-market-note" type="button" onClick={() => openMenu('premium')}>
-        PRO market · Matcha {grocerCatalog[0].price} → {marketPrice(grocerCatalog[0].price)} gold
+        {t('hud.proMarketNote', { base: grocerCatalog[0].price, sale: marketPrice(grocerCatalog[0].price) })}
       </button>}
       {extraLeft}
 
       {/* Gold pill */}
       <span className="cozy-coin-target-wrap" data-coin-target="true">
         <HudChip variant="cocoa" icon={<CoinIcon size={28} />}>
-          <b id={grocerManaged ? 'coins' : undefined} aria-label="Gold balance">
+          <b id={grocerManaged ? 'coins' : undefined} aria-label={t('hud.goldBalance')}>
             {grocerManaged ? coins : formattedGold}
           </b>
           {earnedPop && earnedPop.key > 0 && (
@@ -116,7 +118,7 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
         <button
           type="button"
           className="cozy-hud-pill cozy-hud-online-pill"
-          aria-label={`Online players ${onlineCount}`}
+          aria-label={t('hud.onlineAria', { count: onlineCount })}
           onMouseEnter={() => playSfx('menuHover')}
           onClick={() => {
             playSfx('menuSelect')
@@ -124,8 +126,8 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
           }}
         >
           <span className="cozy-online-dot" aria-hidden="true" />
-          <span>{onlineCount} online</span>
-          <span className="cozy-online-close" aria-label="Close online status" onClick={e => {
+          <span>{t('hud.onlineCount', { count: onlineCount })}</span>
+          <span className="cozy-online-close" aria-label={t('hud.closeOnlineAria')} onClick={e => {
             e.stopPropagation()
             setOnlineVisible(false)
           }}>×</span>
@@ -137,7 +139,7 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
         href={DISCORD_URL}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Join the Cozy Matcha Café Discord server"
+        aria-label={t('hud.joinDiscordAria')}
         onMouseEnter={() => playSfx('menuHover')}
         onClick={() => playSfx('menuSelect')}
       >
@@ -146,13 +148,13 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
           <circle cx="9" cy="12" r="1.4" fill="#5865F2" />
           <circle cx="15" cy="12" r="1.4" fill="#5865F2" />
         </svg>
-        <span>Join Discord</span>
+        <span>{t('hud.joinDiscord')}</span>
       </a>
 
       <button
         type="button"
         className="cozy-hud-pill cozy-hud-contact-pill"
-        aria-label="Contact us"
+        aria-label={t('hud.contactAria')}
         onMouseEnter={() => playSfx('menuHover')}
         onClick={() => {
           playSfx('menuSelect')
@@ -163,7 +165,7 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
           <rect x="3" y="5" width="18" height="14" rx="3" fill="#fffaf0" stroke="#5b3925" strokeWidth="1.8" />
           <path d="M5.5 7.5L12 12.5L18.5 7.5" stroke="#5b3925" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <span>Contact</span>
+        <span>{t('hud.contact')}</span>
       </button>
 
       {/* Time pill */}
@@ -185,20 +187,20 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
             setPopoverOpen(v => !v)
           }}
         >
-          <span className="cozy-level-full">Level {currentLevel}</span>
-          <span className="cozy-level-short" aria-hidden="true">Lv.{currentLevel}</span>
+          <span className="cozy-level-full">{t('common.level', { level: currentLevel })}</span>
+          <span className="cozy-level-short" aria-hidden="true">{t('common.levelShort', { level: currentLevel })}</span>
           <em className="cozy-level-progress-badge">{levelInfo.completedCount}/{levelInfo.totalCount}</em>
         </UiButton>
 
         {popoverOpen && (
-          <div className="cozy-objectives-popover" role="dialog" aria-label={`Level ${currentLevel} objectives`}>
+          <div className="cozy-objectives-popover" role="dialog" aria-label={t('hud.objectivesTitle', { level: currentLevel })}>
             <div className="cozy-obj-head">
               <div>
-                <strong>Level {currentLevel} objectives</strong>
+                <strong>{t('hud.objectivesTitle', { level: currentLevel })}</strong>
                 <small>{levelInfo.def.title}</small>
               </div>
               <span className="cozy-obj-count">
-                {levelInfo.completedCount}/{levelInfo.totalCount} completed
+                {t('hud.objectivesCompleted', { done: levelInfo.completedCount, total: levelInfo.totalCount })}
               </span>
             </div>
             <div className="cozy-obj-bar">
@@ -216,7 +218,7 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
               ))}
             </ul>
             <div className="cozy-obj-foot">
-              <span>Reward: <b>✦ {levelInfo.def.rewardGold} gold</b></span>
+              <span>{t('hud.reward')} <b>✦ {levelInfo.def.rewardGold} {t('common.gold')}</b></span>
               <UiButton
                 variant="tertiary"
                 className="cozy-obj-journey-btn"
@@ -227,7 +229,7 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
                   openMenu('levels')
                 }}
               >
-                All levels →
+                {t('hud.allLevels')}
               </UiButton>
             </div>
           </div>
@@ -246,7 +248,7 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
       <UiButton
         variant="tertiary"
         className="cozy-hud-pill cozy-hud-btn cozy-hud-menu-btn"
-        aria-label="Open pause menu (Escape)"
+        aria-label={t('hud.menuAria')}
         icon={<MenuIcon size={22} />}
         onMouseEnter={() => playSfx('menuHover')}
         onClick={() => {
@@ -254,7 +256,7 @@ export function GameHudBar({ grocerManaged = false, earnedPop, extraLeft, showEx
           openMenu('main')
         }}
       >
-        <span className="cozy-menu-label">Menu</span>
+        <span className="cozy-menu-label">{t('hud.menu')}</span>
         <kbd className="cozy-esc-key">Esc</kbd>
       </UiButton>
     </div>

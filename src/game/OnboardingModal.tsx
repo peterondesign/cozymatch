@@ -5,8 +5,10 @@ import { useGameStore } from './gameStore'
 import { restoreSaveFromCloud, savePlayerEmail } from './supabaseSync'
 import { navigateToScene, type CozyScenePath } from '../navigation'
 import { useToastStore } from './toastStore'
+import { useTranslation } from '../i18n'
 
 export function OnboardingModal() {
+  const { t } = useTranslation()
   const completeOnboarding = useGameStore(s => s.completeOnboarding)
   const applyRestoredSnapshot = useGameStore(s => s.applyRestoredSnapshot)
 
@@ -27,13 +29,13 @@ export function OnboardingModal() {
     const finalName = name.trim()
     if (!finalName) {
       playSfx('menuBack')
-      setNameError('Enter your barista name above to unlock Continue.')
+      setNameError(t('onboarding.nameError'))
       setShakeName(false)
       window.requestAnimationFrame(() => setShakeName(true))
       nameInputRef.current?.focus()
       useToastStore.getState().push({
-        title: 'Name required to continue',
-        detail: 'Type your barista name in the field above, then tap Continue.',
+        title: t('onboarding.nameToastTitle'),
+        detail: t('onboarding.nameToastDetail'),
         tone: 'warning',
       })
       return
@@ -47,7 +49,7 @@ export function OnboardingModal() {
   const handleRestore = async (e: React.FormEvent) => {
     e.preventDefault()
     playSfx('menuSelect')
-    setRestoreStatus({ kind: 'loading', message: 'Looking up your café…' })
+    setRestoreStatus({ kind: 'loading', message: t('onboarding.restoreLookingUp') })
     const result = await restoreSaveFromCloud(restoreInput)
     if (!result.ok) {
       setRestoreStatus({ kind: 'error', message: result.error })
@@ -62,7 +64,7 @@ export function OnboardingModal() {
       goldBalance: row.gold_balance,
     })
     playSfx('levelUp')
-    setRestoreStatus({ kind: 'ok', message: `Welcome back, ${row.display_name}!` })
+    setRestoreStatus({ kind: 'ok', message: t('onboarding.restoreWelcomeBack', { name: row.display_name }) })
     const targetPath = scenePath(row.current_scene)
     if (window.location.pathname.toLowerCase() !== targetPath) {
       window.setTimeout(() => navigateToScene(targetPath as CozyScenePath), 650)
@@ -70,7 +72,7 @@ export function OnboardingModal() {
   }
 
   return (
-    <div className="cozy-modal-backdrop cozy-onboarding-backdrop" role="dialog" aria-modal="true" aria-label="Welcome to Cozy Matcha Café">
+    <div className="cozy-modal-backdrop cozy-onboarding-backdrop" role="dialog" aria-modal="true" aria-label={t('onboarding.aria')}>
       <div className="cozy-modal-card cozy-onboarding-card">
         {step === 'profile' && (
           <form onSubmit={handleStartBrewing} noValidate className="cozy-onboard-form">
@@ -78,23 +80,23 @@ export function OnboardingModal() {
               <div className="cozy-avatar-ring">
                 <img src={avatarSrc(avatarId)} alt="Selected avatar" />
               </div>
-              <span className="cozy-pill-tag">🍵 Cozy Matcha Café</span>
-              <h1>Welcome, little whisk!</h1>
-              <p>Your matcha journey is about to begin.</p>
+              <span className="cozy-pill-tag">{t('onboarding.brand')}</span>
+              <h1>{t('onboarding.welcomeTitle')}</h1>
+              <p>{t('onboarding.welcomeSubtitle')}</p>
             </div>
 
             <label className={`cozy-field${!hasName ? ' is-needs-name' : ''}${shakeName ? ' is-shaking' : ''}`}>
               <span className="cozy-field-head">
-                <span>Your name</span>
+                <span>{t('onboarding.nameLabel')}</span>
                 <em className={`cozy-field-badge${hasName ? ' is-ready' : ''}`}>
-                  {hasName ? '✓ Ready' : 'Required'}
+                  {hasName ? t('onboarding.nameReady') : t('onboarding.nameRequired')}
                 </em>
               </span>
               <input
                 ref={nameInputRef}
                 type="text"
                 maxLength={32}
-                placeholder="Enter your barista name…"
+                placeholder={t('onboarding.namePlaceholder')}
                 value={name}
                 aria-invalid={Boolean(nameError)}
                 onChange={e => {
@@ -114,8 +116,8 @@ export function OnboardingModal() {
             )}
 
             <div className="cozy-field">
-              <span>Choose your barista avatar</span>
-              <div className="cozy-avatar-grid" role="radiogroup" aria-label="Choose your avatar">
+              <span>{t('onboarding.avatarLabel')}</span>
+              <div className="cozy-avatar-grid" role="radiogroup" aria-label={t('onboarding.avatarAria')}>
                 {AVATARS.map(av => (
                   <button
                     key={av.id}
@@ -138,7 +140,7 @@ export function OnboardingModal() {
             <div className="cozy-onboard-actions">
               {!hasName && (
                 <p className="cozy-onboard-step-hint" aria-live="polite">
-                  ↑ Enter your name above to unlock <strong>Continue</strong>
+                  {t('onboarding.stepHint')}
                 </p>
               )}
               <button
@@ -147,7 +149,7 @@ export function OnboardingModal() {
                 aria-disabled={!hasName}
                 onMouseEnter={() => playSfx('menuHover')}
               >
-                {hasName ? 'Continue →' : 'Enter name to continue →'}
+                {hasName ? t('onboarding.continue') : t('onboarding.continueLocked')}
               </button>
 
               <button

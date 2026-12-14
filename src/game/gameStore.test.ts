@@ -262,6 +262,21 @@ describe('live online demo data', () => {
     expect(mergedRows.some(row => row.player_id === 'real-player')).toBe(true)
   })
 
+  it('excludes players with less than 50 gold earned in 24h and 7d leaderboard windows', () => {
+    const candidates = [
+      { player_id: 'zero-gold', display_name: 'Zero Gold', avatar_id: 'avatar-1', current_level: 3, gold_earned: 0 },
+      { player_id: 'under-min', display_name: 'Under Min', avatar_id: 'avatar-2', current_level: 4, gold_earned: 49 },
+      { player_id: 'at-min', display_name: 'At Min', avatar_id: 'avatar-3', current_level: 2, gold_earned: 50 },
+    ]
+    for (const windowHours of [24, 168] as const) {
+      const merged = mergeLeaderboardRows(candidates, windowHours, 123)
+      expect(merged.some(row => row.player_id === 'zero-gold')).toBe(false)
+      expect(merged.some(row => row.player_id === 'under-min')).toBe(false)
+      expect(merged.some(row => row.player_id === 'at-min')).toBe(true)
+      expect(merged.every(row => row.gold_earned >= 50)).toBe(true)
+    }
+  })
+
   it('rejects explicit or malicious display names before they reach the leaderboard', () => {
     expect(validateDisplayName('badwordsex')).toMatchObject({ valid: false })
     expect(validateDisplayName('https://like.this/boom')).toMatchObject({ valid: false })
