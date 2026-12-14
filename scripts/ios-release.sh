@@ -48,7 +48,7 @@ xcodebuild \
   -destination 'generic/platform=iOS' \
   -archivePath "$ARCHIVE_PATH" \
   -allowProvisioningUpdates \
-  "${AUTH_ARGS[@]}" \
+  ${AUTH_ARGS[@]+"${AUTH_ARGS[@]}"} \
   archive
 
 echo "==> 3/3 Exporting & uploading to App Store Connect..."
@@ -58,6 +58,6 @@ xcodebuild \
   -exportPath "$EXPORT_PATH" \
   -exportOptionsPlist ios/App/ExportOptions.plist \
   -allowProvisioningUpdates \
-  "${AUTH_ARGS[@]}"
+  ${AUTH_ARGS[@]+"${AUTH_ARGS[@]}"}
 
 echo "✅ Build uploaded to App Store Connect! Open https://appstoreconnect.apple.com to attach the build and submit for review."

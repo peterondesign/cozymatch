@@ -277,6 +277,17 @@ describe('live online demo data', () => {
     }
   })
 
+  it('persists and normalizes player email and marketing preference in profile and snapshots', () => {
+    const store = useGameStore.getState()
+    store.updateProfile({ playerEmail: '  Matcha.Fan@Example.COM ', marketingOptIn: false })
+    expect(useGameStore.getState().playerEmail).toBe('matcha.fan@example.com')
+    expect(useGameStore.getState().marketingOptIn).toBe(false)
+
+    const snapshot = useGameStore.getState().exportSnapshot()
+    expect(snapshot.playerEmail).toBe('matcha.fan@example.com')
+    expect(snapshot.marketingOptIn).toBe(false)
+  })
+
   it('rejects explicit or malicious display names before they reach the leaderboard', () => {
     expect(validateDisplayName('badwordsex')).toMatchObject({ valid: false })
     expect(validateDisplayName('https://like.this/boom')).toMatchObject({ valid: false })

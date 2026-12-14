@@ -66,6 +66,8 @@ export type CloudSaveSnapshot = {
   riverside?: Riverside
   onboarded: boolean
   playerName: string
+  playerEmail?: string
+  marketingOptIn?: boolean
   avatarId: string
   recoveryCodeModalSeen?: boolean
   currentLevel: number
@@ -108,6 +110,8 @@ type GameStore = {
   deliver: () => number
   onboarded: boolean
   playerName: string
+  playerEmail: string
+  marketingOptIn: boolean
   avatarId: string
   recoveryCode: string
   recoveryCodeModalSeen: boolean
@@ -139,7 +143,7 @@ type GameStore = {
   // Actions
   completeOnboarding: (name: string, avatarId: string, recoveryCode?: string) => void
   markRecoveryCodeModalSeen: () => void
-  updateProfile: (patch: { playerName?: string; avatarId?: string }) => void
+  updateProfile: (patch: { playerName?: string; avatarId?: string; playerEmail?: string; marketingOptIn?: boolean }) => void
   setAudio: (patch: Partial<AudioSettings>) => void
   setCurrentScene: (scene: SceneId) => void
   tickClock: (minutesDelta?: number) => void
@@ -372,6 +376,8 @@ export const useGameStore = create<GameStore>()(
       },
       onboarded: false,
       playerName: 'Little Whisk',
+      playerEmail: '',
+      marketingOptIn: true,
       avatarId: 'avatar-1',
       recoveryCode: generateRecoveryCode(),
       recoveryCodeModalSeen: false,
@@ -412,6 +418,8 @@ export const useGameStore = create<GameStore>()(
         set(state => ({
           playerName: patch.playerName !== undefined ? (patch.playerName.trim().slice(0, 32) || state.playerName) : state.playerName,
           avatarId: patch.avatarId ?? state.avatarId,
+          playerEmail: patch.playerEmail !== undefined ? patch.playerEmail.trim().toLowerCase().slice(0, 160) : state.playerEmail,
+          marketingOptIn: patch.marketingOptIn ?? state.marketingOptIn,
         })),
 
       setAudio: (patch) =>
@@ -608,6 +616,8 @@ export const useGameStore = create<GameStore>()(
           onboarded: g.onboarded,
           riverside: g.riverside,
           playerName: g.playerName,
+          playerEmail: g.playerEmail,
+          marketingOptIn: g.marketingOptIn,
           avatarId: g.avatarId,
           recoveryCodeModalSeen: g.recoveryCodeModalSeen,
           currentLevel: g.currentLevel,
@@ -692,6 +702,8 @@ export const useGameStore = create<GameStore>()(
             recoveryCodeModalSeen: seen,
             recoveryCodeModalPending: pending,
             playerName: merged.playerName || local.playerName,
+            playerEmail: merged.playerEmail ?? local.playerEmail,
+            marketingOptIn: merged.marketingOptIn ?? local.marketingOptIn,
             avatarId: merged.avatarId || local.avatarId,
             levelUpToast: switching ? null : state.levelUpToast,
             ...migrateJourney(merged.currentLevel, merged.completedLevels, merged.objectiveProgress),
@@ -728,6 +740,8 @@ export const useGameStore = create<GameStore>()(
           riverside: newRiverside(),
           isPro: false,
           playerName: 'Little Whisk',
+          playerEmail: '',
+          marketingOptIn: true,
           avatarId: 'avatar-1',
           recoveryCode: generateRecoveryCode(),
           recoveryCodeModalSeen: false,
@@ -775,6 +789,8 @@ export const useGameStore = create<GameStore>()(
         riverside,
         onboarded,
         playerName,
+        playerEmail,
+        marketingOptIn,
         avatarId,
         recoveryCode,
         recoveryCodeModalSeen,
@@ -796,6 +812,8 @@ export const useGameStore = create<GameStore>()(
         riverside,
         onboarded,
         playerName,
+        playerEmail,
+        marketingOptIn,
         avatarId,
         recoveryCode,
         recoveryCodeModalSeen,

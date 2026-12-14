@@ -421,6 +421,8 @@ export function mergeSaveSnapshots(
     onboarded: local.onboarded || remoteSnapshot?.onboarded === true,
     riverside: mergeRiverside(base.riverside, remoteWins ? local.riverside : remoteSnapshot?.riverside),
     playerName: remoteSnapshot?.playerName ?? preferred?.playerName ?? local.playerName,
+    playerEmail: preferred?.playerEmail || remoteSnapshot?.playerEmail || local.playerEmail || "",
+    marketingOptIn: preferred?.marketingOptIn ?? remoteSnapshot?.marketingOptIn ?? local.marketingOptIn ?? true,
     avatarId: remoteSnapshot?.avatarId ?? preferred?.avatarId ?? local.avatarId,
     recoveryCodeModalSeen:
       local.recoveryCodeModalSeen === true ||

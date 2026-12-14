@@ -227,9 +227,12 @@ export function RecoveryCodeModal({
   recoveryCode: string
   onClose: () => void
 }) {
+  const storedEmail = useGameStore(s => s.playerEmail)
+  const storedMarketingOptIn = useGameStore(s => s.marketingOptIn)
+  const updateProfile = useGameStore(s => s.updateProfile)
   const [copied, setCopied] = useState(false)
-  const [email, setEmail] = useState('')
-  const [marketingOptIn, setMarketingOptIn] = useState(true)
+  const [email, setEmail] = useState(storedEmail)
+  const [marketingOptIn, setMarketingOptIn] = useState(storedMarketingOptIn)
   const [emailStatus, setEmailStatus] = useState<{ kind: 'idle' | 'saving' | 'ok' | 'error'; message?: string }>({ kind: 'idle' })
 
   const handleCopyCode = async () => {
@@ -253,6 +256,7 @@ export function RecoveryCodeModal({
       setEmailStatus({ kind: 'error', message: res.error })
       return false
     }
+    updateProfile({ playerEmail: trimmed.toLowerCase(), marketingOptIn })
     playSfx('menuSelect')
     setEmailStatus({ kind: 'ok', message: 'Saved! We’ll keep your café updates cozy.' })
     return true

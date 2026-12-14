@@ -31,6 +31,7 @@ import {
   isSupabaseConfigured,
   MIN_LEADERBOARD_GOLD,
   restoreSaveFromCloud,
+  savePlayerEmail,
   syncSaveToCloud,
   type CloudLeaderboardRow,
 } from './supabaseSync'
@@ -107,6 +108,8 @@ export function PauseMenu() {
   const closeMenu = useGameStore(s => s.closeMenu)
 
   const playerName = useGameStore(s => s.playerName)
+  const playerEmail = useGameStore(s => s.playerEmail)
+  const marketingOptIn = useGameStore(s => s.marketingOptIn)
   const avatarId = useGameStore(s => s.avatarId)
   const recoveryCode = useGameStore(s => s.recoveryCode)
   const currentLevel = useGameStore(s => s.currentLevel)
@@ -146,6 +149,9 @@ export function PauseMenu() {
   const [leaderRetry, setLeaderRetry] = useState(0)
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false)
   const [nameDraft, setNameDraft] = useState(playerName)
+  const [emailDraft, setEmailDraft] = useState(playerEmail)
+  const [emailOptInDraft, setEmailOptInDraft] = useState(marketingOptIn)
+  const [emailStatus, setEmailStatus] = useState<{ kind: 'idle' | 'saving' | 'ok' | 'error'; message?: string }>({ kind: 'idle' })
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [copiedCode, setCopiedCode] = useState(false)
   const [syncMessage, setSyncMessage] = useState<string | null>(null)
@@ -154,6 +160,30 @@ export function PauseMenu() {
   const [restoreFeedback, setRestoreFeedback] = useState<{ kind: 'idle' | 'loading' | 'ok' | 'error'; text?: string }>({ kind: 'idle' })
 
   useEffect(() => { setNameDraft(playerName) }, [playerName])
+  useEffect(() => { setEmailDraft(playerEmail) }, [playerEmail])
+  useEffect(() => { setEmailOptInDraft(marketingOptIn) }, [marketingOptIn])
+
+  const handleSaveAccountEmail = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmed = emailDraft.trim().toLowerCase()
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmed)) {
+      setEmailStatus({ kind: 'error', message: 'Please enter a valid email address.' })
+      return
+    }
+    playSfx('menuSelect')
+    updateProfile({ playerEmail: trimmed, marketingOptIn: emailOptInDraft })
+    if (!isSupabaseConfigured()) {
+      setEmailStatus({ kind: 'ok', message: 'Email saved locally.' })
+      return
+    }
+    setEmailStatus({ kind: 'saving' })
+    const res = await savePlayerEmail(recoveryCode, trimmed, emailOptInDraft)
+    if (!res.ok) {
+      setEmailStatus({ kind: 'error', message: `Saved locally (cloud sync failed: ${res.error})` })
+      return
+    }
+    setEmailStatus({ kind: 'ok', message: 'Email saved & synced!' })
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -946,6 +976,59 @@ export function PauseMenu() {
                   Save name
                 </UiButton>
               </div>
+            </section>
+
+            <section className="cozy-settings-card cozy-account-email-card">
+              <h3>Email address</h3>
+              <p className="cozy-muted-note">
+                Add or update your email for café backup reminders and cozy updates.
+              </p>
+              <form className="cozy-email-backup" onSubmit={handleSaveAccountEmail}>
+                <div className="cozy-inline-input">
+                  <input
+                    type="email"
+                    maxLength={160}
+                    placeholder="you@example.com"
+                    value={emailDraft}
+                    onChange={e => {
+                      setEmailDraft(e.target.value)
+                      if (emailStatus.kind !== 'idle') setEmailStatus({ kind: 'idle' })
+                    }}
+                    aria-label="Email address"
+                  />
+                  <UiButton
+                    type="submit"
+                    variant="primary"
+                    className="cozy-btn-primary"
+                    disabled={!emailDraft.trim() || emailStatus.kind === 'saving'}
+                    onMouseEnter={() => playSfx('menuHover')}
+                  >
+                    {emailStatus.kind === 'saving'
+                      ? 'Saving…'
+                      : emailStatus.kind === 'ok'
+                        ? '✓ Saved'
+                        : playerEmail
+                          ? 'Update email'
+                          : 'Save email'}
+                  </UiButton>
+                </div>
+                <label className="cozy-checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={emailOptInDraft}
+                    onChange={e => {
+                      setEmailOptInDraft(e.target.checked)
+                      if (emailStatus.kind !== 'idle') setEmailStatus({ kind: 'idle' })
+                    }}
+                  />
+                  <span>Send me cozy updates &amp; new café drops</span>
+                </label>
+                {emailStatus.message && (
+                  <div className={`cozy-inline-alert is-${emailStatus.kind === 'error' ? 'error' : 'ok'}`}>
+                    {emailStatus.message}
+                  </div>
+                )}
+              </form>
             </section>
 
             <section className="cozy-settings-card">
