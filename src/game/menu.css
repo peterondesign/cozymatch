@@ -3439,7 +3439,10 @@
 @media (max-width: 760px) {
   .cozy-modal-backdrop {
     place-items: center;
-    padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+    padding:
+      max(56px, calc(env(safe-area-inset-top) + 48px + var(--cozy-vv-top)))
+      12px
+      max(56px, calc(env(safe-area-inset-bottom) + 48px + var(--cozy-vv-bottom)));
   }
 
   .cozy-menu-shell,
@@ -3457,6 +3460,11 @@
     max-width: none;
     border-width: 2px;
     border-radius: 18px;
+  }
+
+  .cozy-menu-shell.screen-levels {
+    height: calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--cozy-vv-top) - var(--cozy-vv-bottom));
+    max-height: calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--cozy-vv-top) - var(--cozy-vv-bottom));
   }
 
   .cozy-menu-shell.is-main {
@@ -3554,11 +3562,70 @@
   .cozy-menu-shell.is-sub .cozy-menu-body {
     height: calc(100dvh - 82px);
     max-height: calc(100dvh - 82px);
-    padding: 8px 10px max(12px, env(safe-area-inset-bottom));
+    padding:
+      max(24px, calc(env(safe-area-inset-top) + 18px + var(--cozy-vv-top)))
+      10px
+      max(36px, calc(env(safe-area-inset-bottom) + 28px + var(--cozy-vv-bottom)));
     gap: 10px;
     overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .cozy-menu-shell.screen-levels .cozy-menu-body {
+    height: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    padding-top: max(48px, calc(env(safe-area-inset-top) + 40px + var(--cozy-vv-top)));
+    padding-bottom: max(96px, calc(env(safe-area-inset-bottom) + 84px + var(--cozy-vv-bottom)));
+  }
+
+  .cozy-journey {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .cozy-journey-step {
+    min-width: 0;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .cozy-journey-body {
+    min-width: 0;
+  }
+
+  .cozy-journey-objectives li {
+    grid-template-columns: minmax(0, 1fr) 58px 32px;
+    gap: 6px;
+  }
+
+  .cozy-journey-objectives li span {
+    min-width: 0;
+  }
+
+  .cozy-journey-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cozy-journey-foot .cozy-ui-btn {
+    width: 100%;
+  }
+
+  .cozy-objectives-popover {
+    position: fixed;
+    top: max(96px, calc(env(safe-area-inset-top) + 88px + var(--cozy-vv-top)));
+    right: 12px;
+    bottom: auto;
+    left: auto;
+    width: min(300px, calc(100vw - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 192px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--cozy-vv-top) - var(--cozy-vv-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 28px 16px 36px;
   }
 
   .cozy-menu-shell.is-sub .cozy-screen-head h2,
@@ -3772,6 +3839,11 @@
     height: calc(100dvh - 74px);
   }
 
+  .cozy-menu-shell.screen-levels .cozy-menu-body {
+    height: auto;
+    padding-bottom: max(108px, calc(env(safe-area-inset-bottom) + 96px + var(--cozy-vv-bottom)));
+  }
+
   .cozy-upg-card {
     grid-template-columns: 96px minmax(0, 1fr);
   }
@@ -3797,6 +3869,30 @@
 
   .cozy-menu-shell.is-sub .cozy-menu-body {
     height: calc(100dvh - 66px);
+  }
+
+  .cozy-menu-shell.screen-levels {
+    height: calc(100dvh - 64px);
+    max-height: calc(100dvh - 64px);
+  }
+
+  .cozy-menu-shell.screen-levels .cozy-menu-body {
+    height: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding-top: max(36px, calc(env(safe-area-inset-top) + 28px + var(--cozy-vv-top)));
+    padding-bottom: max(72px, calc(env(safe-area-inset-bottom) + 64px + var(--cozy-vv-bottom)));
+  }
+
+  .cozy-objectives-popover {
+    position: fixed;
+    top: max(72px, calc(env(safe-area-inset-top) + 64px + var(--cozy-vv-top)));
+    right: 12px;
+    bottom: max(48px, calc(env(safe-area-inset-bottom) + 40px + var(--cozy-vv-bottom)));
+    left: auto;
+    width: min(300px, calc(100vw - 24px));
+    max-height: calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--cozy-vv-top) - var(--cozy-vv-bottom));
+    padding: 24px 16px 32px;
   }
 
   .cozy-upgrade-grid.is-shop,
@@ -3903,12 +3999,13 @@
   }
 
   .cozy-objectives-popover {
-    right: 0;
-    width: min(300px, calc(100vw - 20px));
+    right: 12px;
+    left: auto;
+    width: min(300px, calc(100vw - 24px));
   }
 
   .cozy-general-toasts {
-    top: max(76px, calc(env(safe-area-inset-top) + 68px));
+    top: calc(var(--cozy-safe-top) + 46px);
   }
 
   /* Hide decorative inventory jar on narrow screens so it never covers item counts */
@@ -4074,6 +4171,73 @@
   .vs-cafe-order-bubble .cozy-ui-btn,
   .vs-crop-actions .cozy-ui-btn {
     -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.cozy-premium-nav-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fff5c8, #edb94a);
+  color: #75420c;
+  font-size: 17px;
+  box-shadow: 0 2px 6px rgba(121, 78, 20, 0.18);
+}
+
+@media (max-width: 760px), (max-height: 520px) and (orientation: landscape) {
+  .cozy-main-premium-slot {
+    display: none;
+  }
+
+  .cozy-menu-shell.is-main .cozy-main-nav {
+    grid-template-rows: auto repeat(10, 44px);
+  }
+
+  .cozy-hud-cluster {
+    max-width: calc(100vw - 16px - var(--cozy-vv-left) - var(--cozy-vv-right));
+    flex-wrap: nowrap;
+  }
+
+  .cozy-hud-cluster .cozy-hud-online-pill,
+  .cozy-hud-cluster .cozy-hud-discord-pill,
+  .cozy-hud-cluster .cozy-hud-contact-pill,
+  .cozy-hud-cluster .vs-premium-hud-chip,
+  .cozy-market-note {
+    display: none !important;
+  }
+
+  .cozy-hud-cluster.has-return {
+    padding-left: 76px;
+    min-height: 28px;
+  }
+
+  .cozy-park-return {
+    min-height: 28px;
+    top: var(--cozy-safe-top);
+    left: max(8px, calc(env(safe-area-inset-left) + var(--cozy-vv-left)));
+    padding: 0 8px;
+    gap: 3px;
+    border-width: 2px;
+    font-size: 10.5px;
+  }
+
+  .cozy-park-return span {
+    font-size: 16px;
+  }
+
+  .cozy-premium-nav-icon {
+    width: 26px;
+    height: 26px;
+    flex-basis: 26px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .cozy-menu-shell.is-main .cozy-main-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto repeat(5, 42px);
   }
 }
 

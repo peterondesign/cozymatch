@@ -21,7 +21,7 @@ import { useGrocerStore } from '../../store'
 import { cafeAudio } from '../../cafe/audio'
 import { isLoaderDone, markSceneReady } from '../../sceneLifecycle'
 import { ClarityR3FMirror } from '../../clarityCanvasMirror'
-import { isMobileViewport, isPortraitViewport } from '../../mobilePerf'
+import { getSceneDpr, isMobileViewport, isPortraitViewport } from '../../mobilePerf'
 import { UiButton } from '../ui/Button'
 import { GUEST_PROFILES } from '../characters/character-profiles'
 import { formatMultiplier, goldMultiplierAt, tipChanceAt } from '../../game/goldBoost'
@@ -30,6 +30,7 @@ import { grocerCatalog } from '../../grocerCatalog'
 import { useToastStore } from '../../game/toastStore'
 import { triggerCoinFlight } from '../../game/CoinFlight'
 import { deliveryDestinationFor } from '../park/park-geometry'
+import * as THREE from 'three'
 
 /** The park conversation boost at the moment an order is paid out */
 function boostAtPayout() {
@@ -179,7 +180,7 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
   const clarityMirrorRef = useRef<HTMLImageElement | null>(null)
   const [reaction, setReaction] = useState<CustomerReaction>('none')
   const [cameraReset, setCameraReset] = useState(0)
-  const [dpr, setDpr] = useState(playable ? 1.25 : 1.5)
+  const [dpr, setDpr] = useState(() => isMobileViewport() ? getSceneDpr(playable)[1] : (playable ? 1.25 : 1.5))
   const [session, dispatchSession] = useReducer(cafeSessionReducer, playable, live => createCafeSession(live ? queuedRecipe(0) : RECIPES[0]))
   const [prep] = useState(() => createPrepState(session.recipe))
   const world = useGameStore(s => s.riverside)
@@ -491,12 +492,15 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
         <Canvas
           frameloop={playable && menuOpen ? 'never' : 'always'}
           shadows={isMobileViewport() ? true : 'soft'}
-          dpr={isMobileViewport() ? Math.min(dpr, 1.25) : dpr}
+          dpr={isMobileViewport() ? Math.min(dpr, 1.5) : dpr}
           camera={{ fov: isPortraitViewport() ? 24 : 15, near: 0.5, far: 700, position: [0, 6.0, 21.5] }}
-          gl={{ alpha: !playable, antialias: false, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
+          gl={{ alpha: !playable, antialias: true, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           role="img"
           aria-label={`Matcha café stall. ${mode === 'prep' ? `Preparing ${recipe.name}` : 'Counter view'}`}
           onCreated={({ gl }) => {
+            gl.outputColorSpace = THREE.SRGBColorSpace
+            gl.toneMapping = THREE.ACESFilmicToneMapping
+            gl.toneMappingExposure = 1
             gl.domElement.addEventListener('webglcontextlost', event => {
               event.preventDefault()
               console.warn('[CafePage] WebGL context lost')
@@ -506,8 +510,8 @@ export function CafePage({ playable = false }: { playable?: boolean }) {
         >
           {playable && <ClarityR3FMirror targetRef={clarityMirrorRef} />}
           <PerformanceMonitor
-            onDecline={() => setDpr(value => Math.max(0.75, value - 0.25))}
-            onIncline={() => setDpr(value => Math.min(playable ? 1.5 : 1.75, value + 0.25))}
+            onDecline={() => setDpr(value => Math.max(isMobileViewport() ? 1 : 0.75, value - 0.25))}
+            onIncline={() => setDpr(value => Math.min(isMobileViewport() ? 1.5 : (playable ? 1.5 : 1.75), value + 0.25))}
           />
           <StallScene
             look={activeLook}

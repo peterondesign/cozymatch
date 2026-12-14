@@ -172,8 +172,8 @@
 
 @media (max-width: 760px) {
   .cozy-lang-switcher {
-    top: max(56px, calc(env(safe-area-inset-top) + 52px));
-    right: max(8px, calc(env(safe-area-inset-right) + 8px));
+    top: calc(var(--cozy-safe-top) + 38px);
+    right: max(8px, calc(env(safe-area-inset-right) + 8px + var(--cozy-vv-right)));
   }
 
   .cozy-lang-pill {

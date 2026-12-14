@@ -3,15 +3,17 @@ import type { WebGLRenderer } from 'three'
 export class ResolutionBudget {
   readonly maximum: number
   ratio: number
+  readonly floor: number
   private average = 16.67
   private elapsed = 0
   private slow = 0
   private fast = 0
   private cooldown = 2
 
-  constructor(deviceRatio: number) {
-    this.maximum = Math.min(deviceRatio, 1.25)
+  constructor(deviceRatio: number, floor = 0.6) {
+    this.maximum = deviceRatio
     this.ratio = this.maximum
+    this.floor = floor
   }
 
   sample(milliseconds: number) {
@@ -22,7 +24,7 @@ export class ResolutionBudget {
     if (this.elapsed < 2 || this.cooldown > 0) return false
     this.slow = this.average > 17.4 ? this.slow + dt : 0
     this.fast = this.average < 14.5 ? this.fast + dt : 0
-    const next = this.slow > 0.7 ? Math.max(0.6, this.ratio - 0.15)
+    const next = this.slow > 0.7 ? Math.max(this.floor, this.ratio - 0.15)
       : this.fast > 6 ? Math.min(this.maximum, this.ratio + 0.1) : this.ratio
     if (Math.abs(next - this.ratio) < 0.001) return false
     this.ratio = next

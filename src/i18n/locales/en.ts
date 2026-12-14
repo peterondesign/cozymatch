@@ -104,6 +104,7 @@ export const en = {
   'menu.contact': 'Contact us',
   'menu.contactSub': 'Get help or share feedback',
   'menu.premium': 'Cozy PRO',
+  'menu.premiumSub': 'Ad-free play and riverside extras',
 
   // Levels screen
   'levels.heading': 'Your café journey',

@@ -110,6 +110,7 @@ export const zhTW: TranslationDict = {
   'menu.contact': '聯絡我們',
   'menu.contactSub': '尋求協助或分享建議',
   'menu.premium': 'Cozy PRO',
+  'menu.premiumSub': '無廣告遊戲與河岸特別內容',
 
   // Levels screen
   'levels.heading': '你的小店旅程',

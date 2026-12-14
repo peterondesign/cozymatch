@@ -539,6 +539,13 @@
 }
 
 @media (max-width: 760px) {
+  .vs-garden--playable .vs-garden-bar {
+    left: max(8px, calc(env(safe-area-inset-left) + var(--cozy-vv-left)));
+    right: max(8px, calc(env(safe-area-inset-right) + var(--cozy-vv-right)));
+    top: 0;
+    padding-top: var(--cozy-safe-top);
+  }
+
   .vs-garden-main {
     flex-direction: column;
   }
@@ -553,14 +560,14 @@
     flex: 1;
     max-height: 64dvh;
     gap: 8px;
-    padding: 10px 10px max(12px, env(safe-area-inset-bottom));
+    padding: 10px 10px var(--cozy-safe-bottom);
     border-left: 0;
     border-top: 1px solid rgba(56, 72, 50, 0.14);
     overscroll-behavior: contain;
   }
 
   .vs-garden--playable .vs-garden-crops {
-    padding-top: max(58px, calc(env(safe-area-inset-top) + 48px));
+    padding-top: 14px;
   }
 
   .vs-garden-crops h2 {

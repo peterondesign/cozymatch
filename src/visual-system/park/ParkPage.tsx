@@ -28,6 +28,7 @@ import { triggerCoinFlight } from '../../game/CoinFlight'
 import { deliveryDestinationFor } from './park-geometry'
 import type { WaveTargetInfo } from './ParkVisitors'
 import type { ParkPortalId } from './park-sim'
+import * as THREE from 'three'
 
 const LOOKS: { id: ParkLook; label: string }[] = [
   { id: 'colour', label: 'Colour' },
@@ -295,10 +296,13 @@ export function ParkPage({
         <Canvas
           frameloop={playable && (menuOpen || market) ? 'never' : 'always'}
           shadows={isMobileViewport() ? true : 'soft'}
-          dpr={isMobileViewport() ? Math.min(dpr, 1.25) : dpr}
+          dpr={isMobileViewport() ? Math.min(dpr, 1.5) : dpr}
           camera={{ fov: isPortraitViewport() ? 44 : 31, near: 0.4, far: 260, position: [0.2, 11.2, 28.5] }}
-          gl={{ alpha: !playable, antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
+          gl={{ alpha: !playable, antialias: true, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
           onCreated={({ gl }) => {
+            gl.outputColorSpace = THREE.SRGBColorSpace
+            gl.toneMapping = THREE.ACESFilmicToneMapping
+            gl.toneMappingExposure = 1
             gl.domElement.addEventListener('webglcontextlost', event => {
               event.preventDefault()
               console.warn('[ParkPage] WebGL context lost')
@@ -310,7 +314,7 @@ export function ParkPage({
         >
           {playable && <ClarityR3FMirror targetRef={clarityMirrorRef} />}
           <PerformanceMonitor
-            onDecline={() => setDpr(value => Math.max(0.75, value - 0.25))}
+            onDecline={() => setDpr(value => Math.max(isMobileViewport() ? 1 : 0.75, value - 0.25))}
             onIncline={() => setDpr(value => Math.min(getSceneDpr(playable)[1], value + 0.25))}
           />
           <ParkScene
@@ -371,7 +375,7 @@ export function ParkPage({
 
         {market && <Market stall={market} close={() => setMarket(null)} />}
         {playable && onboarded && !conversing && !market && !menuOpen && !notice && (
-          <div className="river-invite">
+          <div className={`river-invite${packed ? ' is-delivery' : isPro ? ' is-market' : intro ? ' is-pro-intro' : ''}`}>
             {packed ? <>
               <strong>{riding ? `3rd-person delivery → ${activeDest.name}` : `Hop on your bike to deliver to ${activeDest.name}`}</strong>
               <button onClick={() => useGameStore.getState().cancelDelivery()}>Cancel</button>

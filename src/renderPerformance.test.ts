@@ -21,3 +21,10 @@ it('recovers resolution slowly when there is sustained rendering headroom', () =
   expect(budget.ratio).toBeGreaterThan(low)
   expect(budget.ratio).toBeLessThanOrEqual(1)
 })
+
+it('keeps a sharp native-resolution floor for mobile rendering', () => {
+  const budget = new ResolutionBudget(1.5, 1)
+  for (let i = 0; i < 1800; i++) budget.sample(28)
+  expect(budget.ratio).toBe(1)
+  expect(budget.maximum).toBe(1.5)
+})

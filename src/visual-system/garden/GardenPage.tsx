@@ -20,6 +20,7 @@ import { GardenCropCard } from './GardenCropCard'
 import { GameHudBar } from '../../game/GameHudBar'
 import { useGameStore } from '../../game/gameStore'
 import { STOCK_CAPACITY } from '../../game/gameData'
+import * as THREE from 'three'
 
 const LOOKS: { id: ParkLook; label: string }[] = [
   { id: 'colour', label: 'Colour' },
@@ -273,10 +274,13 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
           <Canvas
             frameloop={playable && menuOpen ? 'never' : 'always'}
             shadows={isMobileViewport() ? true : 'soft'}
-            dpr={isMobileViewport() ? Math.min(dpr, 1.25) : dpr}
+            dpr={isMobileViewport() ? Math.min(dpr, 1.5) : dpr}
             camera={{ fov: isPortraitViewport() ? 44 : 32, near: 0.2, far: 60, position: playable ? [0, 3.9, 8.6] : [0, 3.2, 6.8] }}
-            gl={{ alpha: !playable, antialias: false, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
+            gl={{ alpha: !playable, antialias: true, preserveDrawingBuffer: !playable, powerPreference: isMobileViewport() ? 'default' : 'high-performance' }}
             onCreated={({ gl }) => {
+              gl.outputColorSpace = THREE.SRGBColorSpace
+              gl.toneMapping = THREE.ACESFilmicToneMapping
+              gl.toneMappingExposure = 1
               gl.domElement.addEventListener('webglcontextlost', event => {
                 event.preventDefault()
                 console.warn('[GardenPage] WebGL context lost')
@@ -288,7 +292,7 @@ export function GardenPage({ playable = false }: { playable?: boolean }) {
           >
             {playable && <ClarityR3FMirror targetRef={clarityMirrorRef} />}
             <PerformanceMonitor
-              onDecline={() => setDpr(value => Math.max(0.75, value - 0.25))}
+              onDecline={() => setDpr(value => Math.max(isMobileViewport() ? 1 : 0.75, value - 0.25))}
               onIncline={() => setDpr(value => Math.min(getSceneDpr(playable)[1], value + 0.25))}
             />
             <GardenScene

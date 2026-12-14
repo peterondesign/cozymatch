@@ -226,7 +226,7 @@ function Effects({ look, mode, playable }: { look: Look; mode: Mode; playable: b
     depthOfField.current.cocMaterial.worldFocusRange = THREE.MathUtils.lerp(14, 4, blend.current)
   })
 
-  // Skip postprocessing composer on mobile to avoid iOS WebGL context exhaustion
+  // Native MSAA on mobile is the low-cost anti-aliasing pass; skip extra composer passes.
   if (isMobileViewport()) return null
 
   // Ambient occlusion, depth of field and SMAA are the expensive passes; the playable build skips them

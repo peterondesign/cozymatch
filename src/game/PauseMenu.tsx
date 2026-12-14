@@ -56,7 +56,7 @@ function inventoryBarTone(level: string): InventoryBarTone {
 }
 
 type MenuNavItem = {
-  id: MenuScreen | 'contact' | 'discord' | 'resume'
+  id: MenuScreen | 'premium' | 'contact' | 'discord' | 'resume'
   titleKey: TranslationKey
   subtitleKey: TranslationKey
   group: 'primary' | 'utility'
@@ -71,10 +71,14 @@ const MAIN_NAV: MenuNavItem[] = [
   { id: 'inventory', titleKey: 'menu.inventory', subtitleKey: 'menu.inventorySub', group: 'utility' },
   { id: 'leaderboard', titleKey: 'menu.leaderboard', subtitleKey: 'menu.leaderboardSub', group: 'utility' },
   { id: 'account', titleKey: 'menu.account', subtitleKey: 'menu.accountSub', group: 'utility' },
+  { id: 'premium', titleKey: 'menu.premium', subtitleKey: 'menu.premiumSub', group: 'utility' },
   { id: 'contact', titleKey: 'menu.contact', subtitleKey: 'menu.contactSub', group: 'utility' },
 ]
 
 function CoreMenuIcon({ itemId }: { itemId: MenuNavItem['id'] }) {
+  if (itemId === 'premium') {
+    return <span className="cozy-premium-nav-icon" aria-hidden="true">✦</span>
+  }
   if (itemId === 'discord') {
     return (
       <svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true">

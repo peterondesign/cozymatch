@@ -110,6 +110,7 @@ export const fil: TranslationDict = {
   'menu.contact': 'Makipag-ugnayan',
   'menu.contactSub': 'Humingi ng tulong o magpadala ng feedback',
   'menu.premium': 'Cozy PRO',
+  'menu.premiumSub': 'Ad-free na laro at riverside extras',
 
   // Levels screen
   'levels.heading': 'Paglalakbay ng iyong café',

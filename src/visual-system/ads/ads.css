@@ -668,8 +668,13 @@
   }
 
   .vs-ad-phone {
-    max-width: 196px;
-    margin-inline: auto;
+    display: none;
+  }
+
+  .vs-ad-themes,
+  .vs-ad-store-link,
+  .vs-ad-noads {
+    display: none;
   }
 
   .vs-ad-app-head h2 {
@@ -727,5 +732,18 @@
     min-height: 26px;
     padding: 0 7px;
     font-size: 10.5px;
+  }
+
+  .vs-ad-card {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .vs-ad-desc {
+    display: none;
+  }
+
+  .vs-ad-app-head h2 {
+    font-size: 18px;
   }
 }

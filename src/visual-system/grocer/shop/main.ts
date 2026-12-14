@@ -38,8 +38,11 @@ const params = new URLSearchParams(location.search)
 const DEV = import.meta.env.DEV || params.has('dev')
 
 const isMobile = window.innerWidth <= 760 || window.matchMedia?.('(pointer: coarse)').matches === true
-const resolution = new ResolutionBudget(isMobile ? Math.min(1.5, devicePixelRatio || 1) : Math.min(2, devicePixelRatio || 1))
-const renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference: isMobile ? 'default' : 'high-performance' })
+const resolution = new ResolutionBudget(
+  isMobile ? Math.min(1.5, devicePixelRatio || 1) : Math.min(2, devicePixelRatio || 1),
+  isMobile ? 1 : 0.6,
+)
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: isMobile ? 'default' : 'high-performance' })
 renderer.domElement.addEventListener('webglcontextlost', event => {
   event.preventDefault()
   console.warn('[Grocer] WebGL context lost')

@@ -18,11 +18,16 @@ import { initIosLifecycle } from './native/iosBridge'
 import { initCrazyGames } from './crazyGames'
 import { captureInitialMarketingInfo } from './game/marketingInfo'
 import { LanguageSwitcher } from './i18n'
+import { ContactPage } from './contact/ContactPage'
+import { syncMobileViewportInsets } from './mobilePerf'
 import './styles.css'
 
 captureInitialMarketingInfo()
 initIosLifecycle()
 void initCrazyGames()
+const cleanupMobileViewportInsets = syncMobileViewportInsets()
+
+window.addEventListener('pagehide', cleanupMobileViewportInsets, { once: true })
 
 // WebGL pages: loaded on demand so heavy scene chunks stay out of the entry bundle
 const CafePage = lazy(() => import('./visual-system/cafe/CafePage').then(m => ({ default: m.CafePage })))
@@ -94,6 +99,10 @@ function App() {
         : <GrocerPage playable />
 
   const isVisualSystem = visualScene !== null
+  if (path === '/contact') {
+    return <ContactPage />
+  }
+
   const scene = visualScene ?? playableScene
   return isVisualSystem ? (
     <>

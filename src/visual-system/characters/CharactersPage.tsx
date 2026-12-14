@@ -117,7 +117,7 @@ export function CharactersPage() {
               ? { zoom: 180, near: 0.1, far: 50, position: [0, 0.80, 10] }
               : { fov: 36, near: 0.2, far: 90, position: [0, 1.6, 6.6] }
           }
-          gl={{ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
+          gl={{ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }}
           role="img"
           aria-label="Procedurally generated characters with animations"
         >

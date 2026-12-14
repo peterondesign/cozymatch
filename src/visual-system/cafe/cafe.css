@@ -575,11 +575,18 @@
 }
 
 @media (max-width: 700px) {
+  .vs-cafe--playable .vs-cafe-bar {
+    left: max(8px, calc(env(safe-area-inset-left) + var(--cozy-vv-left)));
+    right: max(8px, calc(env(safe-area-inset-right) + var(--cozy-vv-right)));
+    top: 0;
+    padding-top: var(--cozy-safe-top);
+  }
+
   .vs-cafe-order-bubble {
     left: 8px;
     right: 8px;
     top: auto;
-    bottom: max(8px, env(safe-area-inset-bottom));
+    bottom: var(--cozy-safe-bottom);
     max-width: none;
     min-height: 86px;
     flex-wrap: nowrap;
@@ -624,7 +631,7 @@
   }
 
   .vs-cafe-prep-strip {
-    top: max(58px, calc(env(safe-area-inset-top) + 48px));
+    top: calc(var(--cozy-safe-top) + 46px);
     max-width: calc(100vw - 16px);
     gap: 7px;
     padding: 6px 9px;
@@ -651,7 +658,7 @@
   }
 
   .vs-prep-qte {
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    padding-bottom: var(--cozy-safe-bottom);
   }
 
   .vs-prep-qte-widget {
@@ -670,8 +677,8 @@
   }
 
   .vs-cafe-result-card {
-    bottom: max(8px, env(safe-area-inset-bottom));
-    max-height: min(72dvh, 520px);
+    bottom: var(--cozy-safe-bottom);
+    max-height: min(64dvh, 480px);
     width: calc(100vw - 16px);
     overflow-y: auto;
     border-radius: 18px;
@@ -706,7 +713,7 @@
 
   .vs-cafe-camera-reset {
     right: 8px;
-    bottom: max(8px, env(safe-area-inset-bottom));
+    bottom: var(--cozy-safe-bottom);
     width: 38px;
     height: 38px;
   }
@@ -761,7 +768,9 @@
 .river-dispatch b { font-size: 14px; }
 .river-dispatch span { font-size: 12px; }
 @media (max-width: 760px) {
-  .vs-cafe-order-bubble ~ .vs-cafe-camera-reset { bottom: calc(122px + env(safe-area-inset-bottom)); }
+  .vs-cafe--playable .vs-cafe-prep-strip { top: calc(var(--cozy-safe-top) + 46px); }
+  .vs-cafe-order-bubble ~ .vs-cafe-camera-reset { bottom: calc(var(--cozy-safe-bottom) + 114px); }
+  .counter-clean-hud { bottom: var(--cozy-safe-bottom); }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .vs-cafe--playable .vs-cafe-prep-strip { top: calc(50px + env(safe-area-inset-top)); }
